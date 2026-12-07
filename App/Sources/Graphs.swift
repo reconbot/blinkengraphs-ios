@@ -642,8 +642,11 @@ struct NetworksCard: View {
                 VStack(alignment: .leading, spacing: 1) {
                     HStack(spacing: 6) {
                         Text(state.link.kindName).font(.subheadline.weight(.semibold)).foregroundStyle(palette.text)
+                            .lineLimit(1)
                         if isDefault {
+                            // Fixed size: squeezed by the figures, the capsule wrapped its text onto two lines.
                             Text("your traffic").font(.caption2.weight(.medium)).foregroundStyle(palette.textWeak)
+                                .lineLimit(1).fixedSize()
                                 .padding(.horizontal, 5).padding(.vertical, 1)
                                 .overlay(Capsule().strokeBorder(palette.cardEdge))
                         }
