@@ -28,16 +28,26 @@ private func row(_ ttl: Int, _ addr: String?) -> HopRow {
     HopRow(ttl: ttl, addr: addr, sent: 5, loss: addr == nil ? 1 : 0, lastMs: nil, bestMs: nil, avgMs: nil, worstMs: nil)
 }
 
-@Test func silentTailCollapses() {
-    let rows = [row(1, "100.68.70.116")] + (2...30).map { row($0, nil) }
-    let (shown, silent) = HopTrace.collapsingSilentTail(rows)
-    #expect(shown.map(\.ttl) == [1])
-    #expect(silent == 2...30)
+// The cases of spec `vectors/hop-display`, until the pinned spec carries them.
+private func folded(_ rows: [HopRow]) -> [String] {
+    HopTrace.foldingSilentHops(rows).map {
+        switch $0 {
+        case .hop(let r): "\(r.ttl)"
+        case .silent(let t): "\(t.lowerBound)-\(t.upperBound)"
+        }
+    }
 }
 
-@Test func silentHopsInTheMiddleStay() {
-    let rows = [row(1, "a"), row(2, nil), row(3, "b")]
-    let (shown, silent) = HopTrace.collapsingSilentTail(rows)
-    #expect(shown.count == 3)
-    #expect(silent == nil)
+@Test func silentRunsFold() {
+    #expect(folded([row(1, "a"), row(2, nil), row(3, nil), row(4, "b"), row(5, "c")]) == ["1", "2-3", "4", "5"])
+    #expect(folded([row(1, nil), row(2, nil), row(3, "a"), row(4, nil), row(5, "b"), row(6, nil), row(7, nil), row(8, nil)])
+        == ["1-2", "3", "4", "5", "6-8"])
+}
+
+@Test func silentTailFolds() {
+    #expect(folded([row(1, "100.68.70.116")] + (2...30).map { row($0, nil) }) == ["1", "2-30"])
+}
+
+@Test func aLoneSilentHopKeepsItsRow() {
+    #expect(folded([row(1, "a"), row(2, nil), row(3, "b")]) == ["1", "2", "3"])
 }

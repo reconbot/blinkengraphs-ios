@@ -517,8 +517,8 @@ struct HopTraceCard: View {
     @Environment(\.palette) private var palette
 
     var body: some View {
-        let (shown, silent) = HopTrace.collapsingSilentTail(rows)
-        let worst = max(shown.compactMap(\.avgMs).max() ?? 1, 1)
+        let lines = HopTrace.foldingSilentHops(rows)
+        let worst = max(rows.compactMap(\.avgMs).max() ?? 1, 1)
         Card(title: "Hop Trace", accent: palette.color("color.section.network")) {
             Text(target).font(.caption).foregroundStyle(palette.textWeak).lineLimit(1).truncationMode(.middle)
         } content: {
@@ -530,23 +530,29 @@ struct HopTraceCard: View {
                 }
                 .font(.caption2.weight(.semibold))
                 .foregroundStyle(palette.textWeak)
-                ForEach(shown, id: \.ttl) { row in
-                    GridRow {
-                        Text("\(row.ttl)").foregroundStyle(palette.textWeak)
-                        host(row, worst: worst)
-                        Text(row.addr == nil ? "" : percent(row.loss))
-                            .foregroundStyle(row.loss > 0 ? palette.loss : palette.textWeak)
-                        Text(ms(row.avgMs)); Text(ms(row.bestMs)); Text(ms(row.worstMs))
+                ForEach(lines, id: \.ttl) { line in
+                    switch line {
+                    case .hop(let row):
+                        GridRow {
+                            Text("\(row.ttl)").foregroundStyle(palette.textWeak)
+                            host(row, worst: worst)
+                            Text(row.addr == nil ? "" : percent(row.loss))
+                                .foregroundStyle(row.loss > 0 ? palette.loss : palette.textWeak)
+                            Text(ms(row.avgMs)); Text(ms(row.bestMs)); Text(ms(row.worstMs))
+                        }
+                        .foregroundStyle(palette.text)
+                    case .silent(let ttls):
+                        GridRow {
+                            Text("hops \(ttls.lowerBound)–\(ttls.upperBound) · no reply")
+                                .foregroundStyle(palette.textWeak)
+                                .gridCellColumns(6)
+                                .gridCellAnchor(.leading)
+                        }
                     }
-                    .foregroundStyle(palette.text)
                 }
             }
             .font(.caption)
             .monospacedDigit()
-            if let silent {
-                Text("Hops \(silent.lowerBound)–\(silent.upperBound): no reply")
-                    .font(.caption).foregroundStyle(palette.textWeak)
-            }
         }
     }
 

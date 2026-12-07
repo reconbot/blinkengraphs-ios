@@ -98,16 +98,19 @@ public enum Report {
         }
 
         for target in r.hops.keys.sorted() {
-            let (rows, silent) = HopTrace.collapsingSilentTail(r.hops[target] ?? [])
+            let rows = r.hops[target] ?? []
             // Sized to the longest host, so a long reverse-DNS name never runs into the loss column.
             let width = max(6, (rows.map { $0.addr.map(host)?.count ?? 1 }.max() ?? 0) + 2)
             out += ["", "Hop Trace to \(addr(target))", "   #  \(pad("host", width))loss   last    avg   best  worst"]
-            for h in rows {
-                let line = "  \(String(format: "%2d", h.ttl))  \(pad(h.addr.map(host) ?? "*", width))"
-                    + pad(pct(h.loss), 5) + [h.lastMs, h.avgMs, h.bestMs, h.worstMs].map { right(ms($0), 6) }.joined(separator: " ")
-                out.append(line)
+            for line in HopTrace.foldingSilentHops(rows) {
+                switch line {
+                case .hop(let h):
+                    out.append("  \(String(format: "%2d", h.ttl))  \(pad(h.addr.map(host) ?? "*", width))"
+                        + pad(pct(h.loss), 5) + [h.lastMs, h.avgMs, h.bestMs, h.worstMs].map { right(ms($0), 6) }.joined(separator: " "))
+                case .silent(let ttls):
+                    out.append("  hops \(ttls.lowerBound)–\(ttls.upperBound) · no reply")
+                }
             }
-            if let silent { out.append("  hops \(silent.lowerBound)–\(silent.upperBound): no reply") }
         }
         return out.joined(separator: "\n") + "\n"
     }
