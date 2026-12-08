@@ -749,7 +749,8 @@ struct NetworksCard: View {
     private func figure(_ value: Double?, _ caption: String) -> some View {
         VStack(alignment: .trailing, spacing: 1) {
             Text(ms(value)).foregroundStyle(palette.text)
-            Text(caption).font(.caption2).foregroundStyle(palette.textWeak)
+            // A monospaced Theme font broke "internet" across two lines at this width.
+            Text(caption).font(.caption2).foregroundStyle(palette.textWeak).lineLimit(1).minimumScaleFactor(0.6)
         }
         .font(.caption.monospacedDigit())
         .frame(width: 48, alignment: .trailing)

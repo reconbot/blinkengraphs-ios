@@ -196,7 +196,9 @@ struct ProbeEditor: View {
 
     private var check: Check {
         if text.isEmpty { return .empty }
-        guard var probe = SpecResources.defaults.probe(text) else { return .refused("Not a Probe URL.") }
+        guard var probe = SpecResources.defaults.probe(text) else {
+            return .refused(suggestions.isEmpty ? "Not a Probe URL." : "Choose a kind of Probe for this host.")
+        }
         if let role {
             guard let accepted = role.accepting(probe) else { return .refused(takes(role)) }
             probe = accepted
