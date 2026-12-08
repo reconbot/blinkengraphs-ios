@@ -14,5 +14,10 @@ What CI and the Simulator can't show. Each result goes into `docs/research/`, an
 | 8 | Per-app cellular off | Settings → Cellular → blinkengraphs off, then turn the app's switch on: the row must not read as loss | ADR 0017 |
 | 9 | VPN | A full-tunnel and a split-tunnel VPN: the Verdict names VPN, the Gateway still reads (from Wi-Fi), and Targets outside a split tunnel aren't measured on it | ADR 0017 |
 | 10 | iCloud Private Relay | On and off: does a VPN row appear, and does System DNS change | ADR 0017 |
+| 11 | HTTPS to an IP host | On Wi-Fi, the "Cloudflare IPv4" and "Cloudflare IPv6" cards show an HTTPS row with a number, not 100% loss: the certificate's IP addresses were accepted | ADR 0019 |
+| 12 | HTTPS on IPv6-only cellular | Wi-Fi off on a NAT64 carrier: `https://1.1.1.1/` reads a number or "No route", never loss. An earlier `NWConnection` to an IPv4 literal stayed in `.waiting` (`docs/research/ipv6-only-cellular.md`) | ADR 0019 |
+| 13 | HTTPS to the Gateway, Local Network denied | Add `https://gateway/` to Default, decline the Local Network prompt: the row reads "LAN denied". Allow it: 100% loss, since a router's certificate can't be checked | ADR 0019 |
+| 14 | Data used by HTTPS Probes | 1 h on cellular with the defaults; Settings → Cellular shows the app's data. Two HTTPS members open a TLS connection each second | ADR 0019, the switch's text |
+| 15 | Dual SIM | Two lines, Wi-Fi off. The chip reads "Cellular 5G SIM 1" or "SIM 2". Switch Settings → Cellular → Cellular Data to the other line: the stats restart, the Latency chart starts a new History, and switching back shows the first line's History again. Reboot: each line still finds its own History (the identifier must be stable). Note whether the number matches the slot | ADR 0014 |
 
 The nine binding tests in `docs/research/multi-link-probing.md` ("For this app") go deeper on 7–10.

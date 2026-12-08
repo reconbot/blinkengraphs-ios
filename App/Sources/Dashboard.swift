@@ -3,20 +3,25 @@ import Foundation
 
 /// Everything the screen shows, as one value: from the live Monitor or a demo scenario.
 struct Dashboard: Sendable {
-    var findings: [Finding] = Verdict.evaluate(VerdictInput(probes: []))
+    var findings: [Finding] = Verdict.evaluate(VerdictInput(diagnostics: []))
+    /// Diagnostics is switched off: there is no Verdict (spec rules/probe-group.md, "Off").
+    var diagnosticsOff = false
     var stats: [Probe: ProbeStats] = [:]
-    var denied: Set<Probe> = []
+    /// Probes that sent nothing, and why: never a failure (spec rules/probe.md, "Results").
+    var notSent: [Probe: Measurements.NotSent] = [:]
     var path = PathState()
-    var hops: [String: [HopRow]] = [:]
+    var hops: [Probe: [HopRow]] = [:]
     var hopNames: [String: String] = [:]
-    /// Each Probe's results in its stats window, for the readouts.
+    /// Each Probe's results in its stats window, for the shown latency.
     var window: [Probe: [ProbeResult]] = [:]
     /// The graphs' right edge, in the results' clock (seconds since 1970).
     var now: Double = Date().timeIntervalSince1970
     /// Raw, Archives and Pauses, for the graphs.
     var history: History?
-    /// The Probe Group as shown: names, order, charted Probes, colour slots.
-    var layout = TargetLayout(SpecResources.defaults.probeGroup)
+    /// The Probes running, with their intervals.
+    var schedule: [ScheduledProbe] = []
+    /// The Probes as shown: labels, order, graphed ones, colour slots.
+    var layout = ProbeLayout([])
     /// Measured now, stamped with the clock; demo data is fixed and doesn't scroll.
     var live = false
     var captivePortal = false
@@ -25,6 +30,41 @@ struct Dashboard: Sendable {
     var links: [Measurements.LinkState] = []
     /// A cellular Link is there but the user hasn't turned on measuring it.
     var unmeasuredCellular = false
+
+    /// A Probe's stats window: `max(recent_window_s, 3 × interval)` (spec rules/probe-stats.md).
+    func windowSeconds(_ probe: Probe) -> Double {
+        let recent = Double(SpecResources.defaults.history.recentWindowS)
+        return schedule.first { $0.probe == probe }?.windowSeconds(recent: recent) ?? recent
+    }
+
+    /// The first graphed Probe past the Gateway: what "internet" means in the Networks strip
+    /// and in Compare.
+    var primary: ProbeLayout.Entry? { layout.graphed.first { !$0.probe.isGateway } }
+
+    /// The Public Address members that are on.
+    var publicFamilies: [IPFamily] {
+        schedule.filter { $0.probe.scheme == .public }.map { $0.probe.family == .ip6 ? .ipv6 : .ipv4 }
+    }
+}
+
+extension ProbeLayout.Entry {
+    /// The name a card or a legend shows: the label, with the two reserved hosts spelled out.
+    var name: String {
+        switch label {
+        case Probe.gateway: "Gateway"
+        case Probe.system: "System DNS"
+        default: label
+        }
+    }
+
+    /// What the Probe sends, beside its name: `ICMP`, `TCP 443`, `DNS`, `HTTPS`.
+    var kind: String {
+        switch probe.scheme {
+        case .tcp: "TCP \(probe.port.map(String.init) ?? "")"
+        case .dns: probe.recordType == "A" ? "DNS" : "DNS \(probe.recordType)"
+        default: probe.scheme.rawValue.uppercased()
+        }
+    }
 }
 
 extension Link {

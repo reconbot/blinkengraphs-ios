@@ -10,8 +10,11 @@ import UIKit
 @MainActor @Observable
 final class ScreenshotRun {
     enum Screen {
-        case dashboard, settings, targets
-        case editor(Defaults.Target)
+        case dashboard, settings, probes
+        /// A Diagnostics member's editor.
+        case member(Role)
+        /// A new Probe, with this text typed.
+        case newProbe(String)
     }
 
     struct Shot {
@@ -21,12 +24,15 @@ final class ScreenshotRun {
         var bottom: Bool
         var range: GraphRange
         var screen = Screen.dashboard
+        /// The Theme drawn, as both the Light and the Dark Theme; nil is blinkengraphs.
+        var theme: String?
     }
 
     static var requested: Bool { UserDefaults.standard.bool(forKey: "capture") }
 
     /// The order and names the workflow's index expects: scenarios in dark then light, top then
-    /// bottom, then the longer ranges, then Settings and its Targets screens in dark then light.
+    /// bottom, then the longer ranges, then Settings and its Probes screens in dark then light,
+    /// then a few Themes.
     static let shots: [Shot] = {
         let scenarios: [Demo] = [.ispLoss, .wifi, .cellular, .vpn, .offline, .captive]
         var out: [Shot] = []
@@ -41,17 +47,20 @@ final class ScreenshotRun {
         out.append(Shot(name: "range-1h-isp-loss-dark", demo: .ispLoss, dark: true, bottom: false, range: .oneHour))
         out.append(Shot(name: "range-24h-isp-loss-dark", demo: .ispLoss, dark: true, bottom: false, range: .oneDay))
         out.append(Shot(name: "range-7d-wifi-light", demo: .wifi, dark: false, bottom: false, range: .sevenDays))
-        // An edited Target with every Probe on, and a new one typed as "gate" so the presets show.
+        // A Diagnostics member, and a new Probe typed as a bare host so the suggestions show.
         let screens: [(String, Screen)] = [
-            ("settings", .settings), ("targets", .targets),
-            ("target-edit", .editor(Defaults.Target(target: "1.1.1.1", icmp: true, dns: true, trace: true, tcp: 443, udp: nil))),
-            ("target-new", .editor(Defaults.Target(target: "gate", icmp: true, dns: false, trace: false, tcp: nil, udp: nil))),
+            ("settings", .settings), ("probes", .probes),
+            ("probe-edit", .member(.httpsIP4)), ("probe-new", .newProbe("example.com")),
         ]
         for dark in [true, false] {
             for (name, screen) in screens {
                 out.append(Shot(name: "\(name)-\(dark ? "dark" : "light")", demo: .wifi, dark: dark, bottom: false,
                                 range: .fifteenMinutes, screen: screen))
             }
+        }
+        for (theme, dark, demo) in [("synthwave-84", true, Demo.ispLoss), ("hacker", true, .wifi),
+                                    ("windows-95", false, .wifi), ("gruvbox", false, .ispLoss)] {
+            out.append(Shot(name: "theme-\(theme)", demo: demo, dark: dark, bottom: false, range: .fifteenMinutes, theme: theme))
         }
         return out
     }()
@@ -68,6 +77,9 @@ final class ScreenshotRun {
         for shot in Self.shots {
             // The range is read through @AppStorage, and Demo seeds Archives only for a long one.
             UserDefaults.standard.set(shot.range.rawValue, forKey: "range")
+            for key in [ThemeStore.lightKey, ThemeStore.darkKey] {
+                UserDefaults.standard.set(shot.theme ?? Theme.builtIn, forKey: key)
+            }
             dashboard = shot.demo.dashboard()
             current = shot
             window?.overrideUserInterfaceStyle = shot.dark ? .dark : .light
@@ -99,8 +111,10 @@ struct ShotView: View {
         switch run.current?.screen ?? .dashboard {
         case .dashboard: DashboardView(dashboard: run.dashboard, anchorBottom: run.current?.bottom ?? false)
         case .settings: SettingsView()
-        case .targets: NavigationStack { TargetsView() }
-        case .editor(let row): TargetEditor(row: row, others: []) { _ in }
+        case .probes: NavigationStack { ProbesView() }
+        case .member(let role):
+            ProbeEditor(title: role.title, entry: SpecResources.defaults.diagnostics.member(role)?.entry, role: role) { _ in }
+        case .newProbe(let text): ProbeEditor(title: "New Probe", entry: nil, draft: text) { _ in }
         }
     }
 }

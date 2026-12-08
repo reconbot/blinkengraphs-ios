@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+# Runs blinkengraphs-kit's tests, at the pin in project.yml, against this repo's spec pin, so the
+# shared core passes the vectors of the spec this app ships (kit docs/adr/0001).
+set -euo pipefail
+cd "$(dirname "$0")/.."
+pin=$(awk '/BlinkengraphsKit:/ { f = 1 } f && /(exactVersion|revision):/ { print $1 $2; exit }' project.yml)
+case "$pin" in
+  exactVersion:*) ref="v${pin#*:}" ;;
+  revision:*) ref="${pin#*:}" ;;
+  *) echo "no BlinkengraphsKit exactVersion or revision in project.yml" >&2; exit 1 ;;
+esac
+dir=$(mktemp -d)
+git init --quiet "$dir"
+git -C "$dir" fetch --quiet --depth 1 https://github.com/reconbot/blinkengraphs-kit.git "$ref"
+git -C "$dir" checkout --quiet FETCH_HEAD
+BLINKENGRAPHS_SPEC="$PWD/spec" swift test --package-path "$dir"

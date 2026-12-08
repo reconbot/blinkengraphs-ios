@@ -5,8 +5,8 @@ import MetricKit
 /// Report menu can share them. iOS 15+ delivers diagnostics as soon as they're available
 /// (https://developer.apple.com/documentation/metrickit/mxmetricmanager). Whether it does for a
 /// sideloaded build isn't documented.
-final class Diagnostics: NSObject, MXMetricManagerSubscriber, @unchecked Sendable {
-    static let shared = Diagnostics()
+final class CrashReports: NSObject, MXMetricManagerSubscriber, @unchecked Sendable {
+    static let shared = CrashReports()
 
     static var directory: URL {
         FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]

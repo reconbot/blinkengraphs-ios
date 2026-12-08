@@ -5,8 +5,8 @@ import UIKit
 @main
 struct BlinkengraphsApp: App {
     @State private var monitor = Monitor(defaults: SpecResources.defaults,
-                                         group: ProbeGroupSetting.decode(UserDefaults.standard.string(forKey: ProbeGroupSetting.key) ?? ""))
-    @AppStorage(ProbeGroupSetting.key) private var probeGroup = ""
+                                         config: ProbeConfigSetting.decode(UserDefaults.standard.string(forKey: ProbeConfigSetting.key) ?? ""))
+    @AppStorage(ProbeConfigSetting.key) private var probeConfig = ""
     @Environment(\.scenePhase) private var phase
     @AppStorage(Appearance.storageKey) private var appearance = SpecResources.defaults.appearance
     /// `-demo <name>` shows a fixed scenario instead of measuring (screenshots, previews).
@@ -14,19 +14,21 @@ struct BlinkengraphsApp: App {
     /// `-capture YES`: render every CI screenshot in this one launch (ScreenshotRun).
     @State private var shots = ScreenshotRun.requested ? ScreenshotRun() : nil
 
-    init() { Diagnostics.shared.start() }
+    init() { CrashReports.shared.start() }
 
     var body: some Scene {
         WindowGroup {
-            if let shots {
-                // The run lives on the container: the view inside is replaced for every shot.
-                ZStack {
-                    // A fresh view per shot, so its scroll anchor and range apply from the start.
-                    ShotView(run: shots).id(shots.current?.name)
+            Themed {
+                if let shots {
+                    // The run lives on the container: the view inside is replaced for every shot.
+                    ZStack {
+                        // A fresh view per shot, so its scroll anchor and range apply from the start.
+                        ShotView(run: shots).id(shots.current?.name)
+                    }
+                    .task { await shots.run() }
+                } else {
+                    dashboard
                 }
-                .task { await shots.run() }
-            } else {
-                dashboard
             }
         }
         // Foreground-only diagnosis: iOS suspends us in the background anyway. Inactive (a
@@ -45,7 +47,7 @@ struct BlinkengraphsApp: App {
         DashboardView(dashboard: demo ?? monitor.dashboard)
                 .onAppear { apply(appearance) }
                 .onChange(of: appearance) { _, new in apply(new) }
-                .onChange(of: probeGroup) { _, json in monitor.setProbeGroup(ProbeGroupSetting.decode(json)) }
+                .onChange(of: probeConfig) { _, json in monitor.setConfig(ProbeConfigSetting.decode(json)) }
                 .task { if demo != nil { await Demo.signalReady() } }
     }
 

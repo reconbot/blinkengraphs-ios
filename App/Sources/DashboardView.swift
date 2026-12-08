@@ -16,7 +16,7 @@ struct DashboardView: View {
     @State private var frozen: Dashboard?
     /// The Link the chart shows; nil follows the default route.
     @State private var chartLink: BlinkengraphsCore.Link?
-    /// The chart shows the first Internet Target on every Link instead (ADR 0014).
+    /// The chart shows the first internet Probe on every Link instead (ADR 0014).
     @State private var compare = false
 
     /// `Severity` sorts most severe first.
@@ -24,7 +24,7 @@ struct DashboardView: View {
 
     var body: some View {
         let dashboard = frozen ?? self.dashboard
-        // Once per refresh. The Target cards always show the default-route Link, like the Verdict.
+        // Once per refresh. The Probe cards always show the default-route Link, like the Verdict.
         let series = Series.all(dashboard, range: range, palette: palette, aggregate: aggregate)
         let shownLink = chartLink.flatMap { l in dashboard.links.contains { $0.link == l } ? l : nil }
         let chart = compare || shownLink != nil
@@ -33,7 +33,8 @@ struct DashboardView: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
-                    VerdictBanner(findings: dashboard.findings, link: dashboard.path.satisfied ? dashboard.path.link.kindName : nil)
+                    VerdictBanner(findings: dashboard.findings, off: dashboard.diagnosticsOff,
+                                  link: dashboard.path.satisfied ? dashboard.path.link.kindName : nil)
                     ConnectionChips(path: dashboard.path)
                     NetworksCard(dashboard: dashboard, selected: shownLink ?? dashboard.path.link, compare: compare) { link in
                         withAnimation(.smooth) {
@@ -43,10 +44,12 @@ struct DashboardView: View {
                     }
                     LatencyCard(dashboard: dashboard, series: chart, range: $range, animate: frozen == nil,
                                 link: shownLink ?? dashboard.path.link, compare: $compare)
-                    TargetGrid(dashboard: dashboard, series: series)
-                    PublicAddressCard(readings: dashboard.publicAddress)
-                    ForEach(dashboard.layout.traced.filter { dashboard.hops[$0.target] != nil }) { entry in
-                        HopTraceCard(target: entry.target, rows: dashboard.hops[entry.target] ?? [], names: dashboard.hopNames)
+                    ProbeGrid(dashboard: dashboard, series: series)
+                    if !dashboard.publicFamilies.isEmpty {
+                        PublicAddressCard(readings: dashboard.publicAddress, families: dashboard.publicFamilies)
+                    }
+                    ForEach(dashboard.layout.traced.filter { dashboard.hops[$0.probe] != nil }) { entry in
+                        HopTraceCard(title: entry.name, rows: dashboard.hops[entry.probe] ?? [], names: dashboard.hopNames)
                     }
                     Footer()
                 }
@@ -60,7 +63,7 @@ struct DashboardView: View {
             }
             .background(palette.background.ignoresSafeArea())
             .toolbar {
-                ToolbarItem(placement: .principal) { Wordmark(severity: worst) }
+                ToolbarItem(placement: .principal) { Wordmark(severity: dashboard.diagnosticsOff ? nil : worst) }
                 ToolbarItemGroup(placement: .topBarTrailing) {
                     reportMenu
                     Button("Settings", systemImage: "gearshape") { showingSettings = true }
@@ -79,8 +82,8 @@ struct DashboardView: View {
             Button("Copy report", systemImage: "doc.on.doc") { UIPasteboard.general.string = report(redact: false) }
             Button("Copy redacted report", systemImage: "eye.slash") { UIPasteboard.general.string = report(redact: true) }
             ShareLink(item: report(redact: false)) { Label("Share report", systemImage: "square.and.arrow.up") }
-            // MetricKit hang and crash reports, for diagnosing a freeze (Diagnostics).
-            let diagnostics = Diagnostics.saved
+            // MetricKit hang and crash reports, for diagnosing a freeze (CrashReports).
+            let diagnostics = CrashReports.saved
             if !diagnostics.isEmpty {
                 ShareLink(items: diagnostics) {
                     Label("Share diagnostics (\(diagnostics.count))", systemImage: "stethoscope")
@@ -101,8 +104,9 @@ struct DashboardView: View {
             generatedAt: .now,
             header: ["app \(app)", "spec \(SpecResources.specVersion)",
                      "\(UIDevice.current.systemName) \(UIDevice.current.systemVersion)"],
-            verdict: dashboard.findings, connection: connection, probes: dashboard.stats, denied: dashboard.denied,
-            hops: dashboard.hops, names: dashboard.hopNames, targets: dashboard.layout.targets
+            verdict: dashboard.findings, connection: connection, probes: dashboard.schedule.map(\.probe),
+            stats: dashboard.stats, notSent: dashboard.notSent, hops: dashboard.hops, names: dashboard.hopNames,
+            targets: dashboard.layout.addresses
         ), redact: redact)
     }
 }
@@ -111,20 +115,22 @@ struct DashboardView: View {
 
 /// The name with a status LED that blinks while probes run.
 private struct Wordmark: View {
-    let severity: Severity
+    /// Nil with Diagnostics off: there is no Verdict to color it (spec rules/probe-group.md, "Off").
+    let severity: Severity?
     @Environment(\.palette) private var palette
 
     var body: some View {
+        let color = severity.map(palette.severity) ?? palette.textWeak
         HStack(spacing: 8) {
             Circle()
-                .fill(palette.severity(severity))
+                .fill(color)
                 .frame(width: 9, height: 9)
-                .shadow(color: palette.severity(severity), radius: 4)
+                .shadow(color: color, radius: 4 + palette.style.glow)
                 .phaseAnimator([1.0, 0.35]) { led, opacity in led.opacity(opacity) } animation: { _ in
                     .easeInOut(duration: 0.9)
                 }
             Text("blinkengraphs")
-                .font(.system(.headline, design: .rounded, weight: .bold))
+                .font(.system(.headline, design: palette.design, weight: .bold))
                 .foregroundStyle(palette.text)
         }
         .accessibilityElement(children: .combine)
@@ -135,6 +141,8 @@ private struct Wordmark: View {
 
 private struct VerdictBanner: View {
     let findings: [Finding]
+    /// Diagnostics is off, so there is no Verdict (spec rules/probe-group.md, "Off").
+    let off: Bool
     /// The Link the Verdict speaks for: the default route.
     let link: String?
     @Environment(\.palette) private var palette
@@ -143,10 +151,11 @@ private struct VerdictBanner: View {
     var body: some View {
         let lead = findings.min { $0.severity < $1.severity }
         let rest = findings.filter { $0 != lead }
-        let tint = palette.severity(lead?.severity ?? .ok)
+        let tint = off ? palette.textWeak : palette.severity(lead?.severity ?? .ok)
+        let radius = palette.cardRadius + 2
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .top, spacing: 12) {
-                Image(systemName: icon(lead?.severity ?? .ok))
+                Image(systemName: off ? "pause.circle" : icon(lead?.severity ?? .ok))
                     .font(.title2.weight(.semibold))
                     .foregroundStyle(tint)
                     .symbolEffect(.pulse, isActive: lead?.severity == .crit)
@@ -155,8 +164,8 @@ private struct VerdictBanner: View {
                         .compactMap { $0 }.joined(separator: " · "))
                         .font(.caption.weight(.semibold)).textCase(.uppercase).tracking(0.8)
                         .foregroundStyle(tint)
-                    Text(lead?.headline ?? "Measuring…")
-                        .font(.system(.title3, design: .rounded, weight: .semibold))
+                    Text(off ? "Diagnostics off" : lead?.headline ?? "Measuring…")
+                        .font(.system(.title3, design: palette.design, weight: .semibold))
                         .foregroundStyle(palette.text)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -170,12 +179,12 @@ private struct VerdictBanner: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(16)
         .background {
-            RoundedRectangle(cornerRadius: 20, style: .continuous)
+            RoundedRectangle(cornerRadius: radius, style: .continuous)
                 .fill(LinearGradient(colors: [tint.opacity(0.22), tint.opacity(0.06)],
                                      startPoint: .topLeading, endPoint: .bottomTrailing))
-                .background(RoundedRectangle(cornerRadius: 20, style: .continuous).fill(palette.card))
+                .background(RoundedRectangle(cornerRadius: radius, style: .continuous).fill(palette.card))
         }
-        .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(tint.opacity(0.55), lineWidth: 1))
+        .overlay(RoundedRectangle(cornerRadius: radius, style: .continuous).strokeBorder(tint.opacity(0.55), lineWidth: max(1, palette.borderWidth)))
         .shadow(color: tint.opacity(scheme == .dark ? 0.35 : 0.15), radius: 18, y: 4)
         .animation(.smooth, value: lead)
         .accessibilityElement(children: .combine)
@@ -261,13 +270,15 @@ private struct ConnectionChips: View {
 /// spec rules/public-address.md, "Reading the answers".
 private struct PublicAddressCard: View {
     let readings: [IPFamily: PublicAddressReading]
+    /// The Public Address members that are on.
+    let families: [IPFamily]
     @Environment(\.palette) private var palette
 
     var body: some View {
         Card(title: "Public Address", accent: palette.color("color.section.upload")) {
             VStack(alignment: .leading, spacing: 10) {
-                row("IPv4", readings[.ipv4], family: "IPv4")
-                row("IPv6", readings[.ipv6], family: "IPv6")
+                if families.contains(.ipv4) { row("IPv4", readings[.ipv4], family: "IPv4") }
+                if families.contains(.ipv6) { row("IPv6", readings[.ipv6], family: "IPv6") }
             }
         }
     }
@@ -333,8 +344,14 @@ struct Card<Trailing: View, Content: View>: View {
             content
         }
         .padding(14)
-        .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(palette.card))
-        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(palette.cardEdge, lineWidth: 1))
+        .background(RoundedRectangle(cornerRadius: palette.cardRadius, style: .continuous).fill(palette.card))
+        .overlay {
+            // The Theme's corner radius and border; a width of 0 draws none (spec tokens/README.md, "Style").
+            if palette.borderWidth > 0 {
+                RoundedRectangle(cornerRadius: palette.cardRadius, style: .continuous)
+                    .strokeBorder(palette.cardEdge, lineWidth: palette.borderWidth)
+            }
+        }
     }
 }
 

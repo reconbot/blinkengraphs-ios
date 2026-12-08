@@ -5,16 +5,12 @@ import Network
 
 // MARK: - System DNS
 
-/// The `system-dns` Probe: a lookup through the OS resolver. iOS has no public API for the
-/// resolver's address, so unlike the other DNS Probes this can't query it directly. Each lookup
-/// asks for a fresh random name under `domain`, so no cache answers and the resolver must reply
-/// itself; NXDOMAIN is a reply. ADR 0008.
-struct SystemDNSProbeRunner: ProbeRunner {
-    let domain: String
-
-    func handles(_ probe: Probe) -> Bool { probe.target == Probe.systemDNS && probe.protocol == "dns" }
-
-    func run(_ probe: Probe, address: String, interface: UInt32, timeout: Duration) async -> ProbeOutcome {
+/// `dns://system`: a lookup through the OS resolver. iOS has no public API for the resolver's
+/// address, so unlike the other DNS Probes this can't query it directly. Each lookup asks for a
+/// fresh random name under `domain`, so no cache answers and the resolver must reply itself;
+/// NXDOMAIN is a reply (spec rules/probe.md, "DNS"; ADR 0008).
+enum SystemDNS {
+    static func run(domain: String, interface: UInt32, timeout: Duration) async -> ProbeOutcome {
         let label = String((0..<12).map { _ in "abcdefghijklmnopqrstuvwxyz0123456789".randomElement()! })
         return await SystemResolver.lookup("\(label).\(domain)", interface: interface, timeout: timeout)
     }
@@ -52,34 +48,16 @@ private enum SystemResolver {
                     let lookup = Unmanaged<Lookup>.fromOpaque(context!).takeUnretainedValue()
                     let answered = [kDNSServiceErr_NoError, kDNSServiceErr_NoSuchRecord, kDNSServiceErr_NoSuchName]
                         .contains(Int(error))
-                    lookup.finish(answered ? .reply(ms: (ContinuousClock.now - lookup.start).milliseconds) : .lost)
+                    lookup.finish(answered ? .success(ms: (ContinuousClock.now - lookup.start).milliseconds) : .failure)
                 }, context)
                 guard Int(error) == kDNSServiceErr_NoError, let ref = lookup.ref else {
                     lookup.ref = nil
-                    return lookup.finish(.lost)
+                    return lookup.finish(.failure)
                 }
                 DNSServiceSetDispatchQueue(ref, queue)
-                queue.asyncAfter(deadline: .now() + .milliseconds(Int(timeout.milliseconds))) { lookup.finish(.lost) }
+                queue.asyncAfter(deadline: .now() + .milliseconds(Int(timeout.milliseconds))) { lookup.finish(.failure) }
             }
         }
-    }
-}
-
-// MARK: - Captive Portal
-
-/// spec rules/verdict.md, "Captive Portal": a plain-HTTP GET that a portal intercepts. True when
-/// the answer is anything but an empty 204; nil when nothing answered, which isn't a portal.
-enum CaptivePortalCheck {
-    static func run(_ url: String) async -> Bool? {
-        guard let url = URL(string: url) else { return nil }
-        let config = URLSessionConfiguration.ephemeral
-        config.requestCachePolicy = .reloadIgnoringLocalAndRemoteCacheData
-        config.timeoutIntervalForRequest = 5
-        let session = URLSession(configuration: config)
-        defer { session.finishTasksAndInvalidate() }
-        guard let (data, response) = try? await session.data(from: url),
-              let http = response as? HTTPURLResponse else { return nil }
-        return !(http.statusCode == 204 && data.isEmpty)
     }
 }
 
@@ -90,7 +68,7 @@ enum CaptivePortalCheck {
 enum PublicAddressLookup {
     static func run(_ family: IPFamily, _ config: Defaults.PublicAddressDefaults) async -> PublicAddressReading {
         async let txt = offPool { () -> [String]? in
-            guard let server = Sockets.resolve(config.dnsServer, v6: family == .ipv6) else { return nil }
+            guard let server = Sockets.resolve(config.dnsServer, family: family == .ipv6 ? .ip6 : .ip4) else { return nil }
             return Sockets.dnsTXT(config.dnsName, server: server, timeout: .seconds(3))
         }
         async let body = https(config.httpsURL(family))

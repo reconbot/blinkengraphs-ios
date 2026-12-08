@@ -37,10 +37,18 @@ enum Demo: String, CaseIterable {
         // The same Measurements the app runs, fed generated results, so a screenshot shows what the
         // rules would really show.
         let link = d.path.link
+        var m = Measurements(defaults: defaults, settle: 0)
+        m.setConfig(defaults.probeConfig, supports: SpecResources.supports)
+        let schedule = m.schedule
+        let layout = ProbeLayout(schedule)
+        // The Probes that time a round trip; Hop Traces and Public Addresses are filled in below.
+        let timed = schedule.filter { s in layout.cards.contains { $0.probe == s.probe } }
         // A week of A1 Rows before Raw begins takes a while in a Debug build: only for a range that shows them.
-        let seeded = (Self.launchRange?.span ?? .max) > Int(rawSpan)
-            ? archives(defaults: defaults, start: start, link: link, rng: &rng) : nil
-        var m = Measurements(defaults: defaults, settle: 0, history: seeded)
+        if (Self.launchRange?.span ?? .max) > Int(rawSpan) {
+            m = Measurements(defaults: defaults, settle: 0,
+                             history: archives(defaults: defaults, probes: layout.graphed.map(\.probe), start: start, link: link, rng: &rng))
+            m.setConfig(defaults.probeConfig, supports: SpecResources.supports)
+        }
         m.setPath(link: link, up: true, viaVPN: d.path.vpn)
         m.resume(at: start)
         // With cellular measured too, Wi-Fi scenarios show two networks side by side.
@@ -49,35 +57,33 @@ enum Demo: String, CaseIterable {
         m.setActiveLinks(withCellular ? [link, cell] : [link])
         // The switch in the Networks card reads this; it matches what the demo measures.
         UserDefaults.standard.set(withCellular, forKey: Monitor.measureCellularKey)
-        var t = start + 0.2
+        var t = start + 0.2, tick = 0
         while t <= end {
-            let outcomes: [(Probe, Measurements.Outcome)] = defaults.probeGroup.probes.compactMap { probe in
-                guard let shape = shape(probe) else { return nil }
-                let spike = shape.spikeEvery > 0 && Int(t) % shape.spikeEvery < 20
-                // Only the ISP scenario loses Probes in its spikes; elsewhere a spike is latency alone.
-                let lost = rng.unit() < shape.loss + (spike && self == .ispLoss ? 0.25 : 0)
-                let rtt = shape.base + abs(rng.normal()) * shape.jitter + (spike ? shape.base * 0.8 : 0)
-                return (probe, lost ? .lost : .reply(ms: rtt))
-            }
-            m.commit(.init(start: t, end: t + 0.3, link: link, outcomes: outcomes))
-            if withCellular {
-                let carrier: [(Probe, Measurements.Outcome)] = defaults.probeGroup.probes.compactMap { probe in
-                    guard let shape = Demo.cellular.shape(probe) else { return nil }
-                    return (probe, .reply(ms: shape.base + abs(rng.normal()) * shape.jitter))
+            // Each Probe on its own interval: the Captive-portal member once a minute.
+            for s in timed where tick % max(1, s.intervalMs / 1000) == 0 {
+                if let outcome = outcome(s, at: t, rng: &rng) {
+                    m.commit(.init(start: t, end: t + 0.3, link: link, probe: s.probe, outcome: outcome))
                 }
-                m.commit(.init(start: t, end: t + 0.3, link: cell, outcomes: carrier))
+                if withCellular, s.role != .captivePortal, let shape = Demo.cellular.shape(s.probe) {
+                    m.commit(.init(start: t, end: t + 0.3, link: cell, probe: s.probe,
+                                   outcome: .success(ms: shape.base + abs(rng.normal()) * shape.jitter)))
+                }
             }
             t += 1
+            tick += 1
         }
-        m.setCaptivePortal(self == .captive, checkedOn: link)
         m.setPath(link: link, up: d.path.satisfied, viaVPN: d.path.vpn)
         m.advance(now: now)
         let snapshot = m.snapshot(now: now)
         d.findings = snapshot.findings
+        d.diagnosticsOff = snapshot.diagnosticsOff
         d.stats = snapshot.stats
+        d.notSent = snapshot.notSent
         d.window = snapshot.window
         d.links = snapshot.links
         d.history = m.history
+        d.schedule = schedule
+        d.layout = layout
         d.captivePortal = snapshot.captivePortal
         // Documentation addresses (RFC 5737, RFC 3849), never a real one.
         d.publicAddress = switch self {
@@ -89,17 +95,38 @@ enum Demo: String, CaseIterable {
         default: [.ipv4: PublicAddressReading(state: .agree, address: "203.0.113.7", asn: "64500"),
                   .ipv6: PublicAddressReading(state: .agree, address: "2001:db8:1:4000::1", asn: "64500")]
         }
-        if self != .offline && self != .captive { (d.hops, d.hopNames) = hops }
+        if self != .offline && self != .captive {
+            let (v4, v6, names) = hops
+            if let probe = schedule.first(where: { $0.role == .traceIP4 })?.probe, let v4 { d.hops[probe] = v4 }
+            if let probe = schedule.first(where: { $0.role == .traceIP6 })?.probe { d.hops[probe] = v6 }
+            d.hopNames = names
+        }
         return d
+    }
+
+    /// One Round's result for `s`, or nil where the scenario doesn't measure it.
+    private func outcome(_ s: ScheduledProbe, at t: Double, rng: inout SplitMix64) -> Measurements.Outcome? {
+        // A portal answers the check itself: a page where an empty 204 was asked for.
+        if s.role == .captivePortal {
+            if self == .cellular { return nil }
+            return .success(ms: 24 + abs(rng.normal()) * 4, details: self == .captive
+                ? ProbeDetails(httpStatus: 200, bodyBytes: 4096) : ProbeDetails(httpStatus: 204, bodyBytes: 0))
+        }
+        guard let shape = shape(s.probe) else { return nil }
+        let spike = shape.spikeEvery > 0 && Int(t) % shape.spikeEvery < 20
+        // Only the ISP scenario loses Probes in its spikes; elsewhere a spike is latency alone.
+        let lost = rng.unit() < shape.loss + (spike && self == .ispLoss ? 0.25 : 0)
+        let rtt = shape.base + abs(rng.normal()) * shape.jitter + (spike ? shape.base * 0.8 : 0)
+        return lost ? .failure : .success(ms: rtt)
     }
 
     /// Eight days of A1 Rows before Raw begins, from which the app's own writer builds A2 and A3.
     /// The phone was in use by day and the app closed overnight, so nights are Pauses. In the ISP
     /// scenario the trouble starts two hours ago.
-    private func archives(defaults: Defaults, start: Double, link: Link, rng: inout SplitMix64) -> History {
+    private func archives(defaults: Defaults, probes: [Probe], start: Double, link: Link, rng: inout SplitMix64) -> History {
         var h = History(defaults: defaults)
         let step = 300, last = Int(start) / step * step - step, first = last - 8 * 86_400
-        for probe in defaults.probeGroup.probes {
+        for probe in probes {
             for m in stride(from: first, through: last, by: step) {
                 let hour = (m / 3600) % 24
                 if (1...6).contains(hour) && last - m > 7200 { continue }
@@ -124,9 +151,15 @@ enum Demo: String, CaseIterable {
     fileprivate struct Shape { var base: Double; var jitter: Double; var loss: Double; var spikeEvery = 0 }
 
     fileprivate func shape(_ p: Probe) -> Shape? {
-        let v6 = p.isIPv6 == true
-        let gw = p.target == Probe.gateway
-        let factor = p.protocol.hasPrefix("tcp") ? 1.15 : p.protocol == "dns" ? 1.3 : 1
+        let v6 = p.family == .ip6
+        let gw = p.isGateway
+        // An HTTPS Round is a TCP handshake, a TLS handshake and a request: about three round trips.
+        let factor: Double = switch p.scheme {
+        case .tcp, .http: 1.15
+        case .dns: 1.3
+        case .https: 2.8
+        default: 1
+        }
         switch self {
         case .wifi, .offline:
             if gw { return Shape(base: 2.5, jitter: 1.2, loss: 0) }
@@ -165,7 +198,9 @@ enum Demo: String, CaseIterable {
         return p
     }
 
-    private var hops: ([String: [HopRow]], [String: String]) {
+    /// The IPv4 and IPv6 hop tables, and the hops' names. Hops 4 and 5 over IPv4 never answer,
+    /// so they fold into one line (spec rules/hop-trace.md, "Silent hops").
+    private var hops: (v4: [HopRow]?, v6: [HopRow], names: [String: String]) {
         func row(_ ttl: Int, _ addr: String?, _ ms: Double, loss: Double = 0) -> HopRow {
             addr == nil
                 ? HopRow(ttl: ttl, addr: nil, sent: 60, loss: 1, lastMs: nil, bestMs: nil, avgMs: nil, worstMs: nil)
@@ -175,8 +210,8 @@ enum Demo: String, CaseIterable {
         let isp = self == .ispLoss ? 0.22 : 0
         let scale = self == .ispLoss ? 6.5 : self == .vpn ? 3.4 : 1
         let v4 = [row(1, "192.168.1.1", 2.4), row(2, "100.64.0.1", 7.9 * scale, loss: isp),
-                  row(3, "203.0.113.9", 9.6 * scale, loss: isp), row(4, nil, 0),
-                  row(5, "198.51.100.17", 12.1 * scale, loss: isp), row(6, "1.1.1.1", 12.8 * scale, loss: isp)]
+                  row(3, "203.0.113.9", 9.6 * scale, loss: isp), row(4, nil, 0), row(5, nil, 0),
+                  row(6, "198.51.100.17", 12.1 * scale, loss: isp), row(7, "1.1.1.1", 12.8 * scale, loss: isp)]
         let v6 = [row(1, "2001:db8:1::1", 2.6), row(2, "2001:db8:ff::1", 8.4 * scale, loss: isp),
                   row(3, "2001:db8:ff:10::2", 10.2 * scale, loss: isp),
                   row(4, "2606:4700:4700::1111", 11.3 * scale, loss: isp)]
@@ -185,11 +220,10 @@ enum Demo: String, CaseIterable {
                      "2001:db8:ff::1": "lo0.bras1.example.net", "2606:4700:4700::1111": "one.one.one.one"]
         switch self {
         case .cellular:
-            return (["2606:4700:4700::1111": [row(1, nil, 0), row(2, "2001:db8:ff::1", 24), row(3, nil, 0),
-                                              row(4, "2001:db8:ff:10::2", 29), row(5, "2606:4700:4700::1111", 31)]],
-                    names)
+            return (nil, [row(1, nil, 0), row(2, "2001:db8:ff::1", 24), row(3, nil, 0),
+                          row(4, "2001:db8:ff:10::2", 29), row(5, "2606:4700:4700::1111", 31)], names)
         default:
-            return (["1.1.1.1": v4, "2606:4700:4700::1111": v6], names)
+            return (v4, v6, names)
         }
     }
 }

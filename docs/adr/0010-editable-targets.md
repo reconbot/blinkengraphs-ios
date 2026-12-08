@@ -1,6 +1,6 @@
 # 10. Editable Targets, as on Windows, without UDP
 
-**Status:** accepted
+**Status:** superseded by ADR 0019: spec 10 replaced Targets with Probe URLs, Diagnostics and Probe Groups
 
 Settings → Targets edits the Probe Group, following blinkengraphs-win's editor. Each Target is an address, a host name, `gateway` or `system-dns`, with ICMP, a TCP port, DNS and Hop Trace, plus the Latency and Hop Trace intervals. It is stored as JSON in user defaults; empty means the spec's group, so a spec bump still updates users who never edited it.
 
