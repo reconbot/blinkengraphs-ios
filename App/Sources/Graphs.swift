@@ -34,6 +34,23 @@ struct Series: Identifiable {
     /// A point's time against `now`: negative seconds, sliding left as time passes.
     func x(_ p: GraphPoint) -> Double { Double(p.at) - now }
 
+    /// The closed points as runs (rules/history.md, "Drawing"): a run breaks at a bucket with no
+    /// point, a Paused one, and one whose results were all lost, so an outage is a gap in every
+    /// graph of this series. The provisional edge, which can still change, is apart.
+    var runs: (closed: [[(t: Double, v: Double)]], provisional: (t: Double, v: Double)?) {
+        var runs: [[(t: Double, v: Double)]] = [], run: [(t: Double, v: Double)] = []
+        var provisional: (t: Double, v: Double)?
+        var end = Int.min
+        for p in points {
+            if p.at > end || p.state != .value || p.provisional, !run.isEmpty { runs.append(run); run = [] }
+            end = p.at + p.width
+            guard p.state == .value, let v = p.value else { continue }
+            if p.provisional { provisional = (Double(p.at), v) } else { run.append((Double(p.at), v)) }
+        }
+        if !run.isEmpty { runs.append(run) }
+        return (runs, provisional)
+    }
+
     /// Over the whole range, for the legend, in the chosen aggregate.
     var summary: Double?
     var aggregate: Aggregate
@@ -178,21 +195,10 @@ private struct LatencyChart: View {
         .accessibilityLabel("Latency over \(label == "All" ? "all history" : "the last \(label)")")
     }
 
-    /// Each series as runs of closed points at bucket starts (rules/history.md, "Drawing"). A run
-    /// breaks at a bucket with no point, a Paused one, and one whose results were all lost.
     private var lines: [ChartLine] {
         series.map { s in
-            var runs: [[(t: Double, v: Double)]] = [], run: [(t: Double, v: Double)] = []
-            var provisional: (t: Double, v: Double)?
-            var end = Int.min
-            for p in s.points {
-                if p.at > end || p.state != .value || p.provisional, !run.isEmpty { runs.append(run); run = [] }
-                end = p.at + p.width
-                guard p.state == .value, let v = p.value else { continue }
-                if p.provisional { provisional = (Double(p.at), v) } else { run.append((Double(p.at), v)) }
-            }
-            if !run.isEmpty { runs.append(run) }
-            return ChartLine(color: s.color, runs: runs, provisional: provisional)
+            let runs = s.runs
+            return ChartLine(color: s.color, runs: runs.closed, provisional: runs.provisional)
         }
     }
 
@@ -521,29 +527,38 @@ private struct ProbeCard: View {
     }
 }
 
+/// The card's small graph. It breaks where the Latency chart does, so an outage is a gap in
+/// both; one unbroken line across lost Rounds read as a network that stayed up.
 private struct Sparkline: View {
+    struct Dot: Identifiable {
+        var run: Int
+        var t: Double
+        var v: Double
+        var id: Double { t }
+    }
+
     let series: Series
     @Environment(\.palette) private var palette
 
     var body: some View {
         // The Theme's fill, fading to nothing at the floor; 0 draws none.
         let fill = min(1, palette.style.fillOpacity * 2)
-        let values = series.points.compactMap(\.value)
-        let top = GraphScale.niceCeiling(max(values.max() ?? 1, 1) * 1.1)
-        Chart {
-            ForEach(series.points.filter { $0.value != nil }, id: \.at) { p in
-                AreaMark(x: .value("t", series.x(p)), y: .value("ms", p.value!))
+        let runs = series.runs.closed
+        let dots = runs.enumerated().flatMap { i, run in run.map { Dot(run: i, t: $0.t - series.now, v: $0.v) } }
+        let top = GraphScale.niceCeiling(max(dots.map(\.v).max() ?? 1, 1) * 1.1)
+        Chart(dots) { p in
+            if runs[p.run].count == 1 {
+                PointMark(x: .value("t", p.t), y: .value("ms", p.v))
+                    .foregroundStyle(series.color).symbolSize(16)
+            } else {
+                AreaMark(x: .value("t", p.t), y: .value("ms", p.v), series: .value("run", p.run), stacking: .unstacked)
                     .foregroundStyle(LinearGradient(colors: [series.color.opacity(fill), series.color.opacity(0)],
                                                     startPoint: .top, endPoint: .bottom))
                     .interpolationMethod(.monotone)
-                LineMark(x: .value("t", series.x(p)), y: .value("ms", p.value!))
+                LineMark(x: .value("t", p.t), y: .value("ms", p.v), series: .value("run", p.run))
                     .foregroundStyle(series.color)
                     .lineStyle(StrokeStyle(lineWidth: palette.style.lineWidth, dash: palette.dash("latency")))
                     .interpolationMethod(.monotone)
-                if values.count == 1 {
-                    PointMark(x: .value("t", series.x(p)), y: .value("ms", p.value!))
-                        .foregroundStyle(series.color).symbolSize(16)
-                }
             }
         }
         .chartXScale(domain: -series.span...0)
@@ -552,6 +567,7 @@ private struct Sparkline: View {
         .chartYScale(domain: 0...top)
         .chartXAxis(.hidden)
         .chartYAxis(.hidden)
+        .chartLegend(.hidden)
         .accessibilityHidden(true)
     }
 }
