@@ -21,7 +21,7 @@ final class Monitor {
                   notSent: snapshot.notSent, path: path, hops: snapshot.hops, hopNames: hopNames, window: snapshot.window,
                   now: now, history: measurements.history, schedule: measurements.schedule, layout: layout, live: true,
                   captivePortal: snapshot.captivePortal, publicAddress: snapshot.publicAddress, links: snapshot.links,
-                  unmeasuredCellular: linkPaths[.cellular].map { $0.link.interface != path.interfaceName } == true
+                  unmeasuredCellular: linkPaths[.cellular].map { $0.link.interface != path.link.interface } == true
                       && !UserDefaults.standard.bool(forKey: Self.measureCellularKey))
     }
 
@@ -264,7 +264,7 @@ final class Monitor {
         let cellular = UserDefaults.standard.bool(forKey: Self.measureCellularKey)
         var out = [defaultRoute]
         for kind in [LinkPath.Kind.wifi, .wired, .cellular] {
-            guard let l = linkPaths[kind], l.link.interface != path.interfaceName,
+            guard let l = linkPaths[kind], l.link.interface != path.link.interface,
                   kind != .cellular || cellular, linkSettles[kind]?.ready(at: now) == true else { continue }
             out.append(Measured(link: l.link, interface: l.index, kind: kind, gateway: l.gateway, ipv4: l.ipv4, ipv6: l.ipv6,
                                 isDefault: false))
