@@ -1,6 +1,6 @@
 # 1. A Foundation-only Swift core, verified by the spec vectors
 
-**Status:** accepted
+**Status:** accepted; since ADR 0019 the core is reconbot/blinkengraphs-kit, pinned in `project.yml`
 
 `BlinkengraphsKit/Sources/BlinkengraphsCore` implements Probe stats, the Hop Trace table, Meter scaling and the Verdict in Swift with Foundation only. Platform code (Network.framework, sockets, SwiftUI) lives in the app target and feeds it.
 

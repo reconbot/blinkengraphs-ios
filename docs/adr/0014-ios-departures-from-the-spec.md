@@ -7,7 +7,12 @@ Spec [ADR 0002](https://github.com/reconbot/blinkengraphs/blob/main/docs/adr/000
 | Departure | Spec rule replaced | Vectors skipped | State |
 |---|---|---|---|
 | The dashboard charts one Link at a time, with a Networks strip and Compare networks | `history.md` Graph ranges: one line per Link by default | none | accepted by the owner after the prototype; code lands with the graph PR |
+| No local Probes: the `cpu`, `memory`, `disk` and `net` members never run, and Settings doesn't list them. iOS shows an app none of them | `probe-group.md` Diagnostics: one member per role | none; the kit passes the Local vectors | follows the app's scope (`README.md`) |
+| Every Probe follows the default route, and each also runs on every other active Link (ADR 0017). A URL with `via` is refused, and Diagnostics' `via` stays `auto` | `probe.md` Parameters: `via`; `probe-group.md` `via` | none | iOS names interfaces `en0` and `pdp_ip0`, which a person can't pick from |
+| A Hop Trace uses ICMP: `proto=tcp:<port>` is refused | `probe.md` Parameters: `proto` | none | no unprivileged way to read the ICMP errors of a TCP SYN |
+| The latency graph draws one line per graphed Probe, in Section colors by slot, and fills under a line only when it is the one line shown | `tokens/README.md` The latency graph: drawn in `section.latency`; Style `fill-opacity` | none | the gping-style chart predates Themes; several fills hide each other |
+| Corner radius is the Theme's times 3, capped at 28 pt; graph lines are a third wider | `tokens/README.md` Style: lengths in points | none | the tokens are sized for the desktop Panel's small cards |
 
 Considered and declined: drawing any bucket with measured time instead of the spec's half-Paused rule. The owner kept the spec's rule, so 7d and All show a short session as Paused.
 
-Details: `docs/plan-spec-5.md`.
+Details: `docs/plan-spec-5.md`; the spec 10 rows, ADR 0019.

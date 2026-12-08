@@ -24,6 +24,8 @@ enum Sockets {
 
     enum ConnectOutcome: Sendable {
         case connected(ms: Double)
+        /// The host reset the handshake: it answered, so the port is closed, not lost.
+        case refused(ms: Double)
         case timeout
         case failed(errno: Int32)
     }
@@ -119,18 +121,19 @@ enum Sockets {
         return .timeout
     }
 
-    /// One A query for `name` straight to `server`, so the OS resolver cache doesn't hide its latency.
-    static func dnsQuery(_ name: String, server: String, interface: UInt32 = 0, timeout: Duration) -> DNSOutcome {
-        guard let dst = Address(server, port: 53) else { return .sendFailed(errno: EINVAL) }
+    /// One query for `name` straight to `server`, so the OS resolver cache doesn't hide its latency.
+    static func dnsQuery(_ name: String, type: UInt16 = DNS.a, server: String, port: UInt16 = 53, interface: UInt32 = 0,
+                         timeout: Duration) -> DNSOutcome {
+        guard let dst = Address(server, port: port) else { return .sendFailed(errno: EINVAL) }
         let fd = socket(dst.v6 ? AF_INET6 : AF_INET, SOCK_DGRAM, IPPROTO_UDP)
         guard fd >= 0 else { return .sendFailed(errno: errno) }
         defer { close(fd) }
         guard bind(fd, v6: dst.v6, to: interface) else { return .sendFailed(errno: errno) }
         let id = UInt16.random(in: .min ... .max)
         let start = ContinuousClock.now
-        guard send(fd, DNS.query(id: id, name: name), to: dst) else { return .sendFailed(errno: errno) }
+        guard send(fd, DNS.query(id: id, name: name, type: type), to: dst) else { return .sendFailed(errno: errno) }
         while let (bytes, from) = receive(fd, until: start + timeout) {
-            if Address(from, port: 53) == dst, DNS.parseResponse(bytes, id: id) != nil {
+            if Address(from, port: port) == dst, DNS.parseResponse(bytes, id: id) != nil {
                 return .answer(ms: (ContinuousClock.now - start).milliseconds)
             }
         }
@@ -150,6 +153,7 @@ enum Sockets {
         let start = ContinuousClock.now
         let r = dst.withSockaddr { connect(fd, $0, $1) }
         if r == 0 { return .connected(ms: (ContinuousClock.now - start).milliseconds) }
+        if errno == ECONNREFUSED { return .refused(ms: (ContinuousClock.now - start).milliseconds) }
         guard errno == EINPROGRESS else { return .failed(errno: errno) }
 
         while true {
@@ -162,7 +166,8 @@ enum Sockets {
             var err: Int32 = 0
             var len = socklen_t(MemoryLayout<Int32>.size)
             getsockopt(fd, SOL_SOCKET, SO_ERROR, &err, &len)
-            return err == 0 ? .connected(ms: (ContinuousClock.now - start).milliseconds) : .failed(errno: err)
+            let ms = (ContinuousClock.now - start).milliseconds
+            return err == 0 ? .connected(ms: ms) : err == ECONNREFUSED ? .refused(ms: ms) : .failed(errno: err)
         }
     }
 
@@ -181,10 +186,15 @@ enum Sockets {
         return nil
     }
 
-    /// `host`'s first address of one IP version, from the system resolver. Blocks.
-    static func resolve(_ host: String, v6: Bool) -> String? {
+    /// `host`'s first address from the system resolver: of one IP version, or with `auto` the
+    /// first in the resolver's own RFC 6724 order (spec rules/probe.md, "Parameters"). Blocks.
+    static func resolve(_ host: String, family: Probe.Family) -> String? {
         var hints = addrinfo()
-        hints.ai_family = v6 ? AF_INET6 : AF_INET
+        hints.ai_family = switch family {
+        case .auto: AF_UNSPEC
+        case .ip4: AF_INET
+        case .ip6: AF_INET6
+        }
         hints.ai_socktype = SOCK_DGRAM
         var list: UnsafeMutablePointer<addrinfo>?
         guard getaddrinfo(host, nil, &hints, &list) == 0, let first = list else { return nil }
@@ -194,12 +204,6 @@ enum Sockets {
             dst.copyMemory(from: UnsafeRawBufferPointer(start: first.pointee.ai_addr, count: Int(first.pointee.ai_addrlen)))
         }
         return Address.name(of: storage)
-    }
-
-    /// `host`'s address, IPv6 first when `preferV6`, else IPv4 first. Blocks on the system resolver.
-    static func resolve(_ host: String, preferV6: Bool) -> String? {
-        let v6 = resolve(host, v6: true), v4 = resolve(host, v6: false)
-        return preferV6 ? (v6 ?? v4) : (v4 ?? v6)
     }
 
     /// The PTR name for `ip`, or nil when it has none. Blocks on the system resolver.

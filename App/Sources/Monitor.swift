@@ -3,9 +3,9 @@ import Foundation
 import Observation
 import UIKit
 
-/// Runs the Probe Group, the Hop Traces and the lookups while the app is open, feeding their
-/// results to `Measurements` and publishing one snapshot per refresh. Scheduling and sockets
-/// live here; what the results mean lives in the core (ADR 0009).
+/// Runs the scheduled Probes while the app is open, feeding their results to `Measurements` and
+/// publishing one snapshot per refresh. Scheduling and sockets live here; what the results mean
+/// lives in the core (ADR 0009).
 @MainActor @Observable
 final class Monitor {
     /// Observed: each write re-renders the screen, so it changes once per refresh.
@@ -14,13 +14,13 @@ final class Monitor {
     /// Hop names by address, from reverse DNS (spec rules/hop-trace.md, "Names").
     private(set) var hopNames: [String: String] = [:]
     private(set) var now = Date().timeIntervalSince1970
-    private(set) var layout: TargetLayout
+    private(set) var layout: ProbeLayout
 
     var dashboard: Dashboard {
-        Dashboard(findings: snapshot.findings, stats: snapshot.stats, denied: snapshot.denied, path: path,
-                  hops: snapshot.hops, hopNames: hopNames, window: snapshot.window, now: now,
-                  history: measurements.history, layout: layout, live: true, captivePortal: snapshot.captivePortal,
-                  publicAddress: snapshot.publicAddress, links: snapshot.links,
+        Dashboard(findings: snapshot.findings, diagnosticsOff: snapshot.diagnosticsOff, stats: snapshot.stats,
+                  notSent: snapshot.notSent, path: path, hops: snapshot.hops, hopNames: hopNames, window: snapshot.window,
+                  now: now, history: measurements.history, schedule: measurements.schedule, layout: layout, live: true,
+                  captivePortal: snapshot.captivePortal, publicAddress: snapshot.publicAddress, links: snapshot.links,
                   unmeasuredCellular: linkPaths[.cellular].map { $0.link.interface != path.interfaceName } == true
                       && !UserDefaults.standard.bool(forKey: Self.measureCellularKey))
     }
@@ -32,18 +32,27 @@ final class Monitor {
     static let saveEvery: Duration = .seconds(5)
     @ObservationIgnored private var namesRequested: Set<String> = []
     @ObservationIgnored private let defaults: Defaults
-    /// The user's Probe Group (Settings → Targets), else the spec's.
-    @ObservationIgnored private var group: Defaults.ProbeGroup
-    /// Name Targets resolved, and when; looked up again after 30 s (CONTEXT.md "Target").
-    @ObservationIgnored private var resolved: [String: (address: String?, at: Double)] = [:]
-    @ObservationIgnored private let runners: [any ProbeRunner]
+    /// The user's Diagnostics and groups (Settings → Probes), else the spec's.
+    @ObservationIgnored private var config: ProbeConfig
+    /// A name and the IP version asked of it: `auto` takes the resolver's first address.
+    private struct Lookup: Hashable, Sendable {
+        var host: String
+        var family: Probe.Family
+    }
+    /// Names resolved, and when; looked up again after 60 s and when the Link changes
+    /// (spec rules/probe.md, "Names").
+    @ObservationIgnored private var resolved: [Lookup: (address: String?, at: Double)] = [:]
+    static let lookupEvery = 60.0
+    @ObservationIgnored private let runners: ProbeRunners
     @ObservationIgnored private var pathWatcher: PathWatcher?
     @ObservationIgnored private var linkWatcher: LinkWatcher?
+    /// The watcher has reported since measuring began; its next change of Link is a real one.
+    @ObservationIgnored private var pathSeen = false
     /// Every working Link by kind, the default-route one included.
     @ObservationIgnored private var linkPaths: [LinkPath.Kind: LinkPath] = [:]
     /// Each Link besides the default route waits out its own settle after it appears or changes.
     @ObservationIgnored private var linkSettles: [LinkPath.Kind: PathSettle] = [:]
-    /// Which interface the OS routes each Target address through, for a VPN's split tunnel.
+    /// Which interface the OS routes each address through, for a VPN's split tunnel.
     @ObservationIgnored private var routes: [String: (interface: String?, at: Double)] = [:]
     /// Settings → "Measure cellular while on Wi-Fi": it spends the user's data plan.
     static let measureCellularKey = "measureCellular"
@@ -53,21 +62,35 @@ final class Monitor {
     @ObservationIgnored private var settle = PathSettle(quiet: 1)
     /// After the app returns, the Pause lasts this much longer: Probes sent before the network
     /// is usable again aren't counted (spec rules/history.md, "Pauses"). The spec vectors' 2 s,
-    /// until a device test sets it (docs/plan-spec-5.md, "Device tests").
+    /// until a device test sets it (docs/device-tests.md).
     static let resumeSettle = 2.0
+    /// A Probe this slow doesn't wait for its next Round after a network change: the
+    /// Captive-portal and Public Address members run again at once.
+    static let slowMs = 10_000
 
-    init(defaults: Defaults, group: Defaults.ProbeGroup) {
+    init(defaults: Defaults, config: ProbeConfig) {
+        Self.dropEarlierData()
         self.defaults = defaults
-        self.group = group
-        layout = TargetLayout(group)
-        measurements = Measurements(defaults: defaults, settle: Self.resumeSettle)
-        measurements.setProbeGroup(group)
+        self.config = config
+        var measurements = Measurements(defaults: defaults, settle: Self.resumeSettle)
+        measurements.setConfig(config, supports: SpecResources.supports)
+        self.measurements = measurements
+        layout = ProbeLayout(measurements.schedule)
         snapshot = measurements.snapshot(now: Date().timeIntervalSince1970)
-        // Spec 5 replaced Rollups; the owner chose to drop them, not convert them (ADR 0015).
+        runners = ProbeRunners(dnsQueryName: defaults.dnsQueryName, systemDNSDomain: defaults.systemDNSDomain)
+    }
+
+    /// Spec 10 keys History by Probe URL and migrates nothing, config included (ADR 0019): the
+    /// first launch on it drops what earlier versions stored.
+    private static func dropEarlierData() {
+        let stored = UserDefaults.standard
+        guard stored.integer(forKey: "dataEpoch") < 10 else { return }
         let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-        try? FileManager.default.removeItem(at: support.appendingPathComponent("rollups", isDirectory: true))
-        runners = [ICMPProbeRunner(), TCPProbeRunner(), DNSProbeRunner(queryName: defaults.dnsQueryName),
-                   SystemDNSProbeRunner(domain: defaults.systemDNSDomain)]
+        for name in ["history", "rollups"] {
+            try? FileManager.default.removeItem(at: support.appendingPathComponent(name, isDirectory: true))
+        }
+        stored.removeObject(forKey: "probeGroup")
+        stored.set(10, forKey: "dataEpoch")
     }
 
     func start() {
@@ -85,6 +108,8 @@ final class Monitor {
         measurements.resume(at: Date().timeIntervalSince1970)
         // The path may have changed while we were away; wait for the watcher's first report.
         settle.reset()
+        pathSeen = false
+        resolved = [:]
         let watcher = PathWatcher()
         watcher.start { [weak self] state in Task { @MainActor in self?.apply(state) } }
         pathWatcher = watcher
@@ -94,22 +119,32 @@ final class Monitor {
         links.start { [weak self] kind, path in Task { @MainActor in self?.apply(kind, path) } }
         linkWatcher = links
 
-        let group = self.group
-        rounds(every: Double(group.latencyMs) / 1000)
-        repeating(every: Self.saveEvery) { await $0.save() }
-        repeating(every: .seconds(60)) { await $0.checkCaptivePortal() }
-        repeating(every: .seconds(defaults.publicAddress.refreshS)) { await $0.lookUpPublicAddress() }
-        for target in group.targets where target.trace {
-            repeating(every: .milliseconds(group.traceMs)) { await $0.sweepOnce(target.target) }
+        // Probes sharing an interval share a Round; a Hop Trace and a Public Address run their own.
+        let schedule = measurements.schedule
+        let timed = schedule.filter { $0.probe.scheme != .trace && $0.probe.scheme != .public }
+        for interval in Set(timed.map(\.intervalMs)).sorted() {
+            let probes = timed.filter { $0.intervalMs == interval }
+            rounds(everyMs: interval) { await $0.probeOnce(start: $1, probes: probes) }
         }
+        for s in schedule where s.probe.scheme == .trace {
+            rounds(everyMs: s.intervalMs) { await $0.sweepOnce(s, start: $1) }
+        }
+        for s in schedule where s.probe.scheme == .public {
+            rounds(everyMs: s.intervalMs) { monitor, _ in await monitor.lookUpPublicAddress(s) }
+        }
+        // With nothing measured every second, the screen still follows the clock.
+        if !timed.contains(where: { $0.intervalMs <= 2000 }) {
+            repeating(every: .seconds(1)) { $0.publish() }
+        }
+        repeating(every: Self.saveEvery) { await $0.save() }
     }
 
-    /// After the user edits the Targets: measure the new group from the next round.
-    func setProbeGroup(_ group: Defaults.ProbeGroup) {
-        guard group != self.group else { return }
-        self.group = group
-        layout = TargetLayout(group)
-        measurements.setProbeGroup(group)
+    /// After the user edits Diagnostics or a group: measure the new schedule from the next Round.
+    func setConfig(_ config: ProbeConfig) {
+        guard config != self.config else { return }
+        self.config = config
+        measurements.setConfig(config, supports: SpecResources.supports)
+        layout = ProbeLayout(measurements.schedule)
         if !tasks.isEmpty {
             stop()
             start()
@@ -170,13 +205,13 @@ final class Monitor {
         await store.prune(rawCutoff: measurements.history.rawCutoff(now: Int(now)))
     }
 
-    /// Probe Rounds on the spec's fixed grid (RoundClock), each committed whole with its start.
-    private func rounds(every interval: Double) {
+    /// Rounds on the spec's fixed grid (RoundClock); `work` gets each Round's start.
+    private func rounds(everyMs interval: Int, _ work: @escaping @MainActor @Sendable (Monitor, Double) async -> Void) {
         tasks.append(Task { [weak self] in
-            var clock = RoundClock(start: Date().timeIntervalSince1970, interval: interval)
+            var clock = RoundClock(start: Date().timeIntervalSince1970, interval: Double(interval) / 1000)
             while !Task.isCancelled {
                 guard let self else { return }
-                await self.probeOnce(start: clock.start)
+                await work(self, clock.start)
                 clock.finished(at: Date().timeIntervalSince1970)
                 let wait = clock.start - Date().timeIntervalSince1970
                 if wait > 0 { try? await Task.sleep(for: .seconds(wait)) }
@@ -185,7 +220,7 @@ final class Monitor {
     }
 
     /// On a fixed beat: each round starts `interval` after the last one started, not after it
-    /// ended, so samples arrive evenly. A round that overruns starts the next one at once.
+    /// ended. A round that overruns starts the next one at once.
     private func repeating(every interval: Duration, _ work: @escaping @MainActor @Sendable (Monitor) async -> Void) {
         tasks.append(Task { [weak self] in
             let clock = ContinuousClock()
@@ -205,77 +240,87 @@ final class Monitor {
         snapshot = measurements.snapshot(now: now)
     }
 
-    private func timeout(intervalMs: Int) -> Duration {
-        .milliseconds(defaults.probeTimeoutMs(intervalMs: intervalMs))
-    }
-
     /// A Link Probes run on: the default route, unbound so it goes wherever the OS sends
     /// traffic, or another active Link, pinned to its interface.
     private struct Measured {
         var link: Link
         var interface: UInt32
+        var kind: LinkPath.Kind?
         var gateway: String?
         var ipv4: Bool
         var ipv6: Bool
         var isDefault: Bool
     }
 
+    private var defaultRoute: Measured {
+        Measured(link: path.link, interface: 0, kind: nil, gateway: path.gateway, ipv4: path.ipv4, ipv6: path.ipv6, isDefault: true)
+    }
+
     /// The default-route Link, then each other working Link: cellular only when the user turned
-    /// it on, since it spends their data plan.
+    /// it on, since it spends their data plan (ADR 0017).
     private var measured: [Measured] {
         guard path.satisfied else { return [] }
         let now = Date().timeIntervalSince1970
         let cellular = UserDefaults.standard.bool(forKey: Self.measureCellularKey)
-        var out = [Measured(link: path.link, interface: 0, gateway: path.gateway, ipv4: path.ipv4, ipv6: path.ipv6, isDefault: true)]
+        var out = [defaultRoute]
         for kind in [LinkPath.Kind.wifi, .wired, .cellular] {
             guard let l = linkPaths[kind], l.link.interface != path.interfaceName,
                   kind != .cellular || cellular, linkSettles[kind]?.ready(at: now) == true else { continue }
-            out.append(Measured(link: l.link, interface: l.index, gateway: l.gateway, ipv4: l.ipv4, ipv6: l.ipv6, isDefault: false))
+            out.append(Measured(link: l.link, interface: l.index, kind: kind, gateway: l.gateway, ipv4: l.ipv4, ipv6: l.ipv6,
+                                isDefault: false))
         }
         return out
     }
 
-    /// The Target's address on `m`, or nil when it can't be probed there right now.
-    /// IPv6 Targets need IPv6 on the Link. IPv4 ones need IPv4, or IPv6 that iOS may translate
-    /// (464XLAT); a send that then finds no route reports `unreachable`. Through a VPN, a Target
-    /// the tunnel doesn't route records nothing (spec rules/probe-stats.md).
-    private func address(of target: String, on m: Measured) -> String? {
-        switch target {
-        case Probe.gateway: return m.gateway
-        // The OS resolver needs no address (SystemDNSProbeRunner).
-        case Probe.systemDNS: return "system"
-        default:
-            // A name Target goes to the address it resolved to; unresolved, it's skipped.
-            let literal = Probe(target: target, protocol: "").isIPv6 != nil
-            guard let address = literal ? target : resolved[target]?.address else { return nil }
-            let v6 = address.contains(":")
-            guard v6 ? m.ipv6 : m.ipv4 || m.ipv6 else { return nil }
-            if m.isDefault, path.vpn, let route = routes[address], route.interface != path.interfaceName { return nil }
-            return address
-        }
+    private enum Destination {
+        case address(String)
+        /// It sends nothing and says why (spec rules/probe.md, "Results").
+        case notSent(Measurements.NotSent)
+        /// Nothing to say yet, or not this Link's to measure.
+        case skip
     }
 
-    /// Through a VPN, which interface each Target address leaves by; checked every 30 s.
+    /// Where `probe` goes on `m`. IPv6 needs IPv6 on the Link. IPv4 needs IPv4, or IPv6 that iOS
+    /// may translate (464XLAT); a send that then finds no route reports `unreachable`. Through a
+    /// VPN, a host the tunnel doesn't route is skipped (spec rules/probe-stats.md).
+    private func destination(of probe: Probe, on m: Measured) -> Destination {
+        // The OS resolver needs no address (SystemDNS).
+        if probe.isSystemDNS { return .address(Probe.system) }
+        let address: String
+        if probe.isGateway {
+            guard let gateway = m.gateway else { return .skip }
+            address = gateway
+        } else if probe.literalFamily != nil {
+            address = probe.host
+        } else {
+            guard let lookup = resolved[Lookup(host: probe.host, family: probe.family)] else { return .skip }
+            guard let found = lookup.address else { return .notSent(.unresolved) }
+            address = found
+        }
+        guard address.contains(":") ? m.ipv6 : m.ipv4 || m.ipv6 else { return .notSent(.unreachable) }
+        if m.isDefault, path.vpn, let route = routes[address], route.interface != path.interfaceName { return .skip }
+        return .address(address)
+    }
+
+    /// Through a VPN, which interface each Probe's address leaves by; checked every 30 s.
     private func refreshRoutes() async {
         guard path.vpn else { return routes = [:] }
         let nowS = Date().timeIntervalSince1970
-        let addresses = group.targets.compactMap { t -> String? in
-            Probe(target: t.target, protocol: "").isIPv6 != nil ? t.target : resolved[t.target]?.address
-        }.filter { nowS - (routes[$0]?.at ?? -.infinity) >= 30 }
+        let addresses = Set(measurements.schedule.compactMap { s -> String? in
+            s.probe.literalFamily != nil ? s.probe.host : resolved[Lookup(host: s.probe.host, family: s.probe.family)]?.address
+        }).filter { nowS - (routes[$0]?.at ?? -.infinity) >= 30 }
         for a in addresses { routes[a] = (await offPool { Sockets.routeInterface(to: a) }, nowS) }
     }
 
-    /// Resolves name Targets that are new or older than 30 s, preferring IPv6 when the path has it.
+    /// Resolves the Probes' names that are new or older than 60 s, each in its Probe's `family`.
     private func refreshNames() async {
-        let nowS = Date().timeIntervalSince1970, preferV6 = path.ipv6
-        let due = group.targets.map(\.target).filter { t in
-            t != Probe.gateway && t != Probe.systemDNS && Probe(target: t, protocol: "").isIPv6 == nil
-                && nowS - (resolved[t]?.at ?? -.infinity) >= 30
-        }
+        let nowS = Date().timeIntervalSince1970
+        let due = Set(measurements.schedule.map(\.probe).filter(\.needsLookup).map { Lookup(host: $0.host, family: $0.family) })
+            .filter { nowS - (resolved[$0]?.at ?? -.infinity) >= Self.lookupEvery }
         guard !due.isEmpty else { return }
-        await withTaskGroup(of: (String, String?).self) { lookups in
+        await withTaskGroup(of: (Lookup, String?).self) { lookups in
             for name in due {
-                lookups.addTask { (name, await offPool { Sockets.resolve(name, preferV6: preferV6) }) }
+                lookups.addTask { (name, await offPool { Sockets.resolve(name.host, family: name.family) }) }
             }
             for await (name, address) in lookups { resolved[name] = (address, nowS) }
         }
@@ -283,54 +328,69 @@ final class Monitor {
 
     private var settled: Bool { settle.ready(at: Date().timeIntervalSince1970) }
 
-    /// Waits, up to `limit` seconds, for the path to settle.
+    /// The path has settled and no Pause is open: a Round sent now is recorded.
+    private var recording: Bool { settled && !measurements.paused(at: Date().timeIntervalSince1970) }
+
+    /// Waits, up to `limit` seconds, for the path to settle and the Pause after a resume to end.
     private func whenSettled(limit: Double = 15) async -> Bool {
         let end = Date().timeIntervalSince1970 + limit
-        while !settled, Date().timeIntervalSince1970 < end, !Task.isCancelled {
+        while !recording, Date().timeIntervalSince1970 < end, !Task.isCancelled {
             try? await Task.sleep(for: .milliseconds(250))
         }
-        return settled
+        return recording
     }
 
-    private func probeOnce(start: Double) async {
+    /// One Round of `probes`, which share an interval, on every measured Link at once; each
+    /// result belongs to the Link it was sent on.
+    private func probeOnce(start: Double, probes: [ScheduledProbe]) async {
         // spec rules/probe-stats.md: no network path, no Probes; the Verdict says Offline.
         // A path that hasn't settled isn't measured yet (ADR 0013).
-        guard path.satisfied, settled else { return publish() }
+        guard path.satisfied else { return publish() }
+        var start = start
+        if probes.contains(where: { $0.intervalMs >= Self.slowMs }) {
+            // A slow Probe's next Round is far off, so this one waits to be recordable.
+            guard await whenSettled() else { return publish() }
+            start = max(start, Date().timeIntervalSince1970)
+        } else if !settled {
+            return publish()
+        }
         await refreshNames()
         await refreshRoutes()
         let links = measured
         measurements.setActiveLinks(links.map(\.link))
-        let timeout = timeout(intervalMs: group.latencyMs)
-        // One Round per Link, all at once; each result belongs to the Link it was sent on.
-        let rounds = await withTaskGroup(of: (Int, [(Probe, Measurements.Outcome)]).self) { all in
-            for (i, m) in links.enumerated() {
-                let jobs = group.probes.compactMap { probe in
-                    address(of: probe.target, on: m).flatMap { addr in
-                        runners.first { $0.handles(probe) }.map { (probe, addr, $0) }
-                    }
-                }
-                all.addTask {
-                    await withTaskGroup(of: (Probe, Measurements.Outcome).self,
-                                        returning: (Int, [(Probe, Measurements.Outcome)]).self) { group in
-                        for (probe, addr, runner) in jobs {
-                            group.addTask { (probe, await runner.run(probe, address: addr, interface: m.interface, timeout: timeout)) }
-                        }
-                        var out: [(Probe, Measurements.Outcome)] = []
-                        for await result in group { out.append(result) }
-                        return (i, out)
-                    }
+        var jobs: [(link: Int, run: ProbeRun)] = []
+        var silent: [(link: Link, probe: Probe, why: Measurements.NotSent)] = []
+        for (i, m) in links.enumerated() {
+            for s in probes {
+                switch destination(of: s.probe, on: m) {
+                case .address(let address):
+                    jobs.append((i, ProbeRun(probe: s.probe, address: address, interface: m.interface, kind: m.kind,
+                                             timeout: .milliseconds(s.timeoutMs), role: s.role)))
+                case .notSent(let why):
+                    silent.append((m.link, s.probe, why))
+                case .skip:
+                    break
                 }
             }
-            var out: [Int: [(Probe, Measurements.Outcome)]] = [:]
-            for await (i, outcomes) in all { out[i] = outcomes }
+        }
+        let runners = runners
+        let results = await withTaskGroup(of: (Int, Probe, ProbeOutcome).self) { group in
+            for job in jobs {
+                group.addTask { (job.link, job.run.probe, await runners.run(job.run)) }
+            }
+            var out: [(Int, Probe, ProbeOutcome)] = []
+            for await result in group { out.append(result) }
             return out
         }
         // A Round the path changed under measured the switch, not the network (ADR 0013). One a
         // Pause cut records nothing: Measurements decides that from its start and end.
         let end = Date().timeIntervalSince1970
         if !Task.isCancelled, settled {
-            for (i, m) in links.enumerated() where m.isDefault || stillMeasured(m.link) {
-                measurements.commit(.init(start: start, end: end, link: m.link, outcomes: rounds[i] ?? []))
+            for (i, probe, outcome) in results where links[i].isDefault || stillMeasured(links[i].link) {
+                measurements.commit(.init(start: start, end: end, link: links[i].link, probe: probe, outcome: outcome))
+            }
+            for s in silent {
+                measurements.commit(.init(start: start, end: end, link: s.link, probe: s.probe, outcome: .notSent(s.why)))
             }
         }
         publish()
@@ -342,21 +402,26 @@ final class Monitor {
         return linkPaths.contains { $0.value.link == link && linkSettles[$0.key]?.ready(at: now) == true }
     }
 
-    private func checkCaptivePortal() async {
-        guard path.satisfied, await whenSettled() else { return }
-        let link = path.link
-        // No answer at all isn't a portal: keep the last known state.
-        guard let portal = await CaptivePortalCheck.run(defaults.captivePortalURL) else { return }
-        measurements.setCaptivePortal(portal, checkedOn: link)
-        publish()
-    }
-
-    private func lookUpPublicAddress() async {
+    /// One Round of a `public://` Probe: the two lookups, read together (spec
+    /// rules/public-address.md). It succeeds when the reading is anything but `none`.
+    private func lookUpPublicAddress(_ s: ScheduledProbe) async {
         guard path.satisfied, await whenSettled() else { return }
         let link = path.link, config = defaults.publicAddress
-        async let v4 = PublicAddressLookup.run(.ipv4, config)
-        async let v6 = PublicAddressLookup.run(.ipv6, config)
-        measurements.setPublicAddress([.ipv4: await v4, .ipv6: await v6], lookedUpOn: link)
+        let family: IPFamily = s.probe.family == .ip6 ? .ipv6 : .ipv4
+        let start = Date().timeIntervalSince1970
+        // IPv4 may still answer through NAT64; IPv6 has no way out of an IPv4-only Link.
+        guard family == .ipv4 || path.ipv6 else {
+            measurements.setPublicAddress(PublicAddressReading(state: .none), family: family, lookedUpOn: link)
+            measurements.commit(.init(start: start, end: start, link: link, probe: s.probe, outcome: .notSent(.unreachable)))
+            return publish()
+        }
+        let began = ContinuousClock.now
+        let reading = await PublicAddressLookup.run(family, config)
+        let ms = (ContinuousClock.now - began).milliseconds
+        guard !Task.isCancelled else { return }
+        measurements.setPublicAddress(reading, family: family, lookedUpOn: link)
+        measurements.commit(.init(start: start, end: Date().timeIntervalSince1970, link: link, probe: s.probe,
+                                  outcome: reading.state == .none ? .failure : .success(ms: ms)))
         publish()
     }
 
@@ -386,27 +451,49 @@ final class Monitor {
         path = state
         settle.report(.init(link: state.link, up: state.satisfied, ipv4: state.ipv4, ipv6: state.ipv6),
                       at: Date().timeIntervalSince1970)
-        if measurements.setPath(link: state.link, up: state.satisfied, viaVPN: state.vpn, at: Date().timeIntervalSince1970) {
-            Task { [weak self] in
-                await self?.checkCaptivePortal()
-                await self?.lookUpPublicAddress()
-            }
+        let changed = measurements.setPath(link: state.link, up: state.satisfied, viaVPN: state.vpn, at: Date().timeIntervalSince1970)
+        // The first report after measuring began is covered by every Probe's first Round.
+        if changed, pathSeen {
+            // Names are looked up again whenever the Link changes (spec rules/probe.md, "Names").
+            resolved = [:]
+            Task { [weak self] in await self?.afterLinkChange() }
         }
+        pathSeen = true
         publish()
     }
 
-    private func sweepOnce(_ target: String) async {
-        guard path.satisfied, settled,
-              let addr = address(of: target, on: Measured(link: path.link, interface: 0, gateway: path.gateway,
-                                                          ipv4: path.ipv4, ipv6: path.ipv6, isDefault: true)) else { return }
+    /// On a new Link the slow Probes run at once: a portal or a new Public Address shows now,
+    /// not at their next Round (spec rules/public-address.md).
+    private func afterLinkChange() async {
+        guard path.satisfied, await whenSettled() else { return }
+        let slow = measurements.schedule.filter { $0.intervalMs >= Self.slowMs }
+        let timed = slow.filter { $0.probe.scheme != .trace && $0.probe.scheme != .public }
+        if !timed.isEmpty { await probeOnce(start: Date().timeIntervalSince1970, probes: timed) }
+        for s in slow where s.probe.scheme == .public { await lookUpPublicAddress(s) }
+    }
+
+    /// One sweep of a `trace://` Probe on the default-route Link, which is also its Round.
+    private func sweepOnce(_ s: ScheduledProbe, start: Double) async {
+        guard path.satisfied, settled else { return }
+        await refreshNames()
+        let link = path.link
+        let addr: String
+        switch destination(of: s.probe, on: defaultRoute) {
+        case .address(let a): addr = a
+        case .notSent(let why):
+            measurements.commit(.init(start: start, end: start, link: link, probe: s.probe, outcome: .notSent(why)))
+            return
+        case .skip: return
+        }
         // spec rules/hop-trace.md: only over an IP version the path carries natively; through
         // 464XLAT the routers before the translator can't answer.
-        let v6 = addr.contains(":")
-        guard v6 ? path.ipv6 : path.ipv4 else { return }
-        let link = path.link
-        let ttls = measurements.sweepTTLs(target, at: Date().timeIntervalSince1970)
-        let timeout = timeout(intervalMs: group.traceMs)
-        // A sweep whose sends find no route records nothing: the path can't reach this IP version.
+        guard addr.contains(":") ? path.ipv6 : path.ipv4 else {
+            measurements.recordSweep([], probe: s.probe, sentOn: link, start: start, end: start)
+            return
+        }
+        let ttls = measurements.sweepTTLs(s.probe, at: Date().timeIntervalSince1970)
+        let timeout = Duration.milliseconds(s.timeoutMs)
+        // A sweep whose sends find no route sent nothing: the path can't reach this IP version.
         let results = await withTaskGroup(of: HopResult?.self) { group in
             for ttl in ttls {
                 group.addTask {
@@ -425,7 +512,7 @@ final class Monitor {
             return results
         }
         guard !Task.isCancelled, settled else { return }
-        measurements.recordSweep(results, target: target, sentOn: link)
+        measurements.recordSweep(results, probe: s.probe, sentOn: link, start: start, end: Date().timeIntervalSince1970)
         lookUpNames(results.compactMap(\.addr))
     }
 }

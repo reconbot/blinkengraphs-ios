@@ -101,11 +101,15 @@ jobs:
               out.append(f'<td align="center"><img src="{name}.png" width="180"><br><sub>{caption}</sub></td>')
           out += ["</tr></table>", "", "<table>",
                   "<tr><th></th>" + "".join(f"<th>{look}</th>" for look in ("dark", "light")) + "</tr>"]
-          for name, caption in [("settings", "Settings"), ("targets", "Targets"),
-                                ("target-edit", "Edit Target"), ("target-new", "New Target, presets")]:
+          for name, caption in [("settings", "Settings"), ("probes", "Probes"),
+                                ("probe-edit", "A Diagnostics member"), ("probe-new", "New Probe, suggestions")]:
               cells = "".join(f'<td><img src="{name}-{look}.png" width="180"></td>' for look in ("dark", "light"))
               out.append(f"<tr><th>{caption}</th>{cells}</tr>")
-          out += ["</table>", "", '<img src="app-icon.png" width="96" alt="App icon">']
+          out += ["</table>", "", "<table><tr>"]
+          for name, caption in [("synthwave-84", "SynthWave '84"), ("hacker", "Hacker"),
+                                ("windows-95", "Windows 95"), ("gruvbox", "Gruvbox, light")]:
+              out.append(f'<td align="center"><img src="theme-{name}.png" width="180"><br><sub>{caption}</sub></td>')
+          out += ["</tr></table>", "", '<img src="app-icon.png" width="96" alt="App icon">']
           print("\n".join(out))
           PY
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7

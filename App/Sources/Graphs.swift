@@ -15,13 +15,13 @@ extension GraphRange {
     }
 }
 
-/// One Target's line, of its charted Probe (TargetLayout), drawn from one source per range
+/// One graphed Probe's line (ProbeLayout), drawn from one source per range
 /// (spec rules/history.md, "Graph ranges").
 struct Series: Identifiable {
-    var target: String
     var probe: Probe
     var color: Color
-    /// The legend's name: the Target, or in Compare the Target and its Link ("1.1.1.1 · Wi-Fi").
+    /// The legend's name: the Probe's label, or in Compare the label and its Link
+    /// ("Cloudflare IPv4 · Wi-Fi").
     var label: String
     var link: BlinkengraphsCore.Link
     /// One per bucket with results or Paused, oldest first; a point's time is its bucket's start.
@@ -39,7 +39,7 @@ struct Series: Identifiable {
     var aggregate: Aggregate
     var loss: Double
 
-    /// The span every series of `range` shares, so All lines up across Targets: from the
+    /// The span every series of `range` shares, so All lines up across Probes: from the
     /// oldest A3 Row to now, at least a day.
     static func span(_ d: Dashboard, range: GraphRange) -> Double {
         if let span = range.span { return Double(span) }
@@ -47,33 +47,34 @@ struct Series: Identifiable {
         return max(86_400, d.now - oldest)
     }
 
-    /// One line per Target on `link` (the default-route Link when nil); with `compare`, the
-    /// first Internet Target on every measured Link instead, one color per Link (ADR 0014).
+    /// One line per graphed Probe on `link` (the default-route Link when nil); with `compare`,
+    /// the first internet Probe on every measured Link instead, one color per Link (ADR 0014).
     static func all(_ d: Dashboard, range: GraphRange, palette: Palette, aggregate: Aggregate,
                     link: BlinkengraphsCore.Link? = nil, compare: Bool = false) -> [Series] {
         guard let history = d.history else { return [] }
         let span = span(d, range: range), now = Int(d.now.rounded(.down))
-        func line(_ probe: Probe, _ target: String, on link: BlinkengraphsCore.Link, color: Color, label: String) -> Series? {
+        func line(_ probe: Probe, on link: BlinkengraphsCore.Link, color: Color, label: String) -> Series? {
             let source = history.source(HistoryKey(link: link, probe: probe))
             let points = Graph.points(range, now: now, source: source, aggregate: aggregate)
             guard points.contains(where: { $0.state != .paused }) else { return nil }
             let summary = Graph.summary(range, now: now, source: source, aggregate: aggregate)
-            return Series(target: target, probe: probe, color: color, label: label, link: link, points: points,
+            return Series(probe: probe, color: color, label: label, link: link, points: points,
                           now: d.now, span: span, summary: summary.value, aggregate: aggregate, loss: summary.loss)
         }
         if compare {
-            guard let primary = d.layout.charted.first(where: { $0.target != Probe.gateway && $0.charted != nil }),
-                  let probe = primary.charted else { return [] }
+            guard let primary = d.primary else { return [] }
             let links = d.links.isEmpty ? [d.path.link] : d.links.map(\.link)
             return links.compactMap { l in
-                line(probe, primary.target, on: l, color: palette.color(l.colorToken),
-                     label: "\(TargetLayout.name(primary.target)) · \(l.kindName)")
+                line(primary.probe, on: l, color: palette.color(l.colorToken), label: "\(primary.name) · \(l.kindName)")
             }
         }
         let link = link ?? d.path.link
-        return d.layout.charted.compactMap { entry in
-            guard let probe = entry.charted else { return nil }
-            return line(probe, entry.target, on: link, color: palette.series(entry.slot), label: TargetLayout.name(entry.target))
+        let graphed = d.layout.graphed
+        return graphed.compactMap { entry in
+            // Two Probes of one host share its label; what they send tells them apart.
+            let shared = graphed.filter { $0.label == entry.label }.count > 1
+            return line(entry.probe, on: link, color: palette.series(entry.slot),
+                        label: shared ? "\(entry.name) · \(entry.kind)" : entry.name)
         }
     }
 
@@ -101,7 +102,9 @@ struct LatencyCard: View {
     var body: some View {
         let all = series
         let shown = all.filter { !hidden.contains($0.label) }
-        Card(title: "Latency", accent: palette.color("color.section.latency")) {
+        // The Verdict's severity shows as the latency card's left edge (spec tokens/README.md).
+        let worst = dashboard.diagnosticsOff ? nil : dashboard.findings.map(\.severity).min()
+        Card(title: "Latency", accent: worst.map(palette.severity) ?? palette.color("color.section.latency")) {
             RangePicker(range: $range)
         } content: {
             if let compare, dashboard.links.count > 1 {
@@ -156,9 +159,12 @@ private struct LatencyChart: View {
     @Environment(\.palette) private var palette
 
     var body: some View {
+        // The area under a line is filled only when it is the one line shown: several fills hide each other.
         let frame = ChartFrame(lines: lines, paused: paused, loss: worstLoss, markers: markers, yMax: yMax, span: span,
                                firstAt: series.compactMap { $0.points.first?.at }.min().map(Double.init),
-                               grid: palette.cardEdge, weak: palette.textWeak, lossColor: palette.loss)
+                               grid: palette.cardEdge, weak: palette.textWeak, lossColor: palette.loss,
+                               lineWidth: palette.lineWidth, dash: palette.dash("latency"), glow: palette.style.glow,
+                               fill: series.count == 1 ? palette.style.fillOpacity : 0)
         let now = now, animate = animate
         // About a pixel of movement per frame: 30 fps for 1m, rarely for 7d. SwiftUI may run this
         // TimelineView and its Canvas on its async-render thread rather than the main actor, so
@@ -215,7 +221,7 @@ private struct LatencyChart: View {
     }
 }
 
-/// One Target's line, as LatencyChart draws it.
+/// One Probe's line, as LatencyChart draws it.
 private struct ChartLine: Sendable {
     var color: Color
     var runs: [[(t: Double, v: Double)]]
@@ -237,6 +243,11 @@ private struct ChartFrame: Sendable {
     var grid: Color
     var weak: Color
     var lossColor: Color
+    /// The Theme's Style (spec tokens/README.md, "Style").
+    var lineWidth: CGFloat
+    var dash: [CGFloat]
+    var glow: Double
+    var fill: Double
 
     static let leading: CGFloat = 30, bottom: CGFloat = 18
 
@@ -263,7 +274,7 @@ private struct ChartFrame: Sendable {
             line.addLine(to: CGPoint(x: x(t), y: plot.maxY))
             clipped.stroke(line, with: .color(weak), style: StrokeStyle(lineWidth: 1, dash: [3, 3]))
         }
-        // Loss along the floor, one tick per bucket at its worst Target's loss.
+        // Loss along the floor, one tick per bucket at its worst Probe's loss.
         for (start, width, l) in loss {
             let r = CGRect(x: x(start), y: plot.maxY - plot.height * 0.06,
                            width: max(1, x(start + width) - x(start)), height: plot.height * 0.06)
@@ -274,7 +285,7 @@ private struct ChartFrame: Sendable {
             if let p = line.provisional {
                 let c = CGPoint(x: x(p.t), y: y(p.v))
                 clipped.stroke(Path(ellipseIn: CGRect(x: c.x - 2.5, y: c.y - 2.5, width: 5, height: 5)),
-                               with: .color(line.color), lineWidth: 1.5)
+                               with: .color(line.color), lineWidth: max(1, lineWidth * 0.75))
             }
             for run in line.runs {
                 if run.count == 1, let p = run.first {
@@ -287,8 +298,21 @@ private struct ChartFrame: Sendable {
                     let pt = CGPoint(x: x(p.t), y: y(p.v))
                     if i == 0 { path.move(to: pt) } else { path.addLine(to: pt) }
                 }
-                clipped.stroke(path, with: .color(line.color),
-                               style: StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round))
+                let stroke = StrokeStyle(lineWidth: lineWidth, lineCap: .round, lineJoin: .round, dash: dash)
+                if fill > 0, let first = run.first, let last = run.last {
+                    var area = path
+                    area.addLine(to: CGPoint(x: x(last.t), y: plot.maxY))
+                    area.addLine(to: CGPoint(x: x(first.t), y: plot.maxY))
+                    area.closeSubpath()
+                    clipped.fill(area, with: .color(line.color.opacity(fill)))
+                }
+                if glow > 0 {
+                    // A halo in the line's own color.
+                    var halo = clipped
+                    halo.addFilter(.blur(radius: glow))
+                    halo.stroke(path, with: .color(line.color), style: stroke)
+                }
+                clipped.stroke(path, with: .color(line.color), style: stroke)
             }
         }
     }
@@ -370,9 +394,10 @@ struct RangePicker: View {
             ForEach(GraphRange.allCases) { r in
                 Button(r.rawValue) { withAnimation(.smooth) { range = r } }
                     .font(.caption.weight(.semibold))
-                    .foregroundStyle(range == r ? palette.text : palette.textWeak)
+                    .foregroundStyle(range == r ? palette.accentText : palette.textWeak)
                     .padding(.horizontal, 7).padding(.vertical, 4)
-                    .background { if range == r { Capsule().fill(palette.cardEdge) } }
+                    // The selected range is filled in the Theme's accent (spec tokens/README.md).
+                    .background { if range == r { RoundedRectangle(cornerRadius: palette.cardRadius / 2).fill(palette.accent) } }
             }
         }
         .buttonStyle(.plain)
@@ -380,50 +405,71 @@ struct RangePicker: View {
     }
 }
 
-// MARK: - Targets
+// MARK: - Probes
 
-struct TargetGrid: View {
+/// The Probes that time a round trip, one card per label: "Cloudflare IPv4" holds its ICMP and
+/// its HTTPS Probe.
+struct ProbeGrid: View {
+    struct Group: Identifiable {
+        var entries: [ProbeLayout.Entry]
+        var id: String { entries[0].label }
+    }
+
     let dashboard: Dashboard
     let series: [Series]
 
+    /// Probes that have reported or said why they sent nothing, grouped by label in layout order.
+    static func groups(_ d: Dashboard) -> [Group] {
+        var out: [Group] = []
+        for entry in d.layout.cards where d.stats[entry.probe] != nil || d.notSent[entry.probe] != nil {
+            if let i = out.firstIndex(where: { $0.id == entry.label }) { out[i].entries.append(entry) }
+            else { out.append(Group(entries: [entry])) }
+        }
+        return out
+    }
+
     var body: some View {
-        let byTarget = Dictionary(grouping: Set(dashboard.stats.keys).union(dashboard.denied), by: \.target)
-        let entries = dashboard.layout.entries.filter { byTarget[$0.target] != nil }
         LazyVGrid(columns: [GridItem(.adaptive(minimum: 165), spacing: 12)], spacing: 12) {
-            ForEach(entries) { entry in
-                TargetCard(entry: entry, dashboard: dashboard, series: series.first { $0.target == entry.target })
+            ForEach(Self.groups(dashboard)) { group in
+                ProbeCard(entries: group.entries, dashboard: dashboard,
+                          series: series.first { s in group.entries.contains { $0.probe == s.probe } })
             }
         }
     }
 }
 
-private struct TargetCard: View {
+private struct ProbeCard: View {
     @AppStorage(Aggregate.readoutStorageKey) private var aggregate = SpecResources.defaults.readoutAggregate
-    let entry: TargetLayout.Entry
+    let entries: [ProbeLayout.Entry]
     let dashboard: Dashboard
     let series: Series?
     @Environment(\.palette) private var palette
 
+    init(entries: [ProbeLayout.Entry], dashboard: Dashboard, series: Series?) {
+        self.entries = entries
+        self.dashboard = dashboard
+        self.series = series
+    }
+
     var body: some View {
-        let target = entry.target
-        // Probes that have reported, in the layout's order.
-        let sorted = entry.probes.filter { dashboard.stats[$0] != nil || dashboard.denied.contains($0) }
-        let lead = sorted.first.flatMap { dashboard.stats[$0] }
-        let leadValue = sorted.first.flatMap(readout)
-        let accent = series?.color ?? palette.series(entry.slot)
-        Card(title: entry.name, accent: accent) {
+        // The first Probe with stats leads the card.
+        let lead = entries.first { dashboard.stats[$0.probe] != nil }?.probe
+        let leadStats = lead.flatMap { dashboard.stats[$0] }
+        let leadValue = lead.flatMap { shown($0) }
+        let accent = series?.color ?? palette.series(entries[0].slot)
+        Card(title: entries[0].name, accent: accent) {
             HStack(alignment: .firstTextBaseline, spacing: 4) {
                 Text(ms(leadValue))
-                    .font(.system(size: 30, weight: .semibold, design: .rounded))
+                    .font(.system(size: 30, weight: .semibold, design: palette.design))
                     .foregroundStyle(palette.text)
-                    // p95 readouts reach three digits; shrink rather than wrap beside the loss badge.
+                    // p95 values reach three digits; shrink rather than wrap beside the loss badge.
                     .lineLimit(1)
                     .minimumScaleFactor(0.6)
                     .contentTransition(.numericText())
-                // The readout names its aggregate unless it is the median (rules/probe-stats.md).
+                // The shown latency names its aggregate unless it is the median (rules/probe-stats.md).
                 Text(aggregate == .p50 ? "ms" : "ms \(aggregate.label)").font(.caption).foregroundStyle(palette.textWeak)
                 Spacer()
-                if let loss = lead?.loss, loss > 0 {
+                if let loss = leadStats?.loss, loss > 0 {
                     Text(percent(loss))
                         .font(.caption.weight(.bold))
                         .foregroundStyle(palette.loss)
@@ -432,16 +478,16 @@ private struct TargetCard: View {
                 }
             }
             .monospacedDigit()
-            if target == Probe.gateway, let gw = dashboard.path.gateway {
+            if entries[0].probe.isGateway, let gw = dashboard.path.gateway {
                 Text(gw).font(.caption).foregroundStyle(palette.textWeak).lineLimit(1).padding(.top, -8)
             }
             if let series { Sparkline(series: series).frame(height: 34) }
             VStack(spacing: 4) {
-                ForEach(sorted, id: \.self) { p in
+                ForEach(entries) { entry in
                     HStack {
-                        Text(label(p)).foregroundStyle(palette.textWeak)
+                        Text(entry.kind).foregroundStyle(palette.textWeak)
                         Spacer()
-                        value(p)
+                        value(entry.probe)
                     }
                 }
             }
@@ -452,45 +498,47 @@ private struct TargetCard: View {
     }
 
     @ViewBuilder private func value(_ p: Probe) -> some View {
-        if dashboard.denied.contains(p) {
-            // Not a loss: the OS refused to send it (rules/probe-stats.md).
-            Text("LAN denied").foregroundStyle(palette.severity(.warn))
+        if let why = dashboard.notSent[p] {
+            // Not a failure: it sent nothing (spec rules/probe.md, "Results").
+            switch why {
+            case .denied: Text("LAN denied").foregroundStyle(palette.severity(.warn))
+            case .unresolved: Text("No address").foregroundStyle(palette.severity(.warn))
+            case .unreachable: Text("No route").foregroundStyle(palette.textWeak)
+            }
         } else if let s = dashboard.stats[p] {
             HStack(spacing: 6) {
                 if s.loss > 0 { Text(percent(s.loss)).foregroundStyle(palette.loss) }
-                Text("\(ms(readout(p))) ms").foregroundStyle(palette.text)
+                Text("\(ms(shown(p))) ms").foregroundStyle(palette.text)
             }
         }
     }
 
-    /// spec rules/probe-stats.md, "Readouts": the chosen aggregate of the Probe's window.
-    private func readout(_ p: Probe) -> Double? {
+    /// spec rules/probe-stats.md, "Shown latency": the chosen aggregate of the Probe's window.
+    private func shown(_ p: Probe) -> Double? {
         guard let stats = dashboard.stats[p] else { return nil }
-        return Readout.value(dashboard.window[p] ?? [], stats: stats, aggregate: aggregate, now: dashboard.now,
-                             windowSeconds: Double(SpecResources.defaults.history.recentWindowS))
-    }
-
-    private func label(_ p: Probe) -> String {
-        let parts = p.protocol.split(separator: ":")
-        return parts.map { $0.uppercased() }.joined(separator: " ")
+        return ShownLatency.value(dashboard.window[p] ?? [], stats: stats, aggregate: aggregate, now: dashboard.now,
+                                  windowSeconds: dashboard.windowSeconds(p))
     }
 }
 
 private struct Sparkline: View {
     let series: Series
+    @Environment(\.palette) private var palette
 
     var body: some View {
+        // The Theme's fill, fading to nothing at the floor; 0 draws none.
+        let fill = min(1, palette.style.fillOpacity * 2)
         let values = series.points.compactMap(\.value)
         let top = GraphScale.niceCeiling(max(values.max() ?? 1, 1) * 1.1)
         Chart {
             ForEach(series.points.filter { $0.value != nil }, id: \.at) { p in
                 AreaMark(x: .value("t", series.x(p)), y: .value("ms", p.value!))
-                    .foregroundStyle(LinearGradient(colors: [series.color.opacity(0.35), series.color.opacity(0)],
+                    .foregroundStyle(LinearGradient(colors: [series.color.opacity(fill), series.color.opacity(0)],
                                                     startPoint: .top, endPoint: .bottom))
                     .interpolationMethod(.monotone)
                 LineMark(x: .value("t", series.x(p)), y: .value("ms", p.value!))
                     .foregroundStyle(series.color)
-                    .lineStyle(StrokeStyle(lineWidth: 1.5))
+                    .lineStyle(StrokeStyle(lineWidth: palette.style.lineWidth, dash: palette.dash("latency")))
                     .interpolationMethod(.monotone)
                 if values.count == 1 {
                     PointMark(x: .value("t", series.x(p)), y: .value("ms", p.value!))
@@ -511,16 +559,18 @@ private struct Sparkline: View {
 // MARK: - Hop Trace
 
 struct HopTraceCard: View {
-    let target: String
+    /// The trace Probe's label.
+    let title: String
     let rows: [HopRow]
     let names: [String: String]
     @Environment(\.palette) private var palette
 
     var body: some View {
-        let (shown, silent) = HopTrace.collapsingSilentTail(rows)
-        let worst = max(shown.compactMap(\.avgMs).max() ?? 1, 1)
+        // Runs of silent hops fold into one line (spec rules/hop-trace.md, "Silent hops").
+        let lines = HopTrace.foldingSilentHops(rows)
+        let worst = max(rows.compactMap(\.avgMs).max() ?? 1, 1)
         Card(title: "Hop Trace", accent: palette.color("color.section.network")) {
-            Text(target).font(.caption).foregroundStyle(palette.textWeak).lineLimit(1).truncationMode(.middle)
+            Text(title).font(.caption).foregroundStyle(palette.textWeak).lineLimit(1).truncationMode(.middle)
         } content: {
             Grid(alignment: .trailing, horizontalSpacing: 10, verticalSpacing: 8) {
                 GridRow {
@@ -530,23 +580,29 @@ struct HopTraceCard: View {
                 }
                 .font(.caption2.weight(.semibold))
                 .foregroundStyle(palette.textWeak)
-                ForEach(shown, id: \.ttl) { row in
-                    GridRow {
-                        Text("\(row.ttl)").foregroundStyle(palette.textWeak)
-                        host(row, worst: worst)
-                        Text(row.addr == nil ? "" : percent(row.loss))
-                            .foregroundStyle(row.loss > 0 ? palette.loss : palette.textWeak)
-                        Text(ms(row.avgMs)); Text(ms(row.bestMs)); Text(ms(row.worstMs))
+                ForEach(lines, id: \.ttl) { line in
+                    switch line {
+                    case .hop(let row):
+                        GridRow {
+                            Text("\(row.ttl)").foregroundStyle(palette.textWeak)
+                            host(row, worst: worst)
+                            Text(row.addr == nil ? "" : percent(row.loss))
+                                .foregroundStyle(row.loss > 0 ? palette.loss : palette.textWeak)
+                            Text(ms(row.avgMs)); Text(ms(row.bestMs)); Text(ms(row.worstMs))
+                        }
+                        .foregroundStyle(palette.text)
+                    case .silent(let ttls):
+                        GridRow {
+                            Text("hops \(ttls.lowerBound)–\(ttls.upperBound) · no reply")
+                                .foregroundStyle(palette.textWeak)
+                                .gridCellColumns(6)
+                                .gridCellAnchor(.leading)
+                        }
                     }
-                    .foregroundStyle(palette.text)
                 }
             }
             .font(.caption)
             .monospacedDigit()
-            if let silent {
-                Text("Hops \(silent.lowerBound)–\(silent.upperBound): no reply")
-                    .font(.caption).foregroundStyle(palette.textWeak)
-            }
         }
     }
 
@@ -614,7 +670,7 @@ struct NetworksCard: View {
             Toggle(isOn: $measureCellular) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Measure cellular while on Wi-Fi").font(.subheadline)
-                    Text("Uses your data plan: an estimated 20–55 MB an hour.").font(.caption).foregroundStyle(palette.textWeak)
+                    Text("Uses your data plan while the app is open.").font(.caption).foregroundStyle(palette.textWeak)
                 }
             }
             .padding(8)
@@ -631,8 +687,8 @@ struct NetworksCard: View {
 
     private func row(_ state: Measurements.LinkState, isDefault: Bool) -> some View {
         let lead = state.findings.min { $0.severity < $1.severity }
-        let gateway = state.stats.first { $0.key.target == Probe.gateway }?.value
-        let primary = dashboard.layout.charted.first { $0.target != Probe.gateway }?.charted.flatMap { state.stats[$0] }
+        let gateway = state.stats.first { $0.key.isGateway }?.value
+        let primary = dashboard.primary.flatMap { state.stats[$0.probe] }
         let loss = state.stats.values.map(\.loss).max() ?? 0
         let chosen = !compare && state.link == selected
         return Button { select(state.link) } label: {
