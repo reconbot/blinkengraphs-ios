@@ -100,7 +100,7 @@ private final class Exchange: @unchecked Sendable {
             guard continuation != nil else { return }
             if let chunk { received.append(chunk) }
             if headers == nil, let end = received.range(of: Self.headerEnd)?.upperBound {
-                headers = (.now, end)
+                headers = (ContinuousClock.now, end)
                 if !get { return answered() }
             }
             if headers != nil, bodyComplete { return answered() }
