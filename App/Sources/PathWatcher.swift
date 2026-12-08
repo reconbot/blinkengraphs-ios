@@ -82,9 +82,12 @@ struct PathState: Equatable, Sendable {
         if path.usesInterfaceType(.cellular) { radio = Self.currentRadio() }
     }
 
-    /// The path's IPv4 Gateway, when it is a router (not a 464XLAT translator).
+    /// The path's IPv4 Gateway, when it is a router (not a 464XLAT translator). A cellular Link
+    /// has none: the carrier's first hop isn't the user's network and often ignores ping, which
+    /// read as "Gateway unreachable: Wi-Fi or LAN problem" with no Wi-Fi in sight (ADR 0014).
     static func gateway(of path: NWPath) -> String? {
-        path.gateways.lazy.compactMap { endpoint -> String? in
+        guard path.availableInterfaces.first?.type != .cellular else { return nil }
+        return path.gateways.lazy.compactMap { endpoint -> String? in
             guard case .hostPort(.ipv4(let a), _) = endpoint else { return nil }
             let ip = a.rawValue.map(String.init).joined(separator: ".")
             return Gateway.isRouter(ip) ? ip : nil
