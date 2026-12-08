@@ -12,6 +12,8 @@ The spec repo, reconbot/blinkengraphs, is the authority, except where iOS depart
 The rules code is reconbot/blinkengraphs-kit's `BlinkengraphsCore`; a change to it is a kit PR (ADR 0019). `project.yml` pins the kit; `scripts/kit-vectors.sh` runs its tests against `spec/`. This repo holds iOS code only: sockets and scheduling (`Monitor`, `ProbeRunner`, `HTTPProbe`), and SwiftUI.
 - `brand/icon.svg`: the app icon, rendered into the asset catalog at build time.
 
+Local checks: `scripts/kit-vectors.sh`, and `swiftc -frontend -parse App/Sources/*.swift` for syntax; the app builds only with Xcode, so on Linux CI is its first build. Where a Swift toolchain is on `PATH` (`swift --version`), run these before pushing; CI is the second check. On Linux with none, unpack the swift.org release tarball for the distro to `/opt/swift` and add `/opt/swift/usr/bin` to `PATH`.
+
 Changes that touch more than one repo follow the spec's `docs/sync.md`: when the spec releases, bump the kit version and `spec/` together in one PR.
 
 A rule this app needs but the spec lacks is a spec PR first, with its vectors, then a kit PR, unless it is a departure for iOS's normal use: then it goes in ADR 0014.
