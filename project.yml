@@ -12,10 +12,10 @@ settings:
     MARKETING_VERSION: "3.3.0" # x-release-please-version
     CURRENT_PROJECT_VERSION: "1"
 packages:
-  # scripts/kit-vectors.sh reads this pin. A revision until kit 3.0.0 is tagged; then `exactVersion`.
+  # scripts/kit-vectors.sh reads this pin.
   BlinkengraphsKit:
     url: https://github.com/reconbot/blinkengraphs-kit
-    revision: ac8b8f0301e91e8b5cefb7c3c59d6fe4b9005a78
+    exactVersion: 3.0.0
 targets:
   Blinkengraphs:
     type: application
