@@ -1,5 +1,12 @@
 # Changelog
 
+## [4.1.0](https://github.com/reconbot/blinkengraphs-ios/compare/v4.0.0...v4.1.0) (2026-12-09)
+
+
+### Features
+
+* **app:** Settings is one page, laid out as the Windows pane is ([#57](https://github.com/reconbot/blinkengraphs-ios/issues/57)) ([93b0e53](https://github.com/reconbot/blinkengraphs-ios/commit/93b0e53c825262dbcd480dcd9b763fbaa6103386))
+
 ## [4.0.0](https://github.com/reconbot/blinkengraphs-ios/compare/v3.3.0...v4.0.0) (2026-12-09)
 
 
