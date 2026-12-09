@@ -1,5 +1,23 @@
 # Changelog
 
+## [4.0.0](https://github.com/reconbot/blinkengraphs-ios/compare/v3.3.0...v4.0.0) (2026-12-09)
+
+
+### ⚠ BREAKING CHANGES
+
+* History and saved Targets from earlier versions are deleted on first launch, as the spec's upgrade rule says.
+
+### Features
+
+* **app:** follow spec 10.2.0 on kit 3.1.0 ([#56](https://github.com/reconbot/blinkengraphs-ios/issues/56)) ([029aac1](https://github.com/reconbot/blinkengraphs-ios/commit/029aac1e55cf2ac2888362dbab5b2c68f14a71a7))
+* follow spec 10.0.0 on the shared kit: Probes as URLs, HTTPS, Themes ([#54](https://github.com/reconbot/blinkengraphs-ios/issues/54)) ([c74b3f2](https://github.com/reconbot/blinkengraphs-ios/commit/c74b3f290486b64331dfba3436a681ba27191c17))
+
+
+### Bug Fixes
+
+* **app:** keep the "your traffic" chip on one line ([#51](https://github.com/reconbot/blinkengraphs-ios/issues/51)) ([03d2abe](https://github.com/reconbot/blinkengraphs-ios/commit/03d2abe07fd45b99a5aa718947b33be59283f35a))
+* **app:** pin kit 3.0.0 and two cosmetic fixes ([#55](https://github.com/reconbot/blinkengraphs-ios/issues/55)) ([908e71d](https://github.com/reconbot/blinkengraphs-ios/commit/908e71d62f4d0ea76df692925aa1a9bfa5170e6a))
+
 ## [3.3.0](https://github.com/reconbot/blinkengraphs-ios/compare/v3.2.0...v3.3.0) (2026-11-23)
 
 
