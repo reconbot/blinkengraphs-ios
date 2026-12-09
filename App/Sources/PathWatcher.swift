@@ -98,7 +98,7 @@ struct PathState: Equatable, Sendable {
 
     /// The path's IPv4 Gateway, when it is a router (not a 464XLAT translator). A cellular Link
     /// has none: the carrier's first hop isn't the user's network and often ignores ping, which
-    /// read as "Gateway unreachable: Wi-Fi or LAN problem" with no Wi-Fi in sight (ADR 0014).
+    /// read as "Gateway unreachable: Wi-Fi or LAN problem" with no Wi-Fi in sight (spec rules/probe.md, "Hosts").
     static func gateway(of path: NWPath) -> String? {
         guard path.availableInterfaces.first?.type != .cellular else { return nil }
         return path.gateways.lazy.compactMap { endpoint -> String? in
