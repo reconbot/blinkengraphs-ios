@@ -43,9 +43,6 @@ enum ProbeEdit: Identifiable {
 /// Groups (spec rules/probe-group.md). Sections of the Settings form, laid out as the Windows
 /// Settings pane is: every Probe on the page, each with its switch.
 struct ProbeSections: View {
-    /// The row scrolled to when Settings opens on its Probes.
-    static let anchor = "diagnostics"
-
     @AppStorage(ProbeConfigSetting.key) private var stored = ""
     @Binding var editing: ProbeEdit?
 
@@ -54,7 +51,7 @@ struct ProbeSections: View {
     var body: some View {
         let config = self.config
         Section {
-            Toggle("On", isOn: binding(\.diagnostics.enabled)).id(Self.anchor)
+            Toggle("On", isOn: binding(\.diagnostics.enabled))
             if config.diagnostics.enabled {
                 Stepper("Every \(seconds(config.diagnostics.intervalMs))", value: binding(\.diagnostics.intervalMs),
                         in: 500...10_000, step: 500)

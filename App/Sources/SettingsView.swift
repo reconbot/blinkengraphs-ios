@@ -33,8 +33,8 @@ extension Aggregate {
 /// One page, grouped as the Windows Settings pane is: Look, the Probes, then the app itself.
 /// Each setting is one labelled row; the earlier page gave each its own section and paragraph.
 struct SettingsView: View {
-    /// A row to open on (`ProbeSections.anchor`), for screenshots.
-    var scrollTo: String?
+    /// Leaves Look out, so a screenshot shows the Probes; a List wouldn't scroll to them.
+    var probesFirst = false
 
     @AppStorage(Appearance.storageKey) private var appearance = SpecResources.defaults.appearance
     @AppStorage(Aggregate.storageKey) private var aggregate = SpecResources.defaults.graphAggregate
@@ -51,37 +51,29 @@ struct SettingsView: View {
 
     var body: some View {
         NavigationStack {
-            ScrollViewReader { proxy in
-                Form {
-                    Group {
-                        look
-                        ProbeSections(editing: $editing)
-                        Section {
-                            Toggle("Measure cellular while on Wi-Fi", isOn: $measureCellular)
-                        } header: {
-                            Text("Cellular")
-                        } footer: {
-                            // Estimated from packet counts (docs/research/multi-link-probing.md); a device reading replaces it.
-                            Text("Compares your carrier with your Wi-Fi. Uses your data plan while the app is open; the HTTPS Probes use the most.")
-                        }
-                        Section("App") {
-                            LabeledContent("Version", value: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "?")
-                            LabeledContent("Spec", value: SpecResources.specVersion)
-                            Button("Reset Probes to defaults", role: .destructive) { probes = "" }
-                                .disabled(probes.isEmpty)
-                        }
+            Form {
+                Group {
+                    if !probesFirst { look }
+                    ProbeSections(editing: $editing)
+                    Section {
+                        Toggle("Measure cellular while on Wi-Fi", isOn: $measureCellular)
+                    } header: {
+                        Text("Cellular")
+                    } footer: {
+                        // Estimated from packet counts (docs/research/multi-link-probing.md); a device reading replaces it.
+                        Text("Compares your carrier with your Wi-Fi. Uses your data plan while the app is open; the HTTPS Probes use the most.")
                     }
-                    .listRowBackground(palette.card)
+                    Section("App") {
+                        LabeledContent("Version", value: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "?")
+                        LabeledContent("Spec", value: SpecResources.specVersion)
+                        Button("Reset Probes to defaults", role: .destructive) { probes = "" }
+                            .disabled(probes.isEmpty)
+                    }
                 }
-                .scrollContentBackground(.hidden)
-                .background(palette.background)
-                .task {
-                    guard let scrollTo else { return }
-                    // The form lays out after it appears; scrolling at once does nothing.
-                    try? await Task.sleep(for: .milliseconds(200))
-                    proxy.scrollTo(scrollTo, anchor: .top)
-                }
+                .listRowBackground(palette.card)
             }
+            .scrollContentBackground(.hidden)
+            .background(palette.background)
             .navigationTitle("Settings")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
