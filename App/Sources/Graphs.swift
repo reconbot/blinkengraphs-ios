@@ -713,9 +713,10 @@ struct NetworksCard: View {
                     .frame(width: 9, height: 9)
                 VStack(alignment: .leading, spacing: 1) {
                     HStack(spacing: 6) {
-                        // The name keeps its width; a wide Theme font cut it to "Wi…" beside the capsule.
+                        // The name is laid out first; a wide Theme font cut it to "Wi…" beside the capsule.
+                        // Not fixedSize: that cut the line under it short ("All cle…").
                         Text(state.link.kindName).font(.subheadline.weight(.semibold)).foregroundStyle(palette.text)
-                            .lineLimit(1).fixedSize().layoutPriority(1)
+                            .lineLimit(1).layoutPriority(1)
                         if isDefault {
                             // One line that shrinks: squeezed by the figures, the capsule wrapped onto two.
                             Text("your traffic").font(.caption2.weight(.medium)).foregroundStyle(palette.textWeak)
