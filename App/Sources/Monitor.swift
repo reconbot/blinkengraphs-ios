@@ -32,7 +32,7 @@ final class Monitor {
     static let saveEvery: Duration = .seconds(5)
     @ObservationIgnored private var namesRequested: Set<String> = []
     @ObservationIgnored private let defaults: Defaults
-    /// The user's Diagnostics and groups (Settings → Probes), else the spec's.
+    /// The user's Diagnostics and groups (Settings), else the spec's.
     @ObservationIgnored private var config: ProbeConfig
     /// A name and the IP version asked of it: `auto` takes the resolver's first address.
     private struct Lookup: Hashable, Sendable {

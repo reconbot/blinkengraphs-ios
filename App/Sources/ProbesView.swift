@@ -6,10 +6,10 @@ extension Role {
     var title: String {
         switch self {
         case .gateway: "Gateway"
-        case .icmpIP4: "Ping, IPv4"
-        case .icmpIP6: "Ping, IPv6"
-        case .httpsIP4: "HTTPS, IPv4"
-        case .httpsIP6: "HTTPS, IPv6"
+        case .icmpIP4: "Internet ICMP, IPv4"
+        case .icmpIP6: "Internet ICMP, IPv6"
+        case .httpsIP4: "Internet HTTPS, IPv4"
+        case .httpsIP6: "Internet HTTPS, IPv6"
         case .traceIP4: "Hop Trace, IPv4"
         case .traceIP6: "Hop Trace, IPv6"
         case .systemDNS: "System DNS"
@@ -25,92 +25,139 @@ extension Role {
     }
 }
 
-/// Settings → Probes: Diagnostics, whose members are fixed, and the user's Probe Groups
-/// (spec rules/probe-group.md).
-struct ProbesView: View {
-    enum Edit: Identifiable {
-        case member(Role)
-        /// A group's row, or a new one when `row` is nil.
-        case probe(group: Int, row: Int?)
+/// Which Probe Settings is editing.
+enum ProbeEdit: Identifiable {
+    case member(Role)
+    /// A group's row, or a new one when `row` is nil.
+    case probe(group: Int, row: Int?)
 
-        var id: String {
-            switch self {
-            case .member(let role): role.rawValue
-            case .probe(let group, let row): "\(group).\(row.map(String.init) ?? "new")"
-            }
+    var id: String {
+        switch self {
+        case .member(let role): role.rawValue
+        case .probe(let group, let row): "\(group).\(row.map(String.init) ?? "new")"
         }
     }
+}
+
+/// The Network part of Settings: Diagnostics, whose members are fixed, and the user's Probe
+/// Groups (spec rules/probe-group.md). Sections of the Settings form, laid out as the Windows
+/// Settings pane is: every Probe on the page, each with its switch.
+struct ProbeSections: View {
+    /// The row scrolled to when Settings opens on its Probes.
+    static let anchor = "diagnostics"
 
     @AppStorage(ProbeConfigSetting.key) private var stored = ""
-    @Environment(\.palette) private var palette
-    @State private var editing: Edit?
+    @Binding var editing: ProbeEdit?
 
     private var config: ProbeConfig { ProbeConfigSetting.decode(stored) }
 
     var body: some View {
         let config = self.config
-        Form {
-            Section {
-                Toggle("Diagnostics", isOn: binding(\.diagnostics.enabled))
-                if config.diagnostics.enabled {
-                    Stepper("Every \(seconds(config.diagnostics.intervalMs))", value: binding(\.diagnostics.intervalMs),
-                            in: 500...10_000, step: 500)
+        Section {
+            Toggle("On", isOn: binding(\.diagnostics.enabled)).id(Self.anchor)
+            if config.diagnostics.enabled {
+                Stepper("Every \(seconds(config.diagnostics.intervalMs))", value: binding(\.diagnostics.intervalMs),
+                        in: 500...10_000, step: 500)
+                ForEach(Array(config.diagnostics.members.enumerated()), id: \.offset) { i, member in
                     // iOS runs no local Probes (ADR 0014), so those members aren't listed.
-                    ForEach(config.diagnostics.members.filter { !$0.role.isLocal }) { member in
-                        Button { editing = .member(member.role) } label: {
-                            EntryLabel(title: member.role.title, entry: member.entry)
+                    if !member.role.isLocal {
+                        ProbeRow(title: member.role.title, entry: member.entry, isOn: on(\.diagnostics.members[i].entry)) {
+                            editing = .member(member.role)
                         }
-                        .foregroundStyle(palette.text)
                     }
                 }
-            } footer: {
-                Text("The Probes the Verdict reads. Each can be changed or switched off, not removed. With Diagnostics off there is no Verdict.")
             }
-            .listRowBackground(palette.card)
-            ForEach(Array(config.groups.enumerated()), id: \.offset) { g, group in
-                Section {
-                    Toggle("Measure", isOn: binding(\.groups[g].enabled))
-                    Stepper("Every \(seconds(group.intervalMs))", value: binding(\.groups[g].intervalMs), in: 500...10_000, step: 500)
-                    ForEach(Array(group.probes.enumerated()), id: \.offset) { i, entry in
-                        Button { editing = .probe(group: g, row: i) } label: {
-                            EntryLabel(title: entry.name, entry: entry)
-                        }
-                        .foregroundStyle(palette.text)
-                    }
-                    .onDelete { offsets in update { $0.groups[g].probes.remove(atOffsets: offsets) } }
-                    .onMove { from, to in update { $0.groups[g].probes.move(fromOffsets: from, toOffset: to) } }
-                    Button("Add Probe", systemImage: "plus.circle.fill") { editing = .probe(group: g, row: nil) }
-                } header: {
-                    Text(group.name)
-                } footer: {
-                    Text("Your own Probes, each a URL: icmp, tcp, dns, http, https or trace. Names are looked up again every 60 seconds.")
-                }
-                .listRowBackground(palette.card)
-            }
-            Section {
-                Button("Reset to defaults", role: .destructive) { stored = "" }
-                    .disabled(stored.isEmpty)
-            }
-            .listRowBackground(palette.card)
+        } header: {
+            Text("Diagnostics")
+        } footer: {
+            Text("The Probes the Verdict reads. Tap one to change its URL. With Diagnostics off there is no Verdict.")
         }
-        .scrollContentBackground(.hidden)
-        .background(palette.background)
-        .navigationTitle("Probes")
-        .toolbar { EditButton() }
-        .sheet(item: $editing) { edit in
-            switch edit {
-            case .member(let role):
-                ProbeEditor(title: role.title, entry: config.diagnostics.member(role)?.entry, role: role) { entry in
-                    update { c in
-                        if let i = c.diagnostics.members.firstIndex(where: { $0.role == role }) { c.diagnostics.members[i].entry = entry }
+        ForEach(Array(config.groups.enumerated()), id: \.offset) { g, group in
+            Section {
+                Toggle("Enabled", isOn: binding(\.groups[g].enabled))
+                Stepper("Every \(seconds(group.intervalMs))", value: binding(\.groups[g].intervalMs), in: 500...10_000, step: 500)
+                ForEach(Array(group.probes.enumerated()), id: \.offset) { i, entry in
+                    ProbeRow(title: entry.name, entry: entry, isOn: on(\.groups[g].probes[i])) {
+                        editing = .probe(group: g, row: i)
                     }
                 }
-            case .probe(let g, let row):
-                ProbeEditor(title: row == nil ? "New Probe" : "Probe", entry: row.map { config.groups[g].probes[$0] },
-                            others: others(in: config.groups[g], than: row)) { entry in
-                    update { c in
-                        if let row { c.groups[g].probes[row] = entry } else { c.groups[g].probes.append(entry) }
-                    }
+                .onDelete { offsets in update { $0.groups[g].probes.remove(atOffsets: offsets) } }
+                .onMove { from, to in update { $0.groups[g].probes.move(fromOffsets: from, toOffset: to) } }
+                Button("Add Probe", systemImage: "plus") { editing = .probe(group: g, row: nil) }
+            } header: {
+                Text("Probe Group · \(group.name)")
+            } footer: {
+                Text("Your own Probes, as URLs such as tcp://example.com:22 or https://example.com/. The Verdict reads only Diagnostics.")
+            }
+        }
+    }
+
+    private func update(_ change: (inout ProbeConfig) -> Void) {
+        var c = config
+        change(&c)
+        stored = ProbeConfigSetting.encode(c)
+    }
+
+    private func binding<T>(_ key: WritableKeyPath<ProbeConfig, T>) -> Binding<T> {
+        Binding(get: { config[keyPath: key] }, set: { v in update { $0[keyPath: key] = v } })
+    }
+
+    /// A Probe's switch: off is stored, on is the default (spec rules/probe.md, "Options").
+    private func on(_ entry: WritableKeyPath<ProbeConfig, ProbeEntry>) -> Binding<Bool> {
+        Binding(get: { config[keyPath: entry].isOn }, set: { v in update { $0[keyPath: entry].enabled = v ? nil : false } })
+    }
+
+    private func seconds(_ ms: Int) -> String {
+        ms % 1000 == 0 ? "\(ms / 1000) s" : String(format: "%.1f s", Double(ms) / 1000)
+    }
+}
+
+/// One Probe in Settings: what it is, its URL, and its switch. Tapping the text edits it.
+private struct ProbeRow: View {
+    let title: String
+    let entry: ProbeEntry
+    @Binding var isOn: Bool
+    let edit: () -> Void
+    @Environment(\.palette) private var palette
+
+    var body: some View {
+        HStack(spacing: 12) {
+            // Plain, so the row's tap is the button's alone and the switch keeps its own.
+            Button(action: edit) {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(title).foregroundStyle(isOn ? palette.text : palette.textWeak)
+                        .lineLimit(1).truncationMode(.middle)
+                    Text(entry.url.url).font(.caption.monospaced()).foregroundStyle(palette.textWeak)
+                        .lineLimit(1).truncationMode(.middle)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            Toggle(title, isOn: $isOn).labelsHidden()
+        }
+    }
+}
+
+/// The editor for the Probe Settings is editing; saving writes the stored config.
+struct ProbeEditSheet: View {
+    let edit: ProbeEdit
+    @AppStorage(ProbeConfigSetting.key) private var stored = ""
+
+    var body: some View {
+        let config = ProbeConfigSetting.decode(stored)
+        switch edit {
+        case .member(let role):
+            ProbeEditor(title: role.title, entry: config.diagnostics.member(role)?.entry, role: role) { entry in
+                update { c in
+                    if let i = c.diagnostics.members.firstIndex(where: { $0.role == role }) { c.diagnostics.members[i].entry = entry }
+                }
+            }
+        case .probe(let g, let row):
+            ProbeEditor(title: row == nil ? "New Probe" : "Probe", entry: row.map { config.groups[g].probes[$0] },
+                        others: others(in: config.groups[g], than: row)) { entry in
+                update { c in
+                    if let row { c.groups[g].probes[row] = entry } else { c.groups[g].probes.append(entry) }
                 }
             }
         }
@@ -125,34 +172,9 @@ struct ProbesView: View {
     }
 
     private func update(_ change: (inout ProbeConfig) -> Void) {
-        var c = config
+        var c = ProbeConfigSetting.decode(stored)
         change(&c)
         stored = ProbeConfigSetting.encode(c)
-    }
-
-    private func binding<T>(_ key: WritableKeyPath<ProbeConfig, T>) -> Binding<T> {
-        Binding(get: { config[keyPath: key] }, set: { v in update { $0[keyPath: key] = v } })
-    }
-
-    private func seconds(_ ms: Int) -> String {
-        ms % 1000 == 0 ? "\(ms / 1000) s" : String(format: "%.1f s", Double(ms) / 1000)
-    }
-}
-
-private struct EntryLabel: View {
-    let title: String
-    let entry: ProbeEntry
-    @Environment(\.palette) private var palette
-
-    var body: some View {
-        HStack {
-            VStack(alignment: .leading, spacing: 4) {
-                Text(title).lineLimit(1).truncationMode(.middle)
-                Text(entry.url.url).font(.caption).foregroundStyle(palette.textWeak).lineLimit(1).truncationMode(.middle)
-            }
-            Spacer(minLength: 8)
-            if !entry.isOn { Text("Off").font(.caption).foregroundStyle(palette.textWeak) }
-        }
     }
 }
 

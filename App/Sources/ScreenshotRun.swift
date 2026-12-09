@@ -111,7 +111,7 @@ struct ShotView: View {
         switch run.current?.screen ?? .dashboard {
         case .dashboard: DashboardView(dashboard: run.dashboard, anchorBottom: run.current?.bottom ?? false)
         case .settings: SettingsView()
-        case .probes: NavigationStack { ProbesView() }
+        case .probes: SettingsView(scrollTo: ProbeSections.anchor)
         case .member(let role):
             ProbeEditor(title: role.title, entry: SpecResources.defaults.diagnostics.member(role)?.entry, role: role) { _ in }
         case .newProbe(let text): ProbeEditor(title: "New Probe", entry: nil, draft: text) { _ in }
