@@ -132,10 +132,9 @@ final class Monitor {
         for s in schedule where s.probe.scheme == .public {
             rounds(everyMs: s.intervalMs) { monitor, _ in await monitor.lookUpPublicAddress(s) }
         }
-        // With nothing measured every second, the screen still follows the clock.
-        if !timed.contains(where: { $0.intervalMs <= 2000 }) {
-            repeating(every: .seconds(1)) { $0.publish() }
-        }
+        // The rules run and settle once per Diagnostics interval (spec rules/verdict.md,
+        // "Settling"); the screen follows them, so it also follows the clock.
+        repeating(every: .milliseconds(config.diagnostics.intervalMs)) { $0.judge() }
         repeating(every: Self.saveEvery) { await $0.save() }
     }
 
@@ -232,6 +231,17 @@ final class Monitor {
                 try? await Task.sleep(until: next, clock: clock)
             }
         })
+    }
+
+    /// Settling's clock: seconds that only move forward, so a wall-clock change can't stretch
+    /// or cut a hold.
+    private let launched = ContinuousClock.now
+
+    private func judge() {
+        let elapsed = ContinuousClock.now - launched
+        let clock = Double(elapsed.components.seconds) + Double(elapsed.components.attoseconds) / 1e18
+        measurements.judge(now: Date().timeIntervalSince1970, clock: clock)
+        publish()
     }
 
     private func publish() {
