@@ -82,7 +82,7 @@ struct Series: Identifiable {
             guard let primary = d.primary else { return [] }
             let links = d.links.isEmpty ? [d.path.link] : d.links.map(\.link)
             return links.compactMap { l in
-                line(primary.probe, on: l, color: palette.color(l.colorToken), label: "\(primary.name) · \(l.kindName)")
+                line(primary.probe, on: l, color: palette.color(l.colorToken), label: "\(primary.name) · \(l.displayName)")
             }
         }
         let link = link ?? d.path.link
@@ -95,11 +95,19 @@ struct Series: Identifiable {
         }
     }
 
-    /// When the default-route Link changed within the span, for markers on ranges drawn from Raw.
-    static func routeChanges(_ d: Dashboard, range: GraphRange) -> [Double] {
+    /// When the default-route Link changed within the span, and to what, for markers on ranges
+    /// drawn from Raw. The name tells a data-SIM switch from a switch to Wi-Fi.
+    static func routeChanges(_ d: Dashboard, range: GraphRange) -> [RouteMarker] {
         guard range.level == 0, let span = range.span, let history = d.history else { return [] }
-        return history.routes.dropFirst().map { Double($0.at) }.filter { $0 > d.now - Double(span) }
+        return history.routes.dropFirst().map { RouteMarker(at: Double($0.at), to: $0.link?.markerName ?? "Offline") }
+            .filter { $0.at > d.now - Double(span) }
     }
+}
+
+/// A dashed line where the default-route Link changed, labelled with what it changed to.
+struct RouteMarker: Sendable {
+    var at: Double
+    var to: String
 }
 
 // MARK: - Latency
@@ -126,7 +134,7 @@ struct LatencyCard: View {
         } content: {
             if let compare, dashboard.links.count > 1 {
                 Picker("Chart", selection: compare) {
-                    Text(link?.kindName ?? "This network").tag(false)
+                    Text(link?.displayName ?? "This network").tag(false)
                     Text("Compare networks").tag(true)
                 }
                 .pickerStyle(.segmented)
@@ -172,7 +180,7 @@ private struct LatencyChart: View {
     /// Scroll with the clock; off while the user scrolls and for fixed demo data.
     let animate: Bool
     /// Where the default-route Link changed (spec rules/history.md, "Graph ranges").
-    var markers: [Double] = []
+    var markers: [RouteMarker] = []
     @Environment(\.palette) private var palette
 
     var body: some View {
@@ -241,7 +249,7 @@ private struct ChartFrame: Sendable {
     var paused: [(start: Double, width: Double)]
     var loss: [(start: Double, width: Double, loss: Double)]
     /// Where the default-route Link changed (spec rules/history.md, "Graph ranges").
-    var markers: [Double]
+    var markers: [RouteMarker]
     var yMax: Double
     var span: Double
     /// The first point; before it there is no data (rules/history.md, "Drawing").
@@ -274,11 +282,20 @@ private struct ChartFrame: Sendable {
             clipped.fill(Path(CGRect(x: x(start), y: plot.minY, width: max(1, x(start + width) - x(start)), height: plot.height)),
                          with: .color(grid.opacity(0.7)))
         }
-        for t in markers {
+        var lastLabel = -CGFloat.infinity
+        for m in markers {
+            let mx = x(m.at)
             var line = Path()
-            line.move(to: CGPoint(x: x(t), y: plot.minY))
-            line.addLine(to: CGPoint(x: x(t), y: plot.maxY))
+            line.move(to: CGPoint(x: mx, y: plot.minY))
+            line.addLine(to: CGPoint(x: mx, y: plot.maxY))
             clipped.stroke(line, with: .color(weak), style: StrokeStyle(lineWidth: 1, dash: [3, 3]))
+            // Close switches would print over each other; the first one's name stands for the run.
+            guard mx >= plot.minX, mx <= plot.maxX, mx - lastLabel > 56 else { continue }
+            lastLabel = mx
+            // Right of the line, or left of it near the right edge, so "now" doesn't clip it.
+            let right = mx < plot.maxX - 56
+            clipped.draw(clipped.resolve(Text(m.to).font(.caption2).foregroundStyle(weak)),
+                         at: CGPoint(x: mx + (right ? 3 : -3), y: plot.minY + 1), anchor: right ? .topLeading : .topTrailing)
         }
         // Loss along the floor, one tick per bucket at its worst Probe's loss.
         for (start, width, l) in loss {
@@ -715,7 +732,7 @@ struct NetworksCard: View {
                     HStack(spacing: 6) {
                         // The name is laid out first; a wide Theme font cut it to "Wi…" beside the capsule.
                         // Not fixedSize: that cut the line under it short ("All cle…").
-                        Text(state.link.kindName).font(.subheadline.weight(.semibold)).foregroundStyle(palette.text)
+                        Text(state.link.displayName).font(.subheadline.weight(.semibold)).foregroundStyle(palette.text)
                             .lineLimit(1).layoutPriority(1)
                         if isDefault {
                             // One line that shrinks: squeezed by the figures, the capsule wrapped onto two.
@@ -744,7 +761,7 @@ struct NetworksCard: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("\(state.link.kindName)\(isDefault ? ", your traffic" : ""): \(lead?.headline ?? "measuring")")
+        .accessibilityLabel("\(state.link.displayName)\(isDefault ? ", your traffic" : ""): \(lead?.headline ?? "measuring")")
         .accessibilityAddTraits(chosen ? .isSelected : [])
     }
 

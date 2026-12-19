@@ -23,8 +23,8 @@ struct PathState: Equatable, Sendable {
     var radio: String?
     /// The data SIM, when the preferred interface is cellular; it names the Link with the interface.
     var sim: String?
-    /// "SIM 2", only when the phone has two lines.
-    var simLabel: String?
+    /// The data SIM whenever the path uses cellular; the chips name it.
+    var dataSIM: String?
     /// The preferred interface is a tunnel: a VPN app, iCloud Private Relay or a Tailscale exit node.
     var vpn = false
 
@@ -44,7 +44,7 @@ struct PathState: Equatable, Sendable {
     var shownInterfaces: [String] {
         var seen = Set<String>()
         return interfaces.filter { ($0 != "VPN" || vpn) && seen.insert($0).inserted }
-            .map { $0 == "Cellular" ? ["Cellular", radio, simLabel].compactMap { $0 }.joined(separator: " ") : $0 }
+            .map { $0 == "Cellular" ? ["Cellular", radio, dataSIM.flatMap(SIMNames.name)].compactMap { $0 }.joined(separator: " ") : $0 }
     }
 
     /// The connection as labelled facts, for the report; the chips show the same facts.
@@ -91,7 +91,7 @@ struct PathState: Equatable, Sendable {
         }
         if path.usesInterfaceType(.cellular) {
             radio = DataSIM.shared.radio
-            simLabel = DataSIM.shared.label
+            dataSIM = DataSIM.shared.id
         }
         if path.availableInterfaces.first?.type == .cellular { sim = DataSIM.shared.id }
     }
@@ -127,11 +127,14 @@ final class DataSIM: NSObject, CTTelephonyNetworkInfoDelegate, @unchecked Sendab
 
     var id: String? { info.dataServiceIdentifier }
 
-    /// "SIM 2": the data SIM's place among the phone's lines, in identifier order. Nil with one line.
-    var label: String? {
-        guard let id, let ids = info.serviceCurrentRadioAccessTechnology?.keys.sorted(), ids.count > 1,
-              let n = ids.firstIndex(of: id) else { return nil }
-        return "SIM \(n + 1)"
+    /// The phone's lines, in identifier order; that order numbers them, and may differ from Settings'.
+    var lines: [String] { info.serviceCurrentRadioAccessTechnology?.keys.sorted() ?? [] }
+
+    /// 2 for "SIM 2": the line's place in `lines`. Nil with one line, or for a line no longer in the phone.
+    func number(of id: String) -> Int? {
+        let ids = lines
+        guard ids.count > 1, let n = ids.firstIndex(of: id) else { return nil }
+        return n + 1
     }
 
     /// The data SIM's radio technology. Cell ID and signal strength have no public API.
@@ -159,6 +162,27 @@ final class DataSIM: NSObject, CTTelephonyNetworkInfoDelegate, @unchecked Sendab
 
     func dataServiceIdentifierDidChange(_ identifier: String) {
         lock.withLock { handlers }.forEach { $0() }
+    }
+}
+
+/// What the person calls each SIM, keyed by service identifier. Apps get no carrier name since
+/// iOS 16.4 (`CTCarrier` returns static values), so the name is theirs to set in Settings.
+/// https://developer.apple.com/forums/thread/714876
+enum SIMNames {
+    static let key = "simNames"
+
+    static var all: [String: String] { UserDefaults.standard.dictionary(forKey: key) as? [String: String] ?? [:] }
+
+    /// An empty name forgets the SIM's name.
+    static func set(_ name: String, for id: String) {
+        var names = all
+        names[id] = name.trimmingCharacters(in: .whitespaces).nonEmpty
+        UserDefaults.standard.set(names, forKey: key)
+    }
+
+    /// The person's name for the SIM, else "SIM 2"; nil with one unnamed line.
+    static func name(of id: String) -> String? {
+        all[id] ?? DataSIM.shared.number(of: id).map { "SIM \($0)" }
     }
 }
 
