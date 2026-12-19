@@ -33,6 +33,12 @@ struct PathState: Equatable, Sendable {
 
     var link: Link { Link(interface: Self.linkName(interfaceName ?? "none", sim: sim), gateway: gateway) }
 
+    /// What the kit's ProbeEngine needs of it.
+    var route: RoutePath {
+        RoutePath(satisfied: satisfied, link: link, interfaceName: interfaceName, gateway: gateway, ipv4: ipv4, ipv6: ipv6,
+                  vpn: vpn)
+    }
+
     /// Each data SIM is its own Link (ADR 0014). Both use the same interface and have no Gateway,
     /// so without the SIM in the name two carriers' History and stats merged.
     static func linkName(_ interface: String, sim: String?) -> String {
@@ -201,18 +207,6 @@ final class PathWatcher: Sendable {
         DataSIM.shared.clear()
         monitor.cancel()
     }
-}
-
-/// One active Link besides the default route, as its own typed path monitor sees it.
-struct LinkPath: Equatable, Sendable {
-    typealias Kind = LinkKind
-    var kind: Kind
-    var link: Link
-    /// For IP_BOUND_IF: Probes on this Link leave through this interface.
-    var index: UInt32
-    var gateway: String?
-    var ipv4: Bool
-    var ipv6: Bool
 }
 
 /// Watches each interface type on its own (docs/research/multi-link-probing.md, section 3), so
