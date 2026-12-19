@@ -1,4 +1,5 @@
 import BlinkengraphsCore
+import BlinkengraphsNet
 import Foundation
 
 /// Fixed, seeded states for screenshots and previews: launch with `-demo <name>`.

@@ -1,4 +1,5 @@
 import BlinkengraphsCore
+import BlinkengraphsNet
 import CoreTelephony
 import Foundation
 import Network
@@ -204,7 +205,7 @@ final class PathWatcher: Sendable {
 
 /// One active Link besides the default route, as its own typed path monitor sees it.
 struct LinkPath: Equatable, Sendable {
-    enum Kind: String, Sendable { case wifi = "Wi-Fi", cellular = "Cellular", wired = "Ethernet" }
+    typealias Kind = LinkKind
     var kind: Kind
     var link: Link
     /// For IP_BOUND_IF: Probes on this Link leave through this interface.

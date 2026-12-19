@@ -1,4 +1,5 @@
 import BlinkengraphsCore
+import BlinkengraphsNet
 import Foundation
 import Observation
 import UIKit
@@ -26,7 +27,7 @@ final class Monitor {
     }
 
     @ObservationIgnored private var measurements: Measurements
-    @ObservationIgnored private let store = HistoryStore()
+    @ObservationIgnored private let store = HistoryStore(directory: HistoryStore.applicationSupport)
     @ObservationIgnored private var loaded = false
     /// How often History reaches disk while measuring; the spec allows at most 10 s (ADR 0016).
     static let saveEvery: Duration = .seconds(5)
