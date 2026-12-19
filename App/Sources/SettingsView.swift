@@ -46,6 +46,8 @@ struct SettingsView: View {
     @State private var importing = false
     @State private var refusal: String?
     @State private var editing: ProbeEdit?
+    /// Read once: a SIM added while Settings is open shows next time.
+    @State private var sims = DataSIM.shared.lines
     @Environment(\.dismiss) private var dismiss
     @Environment(\.palette) private var palette
 
@@ -57,11 +59,17 @@ struct SettingsView: View {
                     ProbeSections(editing: $editing)
                     Section {
                         Toggle("Measure cellular while on Wi-Fi", isOn: $measureCellular)
+                        if sims.count > 1 {
+                            ForEach(Array(sims.enumerated()), id: \.element) { i, id in
+                                SIMNameField(id: id, number: i + 1, data: id == DataSIM.shared.id)
+                            }
+                        }
                     } header: {
                         Text("Cellular")
                     } footer: {
                         // Estimated from packet counts (docs/research/multi-link-probing.md); a device reading replaces it.
-                        Text("Compares your carrier with your Wi-Fi. Uses your data plan while the app is open; the HTTPS Probes use the most.")
+                        Text("Compares your carrier with your Wi-Fi. Uses your data plan while the app is open; the HTTPS Probes use the most."
+                             + (sims.count > 1 ? " iOS doesn't tell apps your carriers' names, so name each SIM here. Only the data SIM can be measured." : ""))
                     }
                     Section("App") {
                         LabeledContent("Version", value: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "?")
@@ -155,6 +163,36 @@ struct SettingsView: View {
             refusal = "The file has neither a dark nor a light color set."
         } catch {
             refusal = "Not a blinkengraphs Theme file, or a format this version doesn't know."
+        }
+    }
+}
+
+/// A name for one SIM, saved as it is typed. The numbers follow identifier order, which may not
+/// match Settings' Primary and Secondary; the data SIM is marked so the person can tell which is which.
+private struct SIMNameField: View {
+    let id: String
+    let number: Int
+    let data: Bool
+    @State private var name: String
+
+    init(id: String, number: Int, data: Bool) {
+        self.id = id
+        self.number = number
+        self.data = data
+        _name = State(initialValue: SIMNames.all[id] ?? "")
+    }
+
+    var body: some View {
+        LabeledContent {
+            TextField("SIM \(number)", text: $name)
+                .multilineTextAlignment(.trailing)
+                .autocorrectionDisabled()
+                .onChange(of: name) { SIMNames.set(name, for: id) }
+        } label: {
+            HStack(spacing: 6) {
+                Text("SIM \(number)")
+                if data { Text("data").font(.caption).foregroundStyle(.secondary) }
+            }
         }
     }
 }

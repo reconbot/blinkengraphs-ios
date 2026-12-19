@@ -77,6 +77,19 @@ extension Link {
         return interface
     }
 
+    /// The data SIM's service identifier, for a cellular Link (`PathState.linkName`).
+    var sim: String? {
+        interface.firstIndex(of: "#").map { String(interface[interface.index(after: $0)...]) }
+    }
+
+    /// `kindName` with the SIM's name when the phone has two lines or the person named it: "Cellular · Mint".
+    var displayName: String {
+        [kindName, sim.flatMap(SIMNames.name)].compactMap { $0 }.joined(separator: " · ")
+    }
+
+    /// What a route-change marker says the route changed to: the SIM's name alone when it has one.
+    var markerName: String { sim.flatMap(SIMNames.name) ?? kindName }
+
     /// The Section color the Link's line takes in Compare.
     var colorToken: String {
         switch kindName {
