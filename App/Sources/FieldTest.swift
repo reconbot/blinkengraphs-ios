@@ -2,9 +2,6 @@ import AVFoundation
 import BlinkengraphsCore
 import Foundation
 import UIKit
-#if os(iOS)
-import ActivityKit
-#endif
 
 /// Device tests: a log of what the app meets in real use, copied as one report to paste back
 /// into a bug report or a project (spec rules/device-tests.md). Start and copy are one tap each; the log needs no
@@ -19,8 +16,6 @@ final class FieldTest {
     private(set) var active = UserDefaults.standard.bool(forKey: activeKey)
     private var lastVerdict = ""
     private var lastPath = ""
-    private var lastScreen = ""
-    private var lastActivity = ""
     private var resumeAt: Date?
     private var logged: [Probe: Double] = [:]
     private var observers: [NSObjectProtocol] = []
@@ -33,9 +28,8 @@ final class FieldTest {
     /// The instructions the start sheet shows, and the report repeats.
     static let instructions = """
         1. Use your phone as usual for a day or more. Open the app on Wi-Fi and on cellular, leave it, and come back after a minute, ten minutes and an hour.
-        2. In the car: phone unlocked on the dash, charging, the app open. Connect CarPlay and look for the Verdict on the Dashboard. Lock the phone once and check CarPlay reads Stale.
-        3. Ask Siri "Check the network with blinkengraphs" with the app open, with it closed, and through the car. Note whether Siri answered or gave up.
-        4. Open Report, tap Copy device test report, and paste it back with what you noticed.
+        2. Ask Siri "Check the network with blinkengraphs" with the app open and with it closed. Note whether Siri answered or gave up.
+        3. Open Report, tap Copy device test report, and paste it back with what you noticed.
         While device tests run, measuring resumes with no settle time after each launch, so the first seconds can show a fault that isn't there. That is what the test measures.
         """
 
@@ -107,26 +101,6 @@ final class FieldTest {
         }
     }
 
-    #if os(iOS)
-    func screen(idleTimerOff: Bool, battery: UIDevice.BatteryState) {
-        let b = switch battery {
-        case .charging: "charging"
-        case .full: "full"
-        case .unplugged: "unplugged"
-        default: "unknown"
-        }
-        let s = "screen kept on \(idleTimerOff ? "yes" : "no"), battery \(b)"
-        guard s != lastScreen else { return }
-        lastScreen = s
-        log("screen", s)
-    }
-    #endif
-
-    func liveActivity(_ s: String) {
-        guard s != lastActivity else { return }
-        lastActivity = s
-        log("live", s)
-    }
 
     func siri(seconds: Double, measuringBefore: Bool, phase: String, said: String) {
         log("siri", String(format: "%.1f s, app was %@, %@: %@", seconds, measuringBefore ? "measuring" : "not measuring", phase, said))
@@ -138,16 +112,11 @@ final class FieldTest {
         let info = Bundle.main.infoDictionary
         let lines = (try? String(contentsOf: Self.file, encoding: .utf8)) ?? ""
         let d = UserDefaults.standard
-        #if os(iOS)
-        let live = "Live Activity \(d.object(forKey: LiveVerdict.enabledKey) as? Bool ?? true ? "on" : "off"), screen on \(d.string(forKey: LiveVerdict.screenKey) ?? "whileCharging"), "
-        #else
-        let live = ""
-        #endif
         let header = [
             "blinkengraphs device test report",
             "app \(info?["CFBundleShortVersionString"] as? String ?? "?") (\(info?["CFBundleVersion"] as? String ?? "?")), spec \(SpecResources.specVersion)",
             "\(UIDevice.current.systemName) \(UIDevice.current.systemVersion), \(Self.model)",
-            "settings: \(live)measure cellular \(d.bool(forKey: Monitor.measureCellularKey) ? "on" : "off")",
+            "settings: measure cellular \(d.bool(forKey: Monitor.measureCellularKey) ? "on" : "off")",
             "changed while recording: Settle Time \(Monitor.shared.settle) s (normally \(Monitor.normalSettle) s), applied at launch",
             "generated \(ISO8601DateFormatter().string(from: .now)), recording \(active ? "on" : "off")",
             "",
@@ -166,9 +135,6 @@ final class FieldTest {
     private func snapshotEnvironment() {
         audioRoute()
         log("system", UIApplication.shared.isProtectedDataAvailable ? "data available" : "data locked")
-        #if os(iOS)
-        log("live", "Live Activities \(ActivityAuthorizationInfo().areActivitiesEnabled ? "allowed" : "refused in Settings")")
-        #endif
     }
 
     /// CarPlay shows up as a car audio route, the one sign of it an app without a CarPlay

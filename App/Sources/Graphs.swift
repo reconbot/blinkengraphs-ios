@@ -70,10 +70,12 @@ struct Series: Identifiable {
                     link: BlinkengraphsCore.Link? = nil, compare: Bool = false) -> [Series] {
         guard let history = d.history else { return [] }
         let span = span(d, range: range), now = Int(d.now.rounded(.down))
-        func line(_ probe: Probe, on link: BlinkengraphsCore.Link, color: Color, label: String) -> Series? {
+        // `keep`: a graphed Probe keeps its legend row before its first result, so rows don't pop
+        // in one by one after a launch.
+        func line(_ probe: Probe, on link: BlinkengraphsCore.Link, color: Color, label: String, keep: Bool = false) -> Series? {
             let source = history.source(HistoryKey(link: link, probe: probe))
             let points = Graph.points(range, now: now, source: source, aggregate: aggregate)
-            guard points.contains(where: { $0.state != .paused }) else { return nil }
+            guard keep || points.contains(where: { $0.state != .paused }) else { return nil }
             let summary = Graph.summary(range, now: now, source: source, aggregate: aggregate)
             return Series(probe: probe, color: color, label: label, link: link, points: points,
                           now: d.now, span: span, summary: summary.value, aggregate: aggregate, loss: summary.loss)
@@ -91,7 +93,7 @@ struct Series: Identifiable {
             // Two Probes of one host share its label; what they send tells them apart.
             let shared = graphed.filter { $0.label == entry.label }.count > 1
             return line(entry.probe, on: link, color: palette.series(entry.slot),
-                        label: shared ? "\(entry.name) · \(entry.kind)" : entry.name)
+                        label: shared ? "\(entry.name) · \(entry.kind)" : entry.name, keep: d.live)
         }
     }
 
@@ -147,7 +149,7 @@ struct LatencyCard: View {
                          markers: Series.routeChanges(dashboard, range: range))
                 .frame(height: chartHeight)
                 .overlay {
-                    if all.isEmpty {
+                    if !all.contains(where: { s in s.points.contains { $0.state != .paused } }) {
                         Text(dashboard.path.satisfied ? "Collecting…" : "Paused: no network path")
                             .font(.footnote).foregroundStyle(palette.textWeak)
                     }
@@ -267,6 +269,19 @@ private struct ChartFrame: Sendable {
 
     static let leading = 30 * Platform.textScale, bottom = 18 * Platform.textScale
 
+    /// Adjacent Paused buckets as one band, so each band is filled and named once.
+    static func merged(_ buckets: [(start: Double, width: Double)]) -> [(start: Double, width: Double)] {
+        var bands: [(start: Double, width: Double)] = []
+        for b in buckets.sorted(by: { $0.start < $1.start }) {
+            if let last = bands.last, b.start <= last.start + last.width {
+                bands[bands.count - 1].width = max(last.width, b.start + b.width - last.start)
+            } else {
+                bands.append(b)
+            }
+        }
+        return bands
+    }
+
     func draw(_ ctx: inout GraphicsContext, size: CGSize, edge: Double) {
         let plot = CGRect(x: Self.leading, y: 4, width: max(1, size.width - Self.leading), height: max(1, size.height - Self.bottom - 4))
         drawGrid(&ctx, plot, yMax: yMax)
@@ -280,9 +295,15 @@ private struct ChartFrame: Sendable {
                          with: .color(grid.opacity(0.35)))
         }
         // Paused: not measuring, never loss. A Pause is machine-wide, so every line shares it.
-        for (start, width) in paused {
-            clipped.fill(Path(CGRect(x: x(start), y: plot.minY, width: max(1, x(start + width) - x(start)), height: plot.height)),
-                         with: .color(grid.opacity(0.7)))
+        for (start, width) in Self.merged(paused) {
+            let band = CGRect(x: x(start), y: plot.minY, width: max(1, x(start + width) - x(start)), height: plot.height)
+            clipped.fill(Path(band), with: .color(grid.opacity(0.7)))
+            // Named, so a band isn't read as loss: the app wasn't measuring then (rules/history.md, "Pauses").
+            let shown = band.intersection(plot)
+            if shown.width >= 48 {
+                clipped.draw(clipped.resolve(Text("Paused").font(.caption2).foregroundStyle(weak)),
+                             at: CGPoint(x: shown.midX, y: plot.maxY - 4), anchor: .bottom)
+            }
         }
         var lastLabel = -CGFloat.infinity
         for m in markers {
@@ -730,7 +751,10 @@ struct NetworksCard: View {
         let lead = state.findings.min { $0.severity < $1.severity }
         let gateway = state.stats.first { $0.key.isGateway }?.value
         let primary = dashboard.primary.flatMap { state.stats[$0.probe] }
-        let loss = state.stats.values.map(\.loss).max() ?? 0
+        // The worst Probe on the Link, named: it may be one the chart doesn't graph, such as DNS.
+        let worst = state.stats.max { $0.value.loss < $1.value.loss }
+        let loss = worst?.value.loss ?? 0
+        let lossName = loss > 0 ? worst.flatMap { w in dashboard.layout.entries.first { $0.probe == w.key } }.map(\.name) : nil
         let chosen = !compare && state.link == selected
         return Button { select(state.link) } label: {
             HStack(spacing: 10) {
@@ -751,7 +775,8 @@ struct NetworksCard: View {
                                 .overlay(Capsule().strokeBorder(palette.cardEdge))
                         }
                     }
-                    Text(state.stats.isEmpty ? "Measuring…" : lead?.domain == .clear ? "All clear" : lead?.headline ?? "")
+                    Text((state.stats.isEmpty ? "Measuring…" : lead?.domain == .clear ? "All clear" : lead?.headline ?? "")
+                         + (lossName.map { " · loss on \($0)" } ?? ""))
                         .font(.caption).foregroundStyle(palette.textWeak).lineLimit(1)
                 }
                 Spacer(minLength: 6)

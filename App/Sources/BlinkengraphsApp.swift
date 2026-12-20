@@ -60,16 +60,11 @@ struct BlinkengraphsApp: App {
     }
 
     #if os(iOS)
-    /// While open and measuring, mirror the Verdict to the Live Activity and keep the screen on
-    /// as Settings says (ADR 0024). `LiveVerdict` sends only changes and a periodic refresh.
+    /// While Device Tests record, log the Verdict and the first results after each start.
     private func followVerdict() async {
         guard demo == nil, shots == nil, phase == .active else { return }
         while !Task.isCancelled {
-            let dark = UserDefaults.standard.string(forKey: ThemeStore.darkKey) ?? SpecResources.defaults.theme.dark
-            let dashboard = monitor.dashboard
-            FieldTest.shared.tick(dashboard)
-            LiveVerdict.shared.show(.init(dashboard, darkTheme: ThemeStore.shared.catalog.theme(dark)))
-            LiveVerdict.shared.applyScreen()
+            if FieldTest.shared.active { FieldTest.shared.tick(monitor.dashboard) }
             try? await Task.sleep(for: .seconds(1))
         }
     }

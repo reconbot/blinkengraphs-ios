@@ -1,6 +1,6 @@
 # 24. The Verdict as a Live Activity, and a Siri action that says it
 
-**Status:** accepted. Amends ADR 0004.
+**Status:** accepted for the Siri action. The Live Activity was withdrawn on 2026-12-20: it showed on the Lock Screen when not driving, and "Paused · Resuming measurements" read as noise. The owner put CarPlay on hold; ADR 0004 stands unchanged.
 
 The owner wants the Verdict on the CarPlay screen while driving, with the phone unlocked on the dash and the app open, and a Siri action that says it, on the phone or in the car. Research: `docs/research/carplay.md`.
 
@@ -10,4 +10,4 @@ The owner wants the Verdict on the CarPlay screen while driving, with the phone 
 - **No small widget.** It would also show on CarPlay, but the driver has to add it and its reloads are budgeted; the Live Activity covers the use.
 - **"Check the network" never opens the app.** An App Shortcut runs `CheckNetworkIntent`, which says the Verdict and returns it to Shortcuts. If the app is measuring it answers at once; otherwise it measures in the background for the settle, one Diagnostics Round and `sustain_s`, about 8 s, then stops. An intent that continues in the app is refused under CarPlay, hence no app launch. Siri's own time limit is unpublished, about 10 s by one report.
 
-Device tests 16 to 18 check what CI can't: the app staying active with CarPlay attached, the Dashboard showing the Verdict, and the Siri action's time and CarPlay support.
+Device test 16 checks the Siri action's time on a device.

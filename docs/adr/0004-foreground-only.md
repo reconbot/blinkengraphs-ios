@@ -1,6 +1,6 @@
 # 4. Measure only while the app is open
 
-**Status:** accepted; amended by ADR 0024: a Live Activity mirrors the Verdict while the app measures
+**Status:** accepted
 
 Probes run while the app is in the foreground and stop when it leaves. There is no widget and no Live Activity.
 
