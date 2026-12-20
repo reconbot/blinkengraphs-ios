@@ -22,6 +22,7 @@ The same app runs on Apple TV (tvOS 18 or later), over Ethernet or Wi-Fi, to dia
 - **Probes:** ping, HTTPS, TCP and DNS, one card per host with sparklines. A Probe that sent nothing says why: denied by Local Network Privacy, no address, or no route.
 - **Hop Trace:** mtr-style, with router names and each run of silent hops folded into one line.
 - **Public Address:** your IPv4 and IPv6 as the internet sees them, from a DNS and an HTTPS lookup, flagged when the two disagree.
+- **Siri:** "Check the network with blinkengraphs" says the Verdict without opening the app. With the app closed it measures for about 8 s first ([ADR 0024](docs/adr/0024-verdict-live-activity-and-siri.md)).
 - **Reports:** copy or share a plain-text report, optionally redacted, for bug reports.
 - **Themes:** blinkengraphs and the spec's eleven others, as a Light Theme and a Dark Theme, or your own Theme file.
 
@@ -29,6 +30,7 @@ The same app runs on Apple TV (tvOS 18 or later), over Ethernet or Wi-Fi, to dia
 
 - **Probes:** a Probe is a URL, such as `icmp://1.1.1.1`, `tcp://example.com:443`, `dns://9.9.9.9`, `https://example.com/` or `trace://example.com`. Diagnostics holds the Probes the Verdict reads: each can be changed or switched off, not removed, and switching Diagnostics off leaves no Verdict. Your own Probes go in the Default group ([ADR 0019](docs/adr/0019-spec-10-probes-as-urls-on-the-shared-kit.md)). Reset returns to the spec's defaults.
 - **Graphs show** and **Numbers show:** p50, p95, p99, average or maximum, for the graph lines and the latency on each card. The Verdict always uses the median.
+- **Show on Lock Screen and CarPlay** and **Keep the screen on:** the Live Activity, and Never, While charging or Always while the app is open, for a phone on the dash.
 - **Measure cellular while on Wi-Fi:** off by default, since it spends your data plan while the app is open.
 - **Appearance:** System, Light or Dark. **Light Theme** and **Dark Theme** pick the colors and graph style for each.
 
@@ -42,7 +44,7 @@ Screenshots are rendered by CI from demo data on every change to `main`.
 
 ## Scope
 
-- Measures only while the app is open: no widget, no Live Activity ([ADR 0004](docs/adr/0004-foreground-only.md)).
+- Measures only while the app is open ([ADR 0004](docs/adr/0004-foreground-only.md)). While it does, the Verdict shows as a Live Activity on the Lock Screen, in the Dynamic Island and, on iOS 26, on the CarPlay Dashboard; it reads Stale once the app stops measuring ([ADR 0024](docs/adr/0024-verdict-live-activity-and-siri.md)).
 - History is kept per network: every result for 2 hours, then 5-minute, hourly and daily summaries for 24 hours, 7 days and a year. Time the app was closed shows as Paused ([ADR 0015](docs/adr/0015-history-follows-spec-5.md), [ADR 0016](docs/adr/0016-history-on-disk.md)).
 - No system-wide CPU or memory: iOS doesn't expose them to apps.
 - After launch or a return to the app, measurements resume after a 2 s settle, and the Verdict reads "Resuming measurements" until they do. After a network change, Probes wait for the route to hold for 1 s, so a Wi-Fi to cellular switch isn't recorded as loss ([ADR 0013](docs/adr/0013-probes-wait-for-the-path-to-settle.md), [ADR 0015](docs/adr/0015-history-follows-spec-5.md)).

@@ -8,6 +8,10 @@ import UIKit
 /// live in the kit (ADR 0022); what the results mean lives in its core (ADR 0009).
 @MainActor @Observable
 final class Monitor {
+    /// One per process: the screen and the Siri action (`NetworkCheck`) read the same measurements.
+    static let shared = Monitor(defaults: SpecResources.defaults,
+                                config: ProbeConfigSetting.decode(UserDefaults.standard.string(forKey: ProbeConfigSetting.key) ?? ""))
+
     private(set) var path = PathState()
     private(set) var layout: ProbeLayout
 
@@ -25,17 +29,24 @@ final class Monitor {
     @ObservationIgnored private let engine: ProbeEngine
     @ObservationIgnored private var pathWatcher: PathWatcher?
     @ObservationIgnored private var linkWatcher: LinkWatcher?
+    @ObservationIgnored private var startedAt: ContinuousClock.Instant?
     /// Settings → "Measure cellular while on Wi-Fi": it spends the user's data plan (ADR 0017).
     static let measureCellularKey = "measureCellular"
     /// After the app returns, the Pause lasts this much longer: Probes sent before the network
     /// is usable again aren't counted (spec rules/history.md, "Pauses"). The spec vectors' 2 s,
     /// until a device test sets it (docs/device-tests.md).
-    static let resumeSettle = 2.0
+    static let normalSettle = 2.0
+    /// Device Tests measure the network waking, so they record from the first Round. Read at
+    /// launch: the engine takes it once.
+    static var resumeSettle: Double { UserDefaults.standard.bool(forKey: FieldTest.activeKey) ? 0 : normalSettle }
+    /// The Settle Time this process measures with.
+    let settle: Double
 
     init(defaults: Defaults, config: ProbeConfig) {
         Self.dropEarlierData()
+        settle = Self.resumeSettle
         engine = ProbeEngine(defaults: defaults, config: config, store: HistoryStore(directory: HistoryStore.applicationSupport),
-                             resumeSettle: Self.resumeSettle, supports: { SpecResources.supports($0) })
+                             resumeSettle: settle, supports: { SpecResources.supports($0) })
         engine.measuresLink = { kind in kind != .cellular || UserDefaults.standard.bool(forKey: Self.measureCellularKey) }
         layout = ProbeLayout(engine.schedule)
     }
@@ -53,9 +64,18 @@ final class Monitor {
         stored.set(10, forKey: "dataEpoch")
     }
 
+    var isRunning: Bool { pathWatcher != nil }
+
+    /// Seconds since measuring last started; zero when stopped.
+    var measuredFor: Double {
+        startedAt.map { Double((ContinuousClock.now - $0).components.seconds) } ?? 0
+    }
+
     /// Launch, or a return from the background.
     func start() {
         guard pathWatcher == nil else { return }
+        startedAt = .now
+        FieldTest.shared.measuring(started: true, settle: settle)
         engine.start()
         let watcher = PathWatcher()
         watcher.start { [weak self] state in Task { @MainActor in self?.apply(state) } }
@@ -72,6 +92,8 @@ final class Monitor {
     }
 
     func stop() {
+        startedAt = nil
+        FieldTest.shared.measuring(started: false, settle: settle)
         pathWatcher?.stop()
         pathWatcher = nil
         linkWatcher?.stop()
@@ -86,6 +108,7 @@ final class Monitor {
 
     private func apply(_ state: PathState) {
         path = state
+        FieldTest.shared.path(state)
         engine.apply(state.route)
     }
 }
