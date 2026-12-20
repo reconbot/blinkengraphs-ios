@@ -41,3 +41,10 @@ jobs:
           -scheme Blinkengraphs
           -destination 'generic/platform=iOS Simulator'
           CODE_SIGNING_ALLOWED=NO
+      - name: Build for the Apple TV simulator, unsigned
+        run: >
+          xcodebuild build
+          -project Blinkengraphs.xcodeproj
+          -scheme Blinkengraphs
+          -destination 'generic/platform=tvOS Simulator'
+          CODE_SIGNING_ALLOWED=NO
