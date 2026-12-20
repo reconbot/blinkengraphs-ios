@@ -319,7 +319,7 @@ struct PublicAddressCard: View {
 
     private func row(_ label: String, _ r: PublicAddressReading?, family: String) -> some View {
         HStack(alignment: .firstTextBaseline) {
-            Text(label).font(.caption.weight(.semibold)).foregroundStyle(palette.textWeak).frame(width: 36, alignment: .leading)
+            Text(label).font(.caption.weight(.semibold)).foregroundStyle(palette.textWeak).frame(width: 36 * Platform.textScale, alignment: .leading)
             VStack(alignment: .leading, spacing: 2) {
                 switch r?.state {
                 case nil:

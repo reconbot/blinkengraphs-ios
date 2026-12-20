@@ -5,9 +5,12 @@ enum Platform {
     #if os(tvOS)
     static let name = "tvOS"
     static let isTV = true
+    /// tvOS text styles are about 1.9 times iOS's, so fixed widths that fit a phone's caption scale by it.
+    static let textScale: CGFloat = 1.9
     #else
     static let name = "iOS"
     static let isTV = false
+    static let textScale: CGFloat = 1
     #endif
 }
 
@@ -37,7 +40,7 @@ struct IntervalPicker: View {
 
     var body: some View {
         #if os(tvOS)
-        Picker(title(ms), selection: $ms) {
+        Picker("Interval", selection: $ms) {
             ForEach(Array(stride(from: range.lowerBound, through: range.upperBound, by: step)), id: \.self) { v in
                 Text(title(v)).tag(v)
             }

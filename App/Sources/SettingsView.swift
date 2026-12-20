@@ -160,6 +160,12 @@ struct SettingsView: View {
     /// A Theme choice with its colors beside it, as the Windows pane shows them.
     private func theme(_ title: String, _ choice: Binding<String>, _ set: Theme.ColorSet) -> some View {
         let catalog = ThemeStore.shared.catalog
+        #if os(tvOS)
+        // tvOS draws a picker as its own row, label and value; wrapped, it showed its title twice.
+        return Picker(title, selection: choice) {
+            ForEach(catalog.offered(set)) { Text($0.name).tag($0.id) }
+        }
+        #else
         let chosen = catalog.theme(choice.wrappedValue)
         return LabeledContent(title) {
             HStack(spacing: 6) {
@@ -170,6 +176,7 @@ struct SettingsView: View {
                 .labelsHidden()
             }
         }
+        #endif
     }
 
     private func add(_ url: URL) {
