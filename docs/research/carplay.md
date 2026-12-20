@@ -40,3 +40,14 @@ The extension needs its own App ID and an App Group to share data (the Live Acti
 ## Confidence
 
 High: Live Activities and small widgets show on CarPlay Dashboard in iOS 26 without an entitlement, and a Live Activity shows only what the app sends. Medium: the phone can stay on the app with CarPlay attached. Low: anything Siri can do through CarPlay for an app that isn't a CarPlay app, and background measuring with the phone locked.
+
+## Plan
+
+Decided 2026-12-20: the phone sits unlocked on the dash with the app open, so foreground measuring (ADR 0004) is enough and nothing runs in the background.
+
+1. An ADR that replaces ADR 0004's "no widget and no Live Activity" with a Live Activity, still foreground-only.
+2. A widget extension with one `ActivityConfiguration`: the Verdict headline and its color, the Link carrying traffic, and the time of the last update, with a `.small` layout for CarPlay and the Lock Screen and Dynamic Island views ActivityKit requires.
+3. In the app, start the Live Activity when measuring starts (or from a Settings switch), update it when the Verdict or Link changes, set `staleDate` a few Probe intervals ahead, and end it when the app goes to the background. Keep `isIdleTimerDisabled` on while it runs.
+4. A device test with CarPlay attached: the app stays `.active`, the Dashboard shows the Verdict, and a lock shows "Stale".
+
+Left out: a small widget (the Live Activity covers the use), Siri (see above), and background measuring.
