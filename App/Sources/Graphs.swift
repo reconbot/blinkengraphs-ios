@@ -349,7 +349,8 @@ private struct ChartFrame: Sendable {
             let y = plot.maxY - CGFloat(v / yMax) * plot.height
             ctx.stroke(Path { $0.move(to: CGPoint(x: plot.minX, y: y)); $0.addLine(to: CGPoint(x: plot.maxX, y: y)) },
                        with: shading, lineWidth: 0.5)
-            ctx.draw(Text("\(Int(v))").font(.caption2).foregroundStyle(weak),
+            // A step of 2.5 makes 2.5 and 7.5, which `Int` would label 2 and 7.
+            ctx.draw(Text(v.formatted(.number.precision(.fractionLength(0...1)))).font(.caption2).foregroundStyle(weak),
                      at: CGPoint(x: plot.minX - 4, y: y), anchor: .trailing)
             v += step
         }
@@ -391,7 +392,8 @@ private struct LegendRow: View {
                 .frame(width: 9, height: 9)
             Text(series.label)
                 .foregroundStyle(hidden ? palette.textWeak : palette.text)
-                .lineLimit(1).truncationMode(.middle)
+                // Shrink before cutting: "Cloudflar…v4 · HTTPS" loses the name that tells lines apart.
+                .lineLimit(1).minimumScaleFactor(0.75).truncationMode(.middle)
             Spacer(minLength: 6)
             Text("\(series.aggregate.label) \(ms(series.summary)) ms").foregroundStyle(palette.text)
             Text(percent(series.loss))

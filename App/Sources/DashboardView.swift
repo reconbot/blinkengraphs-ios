@@ -22,6 +22,14 @@ struct DashboardView: View {
     /// `Severity` sorts most severe first.
     private var worst: Severity { dashboard.findings.map(\.severity).min() ?? .ok }
 
+    /// A Public Address lookup can't reach its server offline or behind a sign-in page.
+    private var blockedReason: String? {
+        let domains = Set(dashboard.findings.map(\.domain))
+        if !dashboard.path.satisfied || domains.contains(.offline) { return "Not while offline" }
+        if dashboard.captivePortal || domains.contains(.captivePortal) { return "After you sign in" }
+        return nil
+    }
+
     var body: some View {
         let dashboard = frozen ?? self.dashboard
         // Once per refresh. The Probe cards always show the default-route Link, like the Verdict.
@@ -46,7 +54,8 @@ struct DashboardView: View {
                                 link: shownLink ?? dashboard.path.link, compare: $compare)
                     ProbeGrid(dashboard: dashboard, series: series)
                     if !dashboard.publicFamilies.isEmpty {
-                        PublicAddressCard(readings: dashboard.publicAddress, families: dashboard.publicFamilies)
+                        PublicAddressCard(readings: dashboard.publicAddress, families: dashboard.publicFamilies,
+                                          blocked: blockedReason)
                     }
                     ForEach(dashboard.layout.traced.filter { dashboard.hops[$0.probe] != nil }) { entry in
                         HopTraceCard(title: entry.name, rows: dashboard.hops[entry.probe] ?? [], names: dashboard.hopNames)
@@ -272,6 +281,8 @@ private struct PublicAddressCard: View {
     let readings: [IPFamily: PublicAddressReading]
     /// The Public Address members that are on.
     let families: [IPFamily]
+    /// Why a lookup can't finish now, shown instead of "Looking up…" that would never end.
+    var blocked: String?
     @Environment(\.palette) private var palette
 
     var body: some View {
@@ -289,7 +300,7 @@ private struct PublicAddressCard: View {
             VStack(alignment: .leading, spacing: 2) {
                 switch r?.state {
                 case nil:
-                    Text("Looking up…").foregroundStyle(palette.textWeak)
+                    Text(blocked ?? "Looking up…").foregroundStyle(palette.textWeak)
                 case .none?:
                     Text("No \(family) internet").foregroundStyle(palette.textWeak)
                 case .nat64?:

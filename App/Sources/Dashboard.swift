@@ -74,6 +74,8 @@ extension Link {
         if interface.hasPrefix("utun") || interface.hasPrefix("ipsec") { return "VPN" }
         if interface == "en0" { return "Wi-Fi" }
         if interface.hasPrefix("en") { return "Ethernet" }
+        // The path's placeholder when no interface is up.
+        if interface == "none" { return "No network" }
         return interface
     }
 
