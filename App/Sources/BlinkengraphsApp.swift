@@ -9,6 +9,7 @@ struct BlinkengraphsApp: App {
     @AppStorage(ProbeConfigSetting.key) private var probeConfig = ""
     @Environment(\.scenePhase) private var phase
     @AppStorage(Appearance.storageKey) private var appearance = SpecResources.defaults.appearance
+    @AppStorage(KeepAwake.key) private var keepAwake = KeepAwake.defaultOn
     /// `-demo <name>` shows a fixed scenario instead of measuring (screenshots, previews).
     private let demo = Demo.fromLaunchArguments?.dashboard()
     /// `-capture YES`: render every CI screenshot in this one launch (ScreenshotRun).
@@ -48,6 +49,10 @@ struct BlinkengraphsApp: App {
                 .onAppear { apply(appearance) }
                 .onChange(of: appearance) { _, new in apply(new) }
                 .onChange(of: probeConfig) { _, json in monitor.setConfig(ProbeConfigSetting.decode(json)) }
+                #if os(tvOS)
+                .onAppear { UIApplication.shared.isIdleTimerDisabled = keepAwake }
+                .onChange(of: keepAwake) { _, on in UIApplication.shared.isIdleTimerDisabled = on }
+                #endif
                 .task { if demo != nil { await Demo.signalReady() } }
     }
 

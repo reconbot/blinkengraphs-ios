@@ -43,6 +43,7 @@ struct SettingsView: View {
     @AppStorage(ThemeStore.lightKey) private var lightTheme = SpecResources.defaults.theme.light
     @AppStorage(ThemeStore.darkKey) private var darkTheme = SpecResources.defaults.theme.dark
     @AppStorage(ProbeConfigSetting.key) private var probes = ""
+    @AppStorage(KeepAwake.key) private var keepAwake = KeepAwake.defaultOn
     @State private var importing = false
     @State private var refusal: String?
     @State private var editing: ProbeEdit?
@@ -57,6 +58,15 @@ struct SettingsView: View {
                 Group {
                     if !probesFirst { look }
                     ProbeSections(editing: $editing)
+                    #if os(tvOS)
+                    Section {
+                        Toggle("Keep the screen on", isOn: $keepAwake)
+                    } header: {
+                        Text("Display")
+                    } footer: {
+                        Text("Leaves the dashboard up instead of the screen saver, so it can run as a monitor.")
+                    }
+                    #else
                     Section {
                         Toggle("Measure cellular while on Wi-Fi", isOn: $measureCellular)
                         if sims.count > 1 {
@@ -71,6 +81,7 @@ struct SettingsView: View {
                         Text("Compares your carrier with your Wi-Fi. Uses your data plan while the app is open; the HTTPS Probes use the most."
                              + (sims.count > 1 ? " iOS doesn't tell apps your carriers' names, so name each SIM here. Only the data SIM can be measured." : ""))
                     }
+                    #endif
                     Section("App") {
                         LabeledContent("Version", value: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "?")
                         LabeledContent("Spec", value: SpecResources.specVersion)
@@ -80,20 +91,27 @@ struct SettingsView: View {
                 }
                 .listRowBackground(palette.card)
             }
+            #if os(iOS)
             .scrollContentBackground(.hidden)
+            #endif
             .background(palette.background)
             .navigationTitle("Settings")
-            .navigationBarTitleDisplayMode(.inline)
+            .inlineNavigationTitle()
+            #if os(iOS)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { EditButton() }
                 ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
             }
+            #endif
             .sheet(item: $editing) { ProbeEditSheet(edit: $0) }
         }
+        #if os(iOS)
+        // tvOS has no Files app to pick a Theme file from.
         .fileImporter(isPresented: $importing, allowedContentTypes: [.json]) { result in
             guard case .success(let url) = result else { return }
             add(url)
         }
+        #endif
         .alert("Theme not added", isPresented: Binding(get: { refusal != nil }, set: { if !$0 { refusal = nil } })) {
             Button("OK", role: .cancel) {}
         } message: {
@@ -115,15 +133,17 @@ struct SettingsView: View {
                 }
                 .pickerStyle(.segmented)
                 .labelsHidden()
-                .frame(maxWidth: 220)
+                .frame(maxWidth: Platform.isTV ? 640 : 220)
             }
             theme("Light Theme", $lightTheme, .light)
             theme("Dark Theme", $darkTheme, .dark)
+            #if os(iOS)
             ForEach(store.added, id: \.self) { id in
                 LabeledContent(store.catalog.theme(id).name, value: "Added")
             }
             .onDelete { offsets in offsets.map { store.added[$0] }.forEach { store.remove($0) } }
             Button("Add Theme…", systemImage: "plus") { importing = true }
+            #endif
             Picker("Graph values", selection: $aggregate) {
                 ForEach(Aggregate.allCases, id: \.self) { Text($0.label).tag($0) }
             }
