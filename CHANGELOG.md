@@ -1,5 +1,12 @@
 # Changelog
 
+## [4.3.0](https://github.com/reconbot/blinkengraphs-ios/compare/v4.2.0...v4.3.0) (2026-12-20)
+
+
+### Features
+
+* Sign in button on a Captive Portal Finding ([#66](https://github.com/reconbot/blinkengraphs-ios/issues/66)) ([946d376](https://github.com/reconbot/blinkengraphs-ios/commit/946d376f261026e81401be8f3d0e5f11c63f1d21))
+
 ## [4.2.0](https://github.com/reconbot/blinkengraphs-ios/compare/v4.1.0...v4.2.0) (2026-12-20)
 
 
