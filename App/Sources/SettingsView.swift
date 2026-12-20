@@ -40,10 +40,6 @@ struct SettingsView: View {
     @AppStorage(Aggregate.storageKey) private var aggregate = SpecResources.defaults.graphAggregate
     @AppStorage(Aggregate.readoutStorageKey) private var readout = SpecResources.defaults.readoutAggregate
     @AppStorage(Monitor.measureCellularKey) private var measureCellular = false
-    #if os(iOS)
-    @AppStorage(LiveVerdict.enabledKey) private var liveVerdict = true
-    @AppStorage(LiveVerdict.screenKey) private var screenOn = LiveVerdict.ScreenOn.whileCharging.rawValue
-    #endif
     @AppStorage(ThemeStore.lightKey) private var lightTheme = SpecResources.defaults.theme.light
     @AppStorage(ThemeStore.darkKey) private var darkTheme = SpecResources.defaults.theme.dark
     @AppStorage(ProbeConfigSetting.key) private var probes = ""
@@ -87,17 +83,6 @@ struct SettingsView: View {
                     }
                     #endif
                     #if os(iOS)
-                    Section {
-                        Toggle("Show on Lock Screen and CarPlay", isOn: $liveVerdict)
-                            .onChange(of: liveVerdict) { _, on in if !on { LiveVerdict.shared.end() } }
-                        Picker("Keep the screen on", selection: $screenOn) {
-                            ForEach(LiveVerdict.ScreenOn.allCases, id: \.self) { Text($0.label).tag($0.rawValue) }
-                        }
-                    } header: {
-                        Text("While open")
-                    } footer: {
-                        Text("The Verdict shows as a Live Activity while the app measures, and on the CarPlay Dashboard. It reads Stale once the app stops measuring, so keep the app open, on the dash and charging, while you drive. Ask Siri to \"Check the network with blinkengraphs\" any time.")
-                    }
                     DeviceTestsSection()
                     #endif
                     Section("App") {

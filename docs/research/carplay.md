@@ -1,5 +1,7 @@
 # Showing the Verdict on CarPlay
 
+**On hold (2026-12-20).** The Live Activity shipped in one test build and was withdrawn (ADR 0024); the owner set CarPlay aside. The research stands for when it returns; a small CarPlay widget, which shows only where the driver adds it, is the next candidate.
+
 Question: can the Verdict appear on a CarPlay screen while the app is open on the phone, so a driver can see why the internet isn't working? Read 2026-12-20. Lines marked *unconfirmed* have no primary source or need a device test.
 
 ## Answer

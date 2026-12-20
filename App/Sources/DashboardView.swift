@@ -258,7 +258,7 @@ struct VerdictBanner: View {
 }
 
 extension FaultDomain {
-    /// The banner's label for the domain; the Live Activity and Siri say the same.
+    /// The banner's label for the domain; Siri says the same.
     var name: String {
         switch self {
         case .localLoad: "This device"
