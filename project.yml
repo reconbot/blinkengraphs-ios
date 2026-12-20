@@ -16,8 +16,7 @@ packages:
   # scripts/kit-vectors.sh reads this pin.
   BlinkengraphsKit:
     url: https://github.com/reconbot/blinkengraphs-kit
-    # Kit main with tvOS (kit ADR 0008) until 4.6.0 is released; then pin that version.
-    revision: 4c8cbf696e2eaa65ff9c6cc27f97d7bc6c5ac455
+    exactVersion: 4.6.0
 targets:
   Blinkengraphs:
     type: application
@@ -53,6 +52,15 @@ targets:
           - $(SRCROOT)/scripts/render-icon.swift
         outputFiles:
           - $(SRCROOT)/App/Assets.xcassets/AppIcon.appiconset/icon-1024.png
+      - name: Render Apple TV icon from the spec
+        script: /usr/bin/env -i PATH=/usr/bin:/bin HOME="$HOME" DEVELOPER_DIR="$DEVELOPER_DIR" xcrun --sdk macosx swift "$SRCROOT/scripts/render-tv-icon.swift" "$SRCROOT/spec/brand/icon.svg" "$SRCROOT/spec/tokens/blinkengraphs.tokens.json" "$SRCROOT/App/Assets.xcassets/App Icon & Top Shelf Image.brandassets"
+        inputFiles:
+          - $(SRCROOT)/spec/brand/icon.svg
+          - $(SRCROOT)/spec/tokens/blinkengraphs.tokens.json
+          - $(SRCROOT)/scripts/render-tv-icon.swift
+        outputFiles:
+          - $(SRCROOT)/App/Assets.xcassets/App Icon & Top Shelf Image.brandassets/App Icon.imagestack/Front.imagestacklayer/Content.imageset/front.png
+          - $(SRCROOT)/App/Assets.xcassets/App Icon & Top Shelf Image.brandassets/Top Shelf Image Wide.imageset/shelf@2x.png
     dependencies:
       - package: BlinkengraphsKit
         product: BlinkengraphsCore
@@ -74,8 +82,8 @@ targets:
         TARGETED_DEVICE_FAMILY: "1,2,3"
         GENERATE_INFOPLIST_FILE: NO
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
-        # tvOS wants a layered "App Icon & Top Shelf Image" set; until one is rendered from the spec, none.
-        "ASSETCATALOG_COMPILER_APPICON_NAME[sdk=appletv*]": ""
+        # tvOS's icon is layered, with Top Shelf images beside it (scripts/render-tv-icon.swift).
+        "ASSETCATALOG_COMPILER_APPICON_NAME[sdk=appletv*]": "App Icon & Top Shelf Image"
         # The icon render writes into the asset catalog, outside the script sandbox.
         ENABLE_USER_SCRIPT_SANDBOXING: NO
 schemes:
