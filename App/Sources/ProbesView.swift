@@ -53,8 +53,7 @@ struct ProbeSections: View {
         Section {
             Toggle("On", isOn: binding(\.diagnostics.enabled))
             if config.diagnostics.enabled {
-                Stepper("Every \(seconds(config.diagnostics.intervalMs))", value: binding(\.diagnostics.intervalMs),
-                        in: 500...10_000, step: 500)
+                IntervalPicker(title: { "Every \(seconds($0))" }, ms: binding(\.diagnostics.intervalMs))
                 ForEach(Array(config.diagnostics.members.enumerated()), id: \.offset) { i, member in
                     // iOS runs no local Probes (ADR 0014), so those members aren't listed.
                     if !member.role.isLocal {
@@ -67,19 +66,33 @@ struct ProbeSections: View {
         } header: {
             Text("Diagnostics")
         } footer: {
-            Text("The Probes the Verdict reads. Tap one to change its URL. With Diagnostics off there is no Verdict.")
+            Text("The Probes the Verdict reads. Select one to change its URL. With Diagnostics off there is no Verdict.")
         }
         ForEach(Array(config.groups.enumerated()), id: \.offset) { g, group in
             Section {
                 Toggle("Enabled", isOn: binding(\.groups[g].enabled))
-                Stepper("Every \(seconds(group.intervalMs))", value: binding(\.groups[g].intervalMs), in: 500...10_000, step: 500)
+                IntervalPicker(title: { "Every \(seconds($0))" }, ms: binding(\.groups[g].intervalMs))
                 ForEach(Array(group.probes.enumerated()), id: \.offset) { i, entry in
                     ProbeRow(title: entry.name, entry: entry, isOn: on(\.groups[g].probes[i])) {
                         editing = .probe(group: g, row: i)
                     }
+                    #if os(tvOS)
+                    // No swipe or Edit mode on tvOS: a long press on the row deletes or moves it.
+                    .contextMenu {
+                        if i > 0 {
+                            Button("Move up", systemImage: "arrow.up") { update { $0.groups[g].probes.swapAt(i, i - 1) } }
+                        }
+                        if i < group.probes.count - 1 {
+                            Button("Move down", systemImage: "arrow.down") { update { $0.groups[g].probes.swapAt(i, i + 1) } }
+                        }
+                        Button("Delete", systemImage: "trash", role: .destructive) { update { _ = $0.groups[g].probes.remove(at: i) } }
+                    }
+                    #endif
                 }
+                #if os(iOS)
                 .onDelete { offsets in update { $0.groups[g].probes.remove(atOffsets: offsets) } }
                 .onMove { from, to in update { $0.groups[g].probes.move(fromOffsets: from, toOffset: to) } }
+                #endif
                 Button("Add Probe", systemImage: "plus") { editing = .probe(group: g, row: nil) }
             } header: {
                 Text("Probe Group · \(group.name)")
@@ -242,11 +255,11 @@ struct ProbeEditor: View {
         return "\(role.title) takes a \(scheme):// URL\(family), with no via."
     }
 
-    /// Why iOS can't run a Probe the spec allows (ADR 0014).
+    /// Why iOS and tvOS can't run a Probe the spec allows (ADR 0014).
     private func unsupported(_ probe: Probe) -> String {
-        if probe.scheme.isLocal { return "iOS doesn't let an app read this." }
-        if probe.via != nil { return "On iOS every Probe follows the default route; via isn't supported." }
-        if probe.traceTCPPort != nil { return "On iOS a Hop Trace uses ICMP." }
+        if probe.scheme.isLocal { return "\(Platform.name) doesn't let an app read this." }
+        if probe.via != nil { return "On \(Platform.name) every Probe follows the default route; via isn't supported." }
+        if probe.traceTCPPort != nil { return "On \(Platform.name) a Hop Trace uses ICMP." }
         return "This DNS record type isn't supported."
     }
 
@@ -292,30 +305,35 @@ struct ProbeEditor: View {
                 } header: {
                     Text("Options")
                 }
+                #if os(tvOS)
+                // In the form, where focus reaches it from the fields; Menu on the remote cancels.
+                Section { Button("Save", action: commit).disabled(probe == nil) }
+                #endif
             }
             .navigationTitle(title)
-            .navigationBarTitleDisplayMode(.inline)
+            .inlineNavigationTitle()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Save") {
-                        guard let probe else { return }
-                        var entry = original ?? ProbeEntry(url: probe)
-                        entry.url = probe
-                        entry.label = label.trimmingCharacters(in: .whitespaces).nonEmpty
-                        entry.enabled = enabled ? nil : false
-                        if graphable {
-                            // Nil keeps the scheme's default (spec rules/probe.md, "Options").
-                            let wanted = graphed ? [Probe.latency, Probe.loss] : []
-                            entry.graph = wanted == ProbeEntry(url: probe).graphed ? nil : wanted
-                        }
-                        save(entry)
-                        dismiss()
-                    }
-                    .disabled(probe == nil)
+                    Button("Save", action: commit).disabled(probe == nil)
                 }
             }
         }
+    }
+
+    private func commit() {
+        guard let probe else { return }
+        var entry = original ?? ProbeEntry(url: probe)
+        entry.url = probe
+        entry.label = label.trimmingCharacters(in: .whitespaces).nonEmpty
+        entry.enabled = enabled ? nil : false
+        if graphable {
+            // Nil keeps the scheme's default (spec rules/probe.md, "Options").
+            let wanted = graphed ? [Probe.latency, Probe.loss] : []
+            entry.graph = wanted == ProbeEntry(url: probe).graphed ? nil : wanted
+        }
+        save(entry)
+        dismiss()
     }
 }
 

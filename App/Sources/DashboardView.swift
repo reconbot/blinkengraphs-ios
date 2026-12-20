@@ -2,6 +2,17 @@ import BlinkengraphsCore
 import SwiftUI
 import UIKit
 
+extension Dashboard {
+    /// A Public Address lookup can't reach its server offline or behind a sign-in page.
+    var publicAddressBlocked: String? {
+        let domains = Set(findings.map(\.domain))
+        if !path.satisfied || domains.contains(.offline) { return "Not while offline" }
+        if captivePortal || domains.contains(.captivePortal) { return "After you sign in" }
+        return nil
+    }
+}
+
+#if os(iOS)
 struct DashboardView: View {
     let dashboard: Dashboard
     /// `-anchor bottom` opens scrolled to the end, so screenshots can reach the Hop Traces.
@@ -22,14 +33,6 @@ struct DashboardView: View {
 
     /// `Severity` sorts most severe first.
     private var worst: Severity { dashboard.findings.map(\.severity).min() ?? .ok }
-
-    /// A Public Address lookup can't reach its server offline or behind a sign-in page.
-    private var blockedReason: String? {
-        let domains = Set(dashboard.findings.map(\.domain))
-        if !dashboard.path.satisfied || domains.contains(.offline) { return "Not while offline" }
-        if dashboard.captivePortal || domains.contains(.captivePortal) { return "After you sign in" }
-        return nil
-    }
 
     var body: some View {
         let dashboard = frozen ?? self.dashboard
@@ -58,7 +61,7 @@ struct DashboardView: View {
                     ProbeGrid(dashboard: dashboard, series: series)
                     if !dashboard.publicFamilies.isEmpty {
                         PublicAddressCard(readings: dashboard.publicAddress, families: dashboard.publicFamilies,
-                                          blocked: blockedReason)
+                                          blocked: dashboard.publicAddressBlocked)
                     }
                     ForEach(dashboard.layout.traced.filter { dashboard.hops[$0.probe] != nil }) { entry in
                         HopTraceCard(title: entry.name, rows: dashboard.hops[entry.probe] ?? [], names: dashboard.hopNames)
@@ -125,11 +128,12 @@ struct DashboardView: View {
         ), redact: redact)
     }
 }
+#endif
 
 // MARK: - Header
 
 /// The name with a status LED that blinks while probes run.
-private struct Wordmark: View {
+struct Wordmark: View {
     /// Nil with Diagnostics off: there is no Verdict to color it (spec rules/probe-group.md, "Off").
     let severity: Severity?
     @Environment(\.palette) private var palette
@@ -154,6 +158,7 @@ private struct Wordmark: View {
 
 // MARK: - Device Tests
 
+#if os(iOS)
 /// Shown while Device Tests record, with the two actions they need (spec rules/device-tests.md).
 private struct DeviceTestsBar: View {
     @AppStorage(FieldTest.activeKey) private var recording = false
@@ -179,10 +184,11 @@ private struct DeviceTestsBar: View {
         }
     }
 }
+#endif
 
 // MARK: - Verdict
 
-private struct VerdictBanner: View {
+struct VerdictBanner: View {
     let findings: [Finding]
     /// Diagnostics is off, so there is no Verdict (spec rules/probe-group.md, "Off").
     let off: Bool
@@ -224,6 +230,7 @@ private struct VerdictBanner: View {
                 }
             }
             .accessibilityElement(children: .combine)
+            #if os(iOS)
             if let portal {
                 // Opens in Safari, where the portal answers the plain-HTTP request with its page.
                 Link(destination: portal) {
@@ -234,6 +241,7 @@ private struct VerdictBanner: View {
                 .tint(tint)
                 .accessibilityHint("Opens the network's sign-in page in Safari")
             }
+            #endif
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(16)
@@ -279,7 +287,7 @@ func icon(_ s: Severity) -> String {
 
 // MARK: - Connection
 
-private struct ConnectionChips: View {
+struct ConnectionChips: View {
     let path: PathState
     @Environment(\.palette) private var palette
 
@@ -329,7 +337,7 @@ private struct ConnectionChips: View {
 // MARK: - Public Address
 
 /// spec rules/public-address.md, "Reading the answers".
-private struct PublicAddressCard: View {
+struct PublicAddressCard: View {
     let readings: [IPFamily: PublicAddressReading]
     /// The Public Address members that are on.
     let families: [IPFamily]
@@ -424,7 +432,7 @@ extension Card where Trailing == EmptyView {
     }
 }
 
-private struct Footer: View {
+struct Footer: View {
     @Environment(\.palette) private var palette
 
     var body: some View {
@@ -458,6 +466,10 @@ private struct CopyableAddress: View {
     @State private var copied = false
 
     var body: some View {
+        #if os(tvOS)
+        // No pasteboard on tvOS.
+        Text(prefix + address).font(font).foregroundStyle(color).lineLimit(1).minimumScaleFactor(0.7)
+        #else
         Button {
             UIPasteboard.general.string = address
             copied = true
@@ -474,5 +486,6 @@ private struct CopyableAddress: View {
         .sensoryFeedback(.success, trigger: copied) { _, now in now }
         .accessibilityLabel(prefix + address)
         .accessibilityHint("Copies the address")
+        #endif
     }
 }

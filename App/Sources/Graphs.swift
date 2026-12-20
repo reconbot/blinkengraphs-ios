@@ -121,6 +121,8 @@ struct LatencyCard: View {
     /// The Link charted when not comparing.
     var link: BlinkengraphsCore.Link? = nil
     var compare: Binding<Bool>? = nil
+    /// Taller on Apple TV, where the chart is the screen's centrepiece.
+    var chartHeight: CGFloat = 190
     @State private var hidden: Set<String> = []
     @Environment(\.palette) private var palette
 
@@ -143,7 +145,7 @@ struct LatencyCard: View {
             LatencyChart(series: shown, now: dashboard.now, span: Series.span(dashboard, range: range),
                          label: range.rawValue, animate: animate && dashboard.live,
                          markers: Series.routeChanges(dashboard, range: range))
-                .frame(height: 190)
+                .frame(height: chartHeight)
                 .overlay {
                     if all.isEmpty {
                         Text(dashboard.path.satisfied ? "Collecting…" : "Paused: no network path")
@@ -442,6 +444,8 @@ struct ProbeGrid: View {
 
     let dashboard: Dashboard
     let series: [Series]
+    /// A card's narrowest width; Apple TV's larger type needs wider cards.
+    var minimum: CGFloat = 165
 
     /// Probes that have reported or said why they sent nothing, grouped by label in layout order.
     static func groups(_ d: Dashboard) -> [Group] {
@@ -454,7 +458,7 @@ struct ProbeGrid: View {
     }
 
     var body: some View {
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: 165), spacing: 12)], spacing: 12) {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: minimum), spacing: 12)], spacing: 12) {
             ForEach(Self.groups(dashboard)) { group in
                 ProbeCard(entries: group.entries, dashboard: dashboard,
                           series: series.first { s in group.entries.contains { $0.probe == s.probe } })
@@ -702,6 +706,7 @@ struct NetworksCard: View {
                     .buttonStyle(.plain)
                 }
             }
+            #if os(iOS)
             Toggle(isOn: $measureCellular) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Measure cellular while on Wi-Fi").font(.subheadline)
@@ -717,6 +722,7 @@ struct NetworksCard: View {
                 try? await Task.sleep(for: .seconds(1))
                 nudge = false
             }
+            #endif
         }
     }
 

@@ -1,6 +1,8 @@
 import BlinkengraphsCore
 import BlinkengraphsNet
+#if os(iOS)
 import CoreTelephony
+#endif
 import Foundation
 import Network
 
@@ -88,6 +90,7 @@ struct PathState: Equatable, Sendable {
         ipv4 = path.supportsIPv4
         ipv6 = path.supportsIPv6
         dns = path.supportsDNS
+        #if os(iOS)
         if #available(iOS 26, *) {
             switch path.linkQuality {
             case .good: linkQuality = "Good"
@@ -96,6 +99,7 @@ struct PathState: Equatable, Sendable {
             default: linkQuality = nil
             }
         }
+        #endif
         if path.usesInterfaceType(.cellular) {
             radio = DataSIM.shared.radio
             dataSIM = DataSIM.shared.id
@@ -116,6 +120,7 @@ struct PathState: Equatable, Sendable {
     }
 }
 
+#if os(iOS)
 /// The line carrying cellular data, from CoreTelephony. With two SIMs iOS uses one for data and
 /// can switch between them ("Allow Cellular Data Switching"); the carrier's name has no public
 /// API since iOS 16.4, so a SIM is known only by its service identifier.
@@ -171,6 +176,19 @@ final class DataSIM: NSObject, CTTelephonyNetworkInfoDelegate, @unchecked Sendab
         lock.withLock { handlers }.forEach { $0() }
     }
 }
+
+#else
+/// Apple TV has no cellular radio, so no SIM.
+final class DataSIM: Sendable {
+    static let shared = DataSIM()
+    var id: String? { nil }
+    var lines: [String] { [] }
+    var radio: String? { nil }
+    func number(of id: String) -> Int? { nil }
+    func onSwitch(_ handler: @escaping @Sendable () -> Void) {}
+    func clear() {}
+}
+#endif
 
 /// What the person calls each SIM, keyed by service identifier. Apps get no carrier name since
 /// iOS 16.4 (`CTCarrier` returns static values), so the name is theirs to set in Settings.

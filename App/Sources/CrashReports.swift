@@ -1,4 +1,5 @@
 import Foundation
+#if os(iOS)
 import MetricKit
 
 /// MetricKit's diagnostic reports (hangs, crashes), saved as JSON in Documents/diagnostics so the
@@ -43,3 +44,11 @@ final class CrashReports: NSObject, MXMetricManagerSubscriber, @unchecked Sendab
         }
     }
 }
+#else
+/// tvOS has no MetricKit: nothing is collected, and the Report menu offers none.
+final class CrashReports: Sendable {
+    static let shared = CrashReports()
+    static var saved: [URL] { [] }
+    func start() {}
+}
+#endif
