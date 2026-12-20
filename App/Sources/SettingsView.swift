@@ -40,6 +40,10 @@ struct SettingsView: View {
     @AppStorage(Aggregate.storageKey) private var aggregate = SpecResources.defaults.graphAggregate
     @AppStorage(Aggregate.readoutStorageKey) private var readout = SpecResources.defaults.readoutAggregate
     @AppStorage(Monitor.measureCellularKey) private var measureCellular = false
+    #if os(iOS)
+    @AppStorage(LiveVerdict.enabledKey) private var liveVerdict = true
+    @AppStorage(LiveVerdict.screenKey) private var screenOn = LiveVerdict.ScreenOn.whileCharging.rawValue
+    #endif
     @AppStorage(ThemeStore.lightKey) private var lightTheme = SpecResources.defaults.theme.light
     @AppStorage(ThemeStore.darkKey) private var darkTheme = SpecResources.defaults.theme.dark
     @AppStorage(ProbeConfigSetting.key) private var probes = ""
@@ -81,6 +85,20 @@ struct SettingsView: View {
                         Text("Compares your carrier with your Wi-Fi. Uses your data plan while the app is open; the HTTPS Probes use the most."
                              + (sims.count > 1 ? " iOS doesn't tell apps your carriers' names, so name each SIM here. Only the data SIM can be measured." : ""))
                     }
+                    #endif
+                    #if os(iOS)
+                    Section {
+                        Toggle("Show on Lock Screen and CarPlay", isOn: $liveVerdict)
+                            .onChange(of: liveVerdict) { _, on in if !on { LiveVerdict.shared.end() } }
+                        Picker("Keep the screen on", selection: $screenOn) {
+                            ForEach(LiveVerdict.ScreenOn.allCases, id: \.self) { Text($0.label).tag($0.rawValue) }
+                        }
+                    } header: {
+                        Text("While open")
+                    } footer: {
+                        Text("The Verdict shows as a Live Activity while the app measures, and on the CarPlay Dashboard. It reads Stale once the app stops measuring, so keep the app open, on the dash and charging, while you drive. Ask Siri to \"Check the network with blinkengraphs\" any time.")
+                    }
+                    DeviceTestsSection()
                     #endif
                     Section("App") {
                         LabeledContent("Version", value: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "?")
@@ -233,3 +251,52 @@ private struct Swatches: View {
         .accessibilityHidden(true)
     }
 }
+
+#if os(iOS)
+/// Device Tests: one tap to read the steps and start, one to copy the report (spec rules/device-tests.md).
+struct DeviceTestsSection: View {
+    @AppStorage(FieldTest.activeKey) private var recording = false
+    @State private var showingSteps = false
+    @State private var copied = false
+
+    var body: some View {
+        Section {
+            if recording {
+                Button(copied ? "Copied" : "Copy device test report", systemImage: "doc.on.doc") {
+                    UIPasteboard.general.string = FieldTest.shared.report()
+                    copied = true
+                }
+                Button("Stop device tests", role: .destructive) {
+                    FieldTest.shared.stop()
+                }
+            } else {
+                Button("Device tests…", systemImage: "stethoscope") { showingSteps = true }
+            }
+        } header: {
+            Text("Device tests")
+        } footer: {
+            Text(recording ? "Recording. Use the app as usual, then copy the report and paste it back with what you noticed."
+                 : "Records what the app meets in real use, on this phone only, for a report you copy and paste back.")
+        }
+        .sheet(isPresented: $showingSteps) {
+            NavigationStack {
+                ScrollView {
+                    Text(FieldTest.instructions).padding()
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .navigationTitle("Device tests")
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) { Button("Cancel") { showingSteps = false } }
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("Start") {
+                            FieldTest.shared.start()
+                            showingSteps = false
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+#endif

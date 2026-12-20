@@ -4,8 +4,7 @@ import UIKit
 
 @main
 struct BlinkengraphsApp: App {
-    @State private var monitor = Monitor(defaults: SpecResources.defaults,
-                                         config: ProbeConfigSetting.decode(UserDefaults.standard.string(forKey: ProbeConfigSetting.key) ?? ""))
+    @State private var monitor = Monitor.shared
     @AppStorage(ProbeConfigSetting.key) private var probeConfig = ""
     @Environment(\.scenePhase) private var phase
     @AppStorage(Appearance.storageKey) private var appearance = SpecResources.defaults.appearance
@@ -36,6 +35,7 @@ struct BlinkengraphsApp: App {
         // screenshot, Control Center, a notification) keeps measuring.
         .onChange(of: phase) { _, phase in
             guard demo == nil, shots == nil else { return }
+            FieldTest.shared.phase("\(phase)")
             switch phase {
             case .active: monitor.start()
             case .background: monitor.stop()
@@ -54,7 +54,26 @@ struct BlinkengraphsApp: App {
                 .onChange(of: keepAwake) { _, on in UIApplication.shared.isIdleTimerDisabled = on }
                 #endif
                 .task { if demo != nil { await Demo.signalReady() } }
+                #if os(iOS)
+                .task(id: phase) { await followVerdict() }
+                #endif
     }
+
+    #if os(iOS)
+    /// While open and measuring, mirror the Verdict to the Live Activity and keep the screen on
+    /// as Settings says (ADR 0024). `LiveVerdict` sends only changes and a periodic refresh.
+    private func followVerdict() async {
+        guard demo == nil, shots == nil, phase == .active else { return }
+        while !Task.isCancelled {
+            let dark = UserDefaults.standard.string(forKey: ThemeStore.darkKey) ?? SpecResources.defaults.theme.dark
+            let dashboard = monitor.dashboard
+            FieldTest.shared.tick(dashboard)
+            LiveVerdict.shared.show(.init(dashboard, darkTheme: ThemeStore.shared.catalog.theme(dark)))
+            LiveVerdict.shared.applyScreen()
+            try? await Task.sleep(for: .seconds(1))
+        }
+    }
+    #endif
 
     /// Set on the window, not with `preferredColorScheme`: that one didn't reach an open sheet,
     /// and setting it back to nil doesn't return to following the system.

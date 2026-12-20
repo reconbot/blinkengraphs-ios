@@ -45,6 +45,7 @@ struct DashboardView: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
+                    DeviceTestsBar()
                     VerdictBanner(findings: dashboard.findings, off: dashboard.diagnosticsOff,
                                   link: dashboard.path.satisfied ? dashboard.path.link.kindName : nil,
                                   signIn: ProbeConfigSetting.signInURL(probeConfig))
@@ -95,6 +96,9 @@ struct DashboardView: View {
         Menu {
             Button("Copy report", systemImage: "doc.on.doc") { UIPasteboard.general.string = report(redact: false) }
             Button("Copy redacted report", systemImage: "eye.slash") { UIPasteboard.general.string = report(redact: true) }
+            if FieldTest.shared.active {
+                Button("Copy device test report", systemImage: "stethoscope") { UIPasteboard.general.string = FieldTest.shared.report() }
+            }
             ShareLink(item: report(redact: false)) { Label("Share report", systemImage: "square.and.arrow.up") }
             // MetricKit hang and crash reports, for diagnosing a freeze (CrashReports).
             let diagnostics = CrashReports.saved
@@ -152,6 +156,36 @@ struct Wordmark: View {
     }
 }
 
+// MARK: - Device Tests
+
+#if os(iOS)
+/// Shown while Device Tests record, with the two actions they need (spec rules/device-tests.md).
+private struct DeviceTestsBar: View {
+    @AppStorage(FieldTest.activeKey) private var recording = false
+    @State private var copied = false
+    @Environment(\.palette) private var palette
+
+    var body: some View {
+        if recording {
+            HStack(spacing: 10) {
+                Label("Device tests recording", systemImage: "record.circle")
+                    .font(.footnote.weight(.semibold)).foregroundStyle(palette.severity(.warn))
+                Spacer()
+                Button(copied ? "Copied" : "Copy report") {
+                    UIPasteboard.general.string = FieldTest.shared.report()
+                    copied = true
+                }
+                .font(.footnote.weight(.semibold))
+                Button("Stop") { FieldTest.shared.stop() }
+                    .font(.footnote)
+            }
+            .padding(.horizontal, 14).padding(.vertical, 8)
+            .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(palette.card))
+        }
+    }
+}
+#endif
+
 // MARK: - Verdict
 
 struct VerdictBanner: View {
@@ -179,7 +213,7 @@ struct VerdictBanner: View {
                         .foregroundStyle(tint)
                         .symbolEffect(.pulse, isActive: lead?.severity == .crit)
                     VStack(alignment: .leading, spacing: 3) {
-                        Text([link, lead.map { $0.domain == .clear ? "Verdict" : domainName($0.domain) } ?? "Verdict"]
+                        Text([link, lead.map { $0.domain == .clear ? "Verdict" : $0.domain.name } ?? "Verdict"]
                             .compactMap { $0 }.joined(separator: " · "))
                             .font(.caption.weight(.semibold)).textCase(.uppercase).tracking(0.8)
                             .foregroundStyle(tint)
@@ -221,9 +255,12 @@ struct VerdictBanner: View {
         .shadow(color: tint.opacity(scheme == .dark ? 0.35 : 0.15), radius: 18, y: 4)
         .animation(.smooth, value: lead)
     }
+}
 
-    private func domainName(_ d: FaultDomain) -> String {
-        switch d {
+extension FaultDomain {
+    /// The banner's label for the domain; the Live Activity and Siri say the same.
+    var name: String {
+        switch self {
         case .localLoad: "This device"
         case .lan: "Local network"
         case .isp: "ISP"
