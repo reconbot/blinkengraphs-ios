@@ -31,7 +31,11 @@ struct DashboardView: View {
                 HStack {
                     Wordmark(severity: dashboard.diagnosticsOff ? nil : worst)
                     Spacer()
-                    Button("Settings", systemImage: "gearshape") { showingSettings = true }
+                    // Plain, so the system's focus lift draws it; the tinted default rendered blank in the Theme's colors.
+                    Button { showingSettings = true } label: {
+                        Label("Settings", systemImage: "gearshape").foregroundStyle(palette.text)
+                    }
+                    .buttonStyle(.plain)
                 }
                 HStack(alignment: .top, spacing: 32) {
                     VStack(alignment: .leading, spacing: 20) {

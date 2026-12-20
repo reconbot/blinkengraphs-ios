@@ -287,7 +287,10 @@ struct ProbeEditor: View {
                         .keyboardType(.URL)
                     ForEach(suggestions, id: \.self) { suggestion in
                         Button(suggestion) { url = suggestion }
+                            #if os(iOS)
+                            // tvOS rows keep the system's colors, which a Theme's text color can vanish against.
                             .foregroundStyle(palette.text)
+                            #endif
                     }
                 } header: {
                     Text("URL")
@@ -305,11 +308,11 @@ struct ProbeEditor: View {
                 } header: {
                     Text("Options")
                 }
-                #if os(tvOS)
-                // In the form, where focus reaches it from the fields; Menu on the remote cancels.
-                Section { Button("Save", action: commit).disabled(probe == nil) }
-                #endif
             }
+            #if os(tvOS)
+            // Without it the editor drew dark-mode text over a light window.
+            .background(palette.background.ignoresSafeArea())
+            #endif
             .navigationTitle(title)
             .inlineNavigationTitle()
             .toolbar {

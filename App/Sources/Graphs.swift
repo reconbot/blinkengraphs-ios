@@ -265,7 +265,7 @@ private struct ChartFrame: Sendable {
     var glow: Double
     var fill: Double
 
-    static let leading: CGFloat = 30, bottom: CGFloat = 18
+    static let leading = 30 * Platform.textScale, bottom = 18 * Platform.textScale
 
     func draw(_ ctx: inout GraphicsContext, size: CGSize, edge: Double) {
         let plot = CGRect(x: Self.leading, y: 4, width: max(1, size.width - Self.leading), height: max(1, size.height - Self.bottom - 4))
@@ -292,10 +292,10 @@ private struct ChartFrame: Sendable {
             line.addLine(to: CGPoint(x: mx, y: plot.maxY))
             clipped.stroke(line, with: .color(weak), style: StrokeStyle(lineWidth: 1, dash: [3, 3]))
             // Close switches would print over each other; the first one's name stands for the run.
-            guard mx >= plot.minX, mx <= plot.maxX, mx - lastLabel > 56 else { continue }
+            guard mx >= plot.minX, mx <= plot.maxX, mx - lastLabel > 56 * Platform.textScale else { continue }
             lastLabel = mx
             // Right of the line, or left of it near the right edge, so "now" doesn't clip it.
-            let right = mx < plot.maxX - 56
+            let right = mx < plot.maxX - 56 * Platform.textScale
             clipped.draw(clipped.resolve(Text(m.to).font(.caption2).foregroundStyle(weak)),
                          at: CGPoint(x: mx + (right ? 3 : -3), y: plot.minY + 1), anchor: right ? .topLeading : .topTrailing)
         }
@@ -400,10 +400,10 @@ private struct LegendRow: View {
             Text("\(series.aggregate.label) \(ms(series.summary)) ms").foregroundStyle(palette.text)
             Text(percent(series.loss))
                 .foregroundStyle(percent(series.loss) != "0%" ? palette.loss : palette.textWeak)
-                .frame(width: 38, alignment: .trailing)
+                .frame(width: 38 * Platform.textScale, alignment: .trailing)
             Text(jitter.map { "±\(ms($0))" } ?? "")
                 .foregroundStyle(palette.textWeak)
-                .frame(width: 44, alignment: .trailing)
+                .frame(width: 44 * Platform.textScale, alignment: .trailing)
         }
         .font(.caption.weight(.medium))
         .monospacedDigit()
@@ -762,7 +762,7 @@ struct NetworksCard: View {
                     Text("loss").font(.caption2).foregroundStyle(palette.textWeak)
                 }
                 .font(.caption.monospacedDigit())
-                .frame(width: 40, alignment: .trailing)
+                .frame(width: 40 * Platform.textScale, alignment: .trailing)
             }
             .padding(.vertical, 8)
             .padding(.horizontal, 6)
@@ -781,6 +781,6 @@ struct NetworksCard: View {
             Text(caption).font(.caption2).foregroundStyle(palette.textWeak).lineLimit(1).minimumScaleFactor(0.6)
         }
         .font(.caption.monospacedDigit())
-        .frame(width: 48, alignment: .trailing)
+        .frame(width: 48 * Platform.textScale, alignment: .trailing)
     }
 }
