@@ -736,7 +736,8 @@ struct NetworksCard: View {
                         // Not fixedSize: that cut the line under it short ("All cle…").
                         Text(state.link.displayName).font(.subheadline.weight(.semibold)).foregroundStyle(palette.text)
                             .lineLimit(1).layoutPriority(1)
-                        if isDefault {
+                        // With no network up there is no traffic to carry.
+                        if isDefault && state.link.interface != "none" {
                             // One line that shrinks: squeezed by the figures, the capsule wrapped onto two.
                             Text("your traffic").font(.caption2.weight(.medium)).foregroundStyle(palette.textWeak)
                                 .lineLimit(1).minimumScaleFactor(0.6)
