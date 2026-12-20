@@ -11,6 +11,7 @@ struct DashboardView: View {
     @AppStorage("range") private var range: GraphRange = .fifteenMinutes
     @State private var showingSettings = false
     @AppStorage(Aggregate.storageKey) private var aggregate = SpecResources.defaults.graphAggregate
+    @AppStorage(ProbeConfigSetting.key) private var probeConfig = ""
     /// The screen as it was when a scroll began. Redrawing every second under a moving finger
     /// made scrolling jitter, so updates wait until the scroll ends.
     @State private var frozen: Dashboard?
@@ -42,7 +43,8 @@ struct DashboardView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
                     VerdictBanner(findings: dashboard.findings, off: dashboard.diagnosticsOff,
-                                  link: dashboard.path.satisfied ? dashboard.path.link.kindName : nil)
+                                  link: dashboard.path.satisfied ? dashboard.path.link.kindName : nil,
+                                  signIn: ProbeConfigSetting.signInURL(probeConfig))
                     ConnectionChips(path: dashboard.path)
                     NetworksCard(dashboard: dashboard, selected: shownLink ?? dashboard.path.link, compare: compare) { link in
                         withAnimation(.smooth) {
@@ -154,6 +156,8 @@ private struct VerdictBanner: View {
     let off: Bool
     /// The Link the Verdict speaks for: the default route.
     let link: String?
+    /// Opened by Sign in, shown with a Captive Portal Finding (spec rules/verdict.md).
+    let signIn: URL?
     @Environment(\.palette) private var palette
     @Environment(\.colorScheme) private var scheme
 
@@ -162,27 +166,41 @@ private struct VerdictBanner: View {
         let rest = findings.filter { $0 != lead }
         let tint = off ? palette.textWeak : palette.severity(lead?.severity ?? .ok)
         let radius = palette.cardRadius + 2
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(alignment: .top, spacing: 12) {
-                Image(systemName: off ? "pause.circle" : icon(lead?.severity ?? .ok))
-                    .font(.title2.weight(.semibold))
-                    .foregroundStyle(tint)
-                    .symbolEffect(.pulse, isActive: lead?.severity == .crit)
-                VStack(alignment: .leading, spacing: 3) {
-                    Text([link, lead.map { $0.domain == .clear ? "Verdict" : domainName($0.domain) } ?? "Verdict"]
-                        .compactMap { $0 }.joined(separator: " · "))
-                        .font(.caption.weight(.semibold)).textCase(.uppercase).tracking(0.8)
+        let portal = off ? nil : signIn.flatMap { url in findings.contains { $0.domain == .captivePortal } ? url : nil }
+        VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(alignment: .top, spacing: 12) {
+                    Image(systemName: off ? "pause.circle" : icon(lead?.severity ?? .ok))
+                        .font(.title2.weight(.semibold))
                         .foregroundStyle(tint)
-                    Text(off ? "Diagnostics off" : lead?.headline ?? "Measuring…")
-                        .font(.system(.title3, design: palette.design, weight: .semibold))
-                        .foregroundStyle(palette.text)
-                        .fixedSize(horizontal: false, vertical: true)
+                        .symbolEffect(.pulse, isActive: lead?.severity == .crit)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text([link, lead.map { $0.domain == .clear ? "Verdict" : domainName($0.domain) } ?? "Verdict"]
+                            .compactMap { $0 }.joined(separator: " · "))
+                            .font(.caption.weight(.semibold)).textCase(.uppercase).tracking(0.8)
+                            .foregroundStyle(tint)
+                        Text(off ? "Diagnostics off" : lead?.headline ?? "Measuring…")
+                            .font(.system(.title3, design: palette.design, weight: .semibold))
+                            .foregroundStyle(palette.text)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                ForEach(Array(rest.enumerated()), id: \.offset) { _, f in
+                    Label(f.headline, systemImage: icon(f.severity))
+                        .font(.subheadline)
+                        .foregroundStyle(palette.severity(f.severity))
                 }
             }
-            ForEach(Array(rest.enumerated()), id: \.offset) { _, f in
-                Label(f.headline, systemImage: icon(f.severity))
-                    .font(.subheadline)
-                    .foregroundStyle(palette.severity(f.severity))
+            .accessibilityElement(children: .combine)
+            if let portal {
+                // Opens in Safari, where the portal answers the plain-HTTP request with its page.
+                Link(destination: portal) {
+                    Label("Sign in", systemImage: "arrow.up.forward.app")
+                        .font(.body.weight(.semibold))
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(tint)
+                .accessibilityHint("Opens the network's sign-in page in Safari")
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -196,7 +214,6 @@ private struct VerdictBanner: View {
         .overlay(RoundedRectangle(cornerRadius: radius, style: .continuous).strokeBorder(tint.opacity(0.55), lineWidth: max(1, palette.borderWidth)))
         .shadow(color: tint.opacity(scheme == .dark ? 0.35 : 0.15), radius: 18, y: 4)
         .animation(.smooth, value: lead)
-        .accessibilityElement(children: .combine)
     }
 
     private func domainName(_ d: FaultDomain) -> String {

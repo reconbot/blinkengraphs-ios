@@ -56,6 +56,15 @@ enum ProbeConfigSetting {
         return config
     }
 
+    /// Where Sign in sends the browser: the Captive-portal member's URL, even with the member
+    /// off, which a portal intercepts with its sign-in page (spec rules/verdict.md, Captive
+    /// Portal). Nil unless it is plain web.
+    static func signInURL(_ json: String) -> URL? {
+        guard let probe = decode(json).diagnostics.member(.captivePortal)?.entry.url,
+              probe.scheme == .http || probe.scheme == .https else { return nil }
+        return URL(string: probe.url)
+    }
+
     static func encode(_ config: ProbeConfig) -> String {
         config == SpecResources.defaults.probeConfig ? ""
             : (try? JSONEncoder().encode(config)).map { String(decoding: $0, as: UTF8.self) } ?? ""
