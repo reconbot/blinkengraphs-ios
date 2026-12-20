@@ -1,5 +1,18 @@
 # Changelog
 
+## [4.2.0](https://github.com/reconbot/blinkengraphs-ios/compare/v4.1.0...v4.2.0) (2026-12-20)
+
+
+### Features
+
+* **app:** name each SIM and label route-change markers ([#59](https://github.com/reconbot/blinkengraphs-ios/issues/59)) ([716ef22](https://github.com/reconbot/blinkengraphs-ios/commit/716ef220c1c524dfb26f8da4b06266a3f682dc08))
+* follow spec 13.2.0 on kit 4.1.0: the Verdict settles ([#61](https://github.com/reconbot/blinkengraphs-ios/issues/61)) ([02f4ecb](https://github.com/reconbot/blinkengraphs-ios/commit/02f4ecbf1de3a8085c013846ed10fedf7ab1c9fa))
+
+
+### Bug Fixes
+
+* Probe cards keep colors of their own; offline and sign-in states read plainly ([#65](https://github.com/reconbot/blinkengraphs-ios/issues/65)) ([54a710a](https://github.com/reconbot/blinkengraphs-ios/commit/54a710afd2089ebd1e770cd5ceff4a7cf0d5c616))
+
 ## [4.1.0](https://github.com/reconbot/blinkengraphs-ios/compare/v4.0.0...v4.1.0) (2026-12-09)
 
 
