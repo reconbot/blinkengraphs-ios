@@ -10,6 +10,10 @@ A network diagnosis tool for iPhone and iPad. It shows live latency, DNS, path s
 
 **Status:** released, not on the App Store yet ([ADR 0003](docs/adr/0003-sideload-first.md)). Needs iOS 18 or later. Each [release](https://github.com/reconbot/blinkengraphs-ios/releases/latest), and the rolling [`main-latest`](https://github.com/reconbot/blinkengraphs-ios/releases/tag/main-latest) prerelease, carries an unsigned IPA to sideload with AltStore or Sideloadly, which sign it with your Apple ID. Or build from source below. It is the iOS member of the [blinkengraphs](https://github.com/reconbot/blinkengraphs) family; the [Windows version](https://github.com/reconbot/blinkengraphs-win) also ships.
 
+## Apple TV
+
+The same app runs on Apple TV (tvOS 18 or later), over Ethernet or Wi-Fi, to diagnose the network the TV is on ([ADR 0023](docs/adr/0023-apple-tv-in-this-repo.md)). The first screen holds the Verdict, the latency chart and Networks, so it can be left up as a monitor; Settings → Display → Keep the screen on holds off the screen saver. Probes are edited in Settings with the remote; a long press on one of your Probes moves or deletes it. Apple TV has no Local Network Privacy, cellular, Report menu or Theme import. There is no Apple TV download yet: build it from source below, choosing your Apple TV as the run destination.
+
 ## What it shows
 
 - **Verdict:** names the fault, following the spec's rules: LAN or Wi-Fi, ISP, IPv4 or IPv6 broken, DNS, a remote host, ping filtering, a VPN or its exit, a captive portal, or no network at all.
@@ -83,6 +87,8 @@ cp Config/Local.xcconfig.example Config/Local.xcconfig   # set your team and bun
 xcodegen generate
 open Blinkengraphs.xcodeproj
 ```
+
+To run on an Apple TV, pair it with Xcode (Settings → Remotes and Devices → Remote App and Devices on the TV, then Window → Devices and Simulators in Xcode) and pick it as the run destination.
 
 The rules engine is the kit, a plain Swift package. This runs its tests, at the version `project.yml` pins, against the pinned spec's vectors, anywhere Swift runs, Linux included:
 
