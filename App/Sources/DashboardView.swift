@@ -42,6 +42,7 @@ struct DashboardView: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
+                    DeviceTestsBar()
                     VerdictBanner(findings: dashboard.findings, off: dashboard.diagnosticsOff,
                                   link: dashboard.path.satisfied ? dashboard.path.link.kindName : nil,
                                   signIn: ProbeConfigSetting.signInURL(probeConfig))
@@ -92,6 +93,9 @@ struct DashboardView: View {
         Menu {
             Button("Copy report", systemImage: "doc.on.doc") { UIPasteboard.general.string = report(redact: false) }
             Button("Copy redacted report", systemImage: "eye.slash") { UIPasteboard.general.string = report(redact: true) }
+            if FieldTest.shared.active {
+                Button("Copy device test report", systemImage: "stethoscope") { UIPasteboard.general.string = FieldTest.shared.report() }
+            }
             ShareLink(item: report(redact: false)) { Label("Share report", systemImage: "square.and.arrow.up") }
             // MetricKit hang and crash reports, for diagnosing a freeze (CrashReports).
             let diagnostics = CrashReports.saved
@@ -145,6 +149,34 @@ private struct Wordmark: View {
                 .foregroundStyle(palette.text)
         }
         .accessibilityElement(children: .combine)
+    }
+}
+
+// MARK: - Device Tests
+
+/// Shown while Device Tests record, with the two actions they need (spec rules/device-tests.md).
+private struct DeviceTestsBar: View {
+    @AppStorage(FieldTest.activeKey) private var recording = false
+    @State private var copied = false
+    @Environment(\.palette) private var palette
+
+    var body: some View {
+        if recording {
+            HStack(spacing: 10) {
+                Label("Device tests recording", systemImage: "record.circle")
+                    .font(.footnote.weight(.semibold)).foregroundStyle(palette.severity(.warn))
+                Spacer()
+                Button(copied ? "Copied" : "Copy report") {
+                    UIPasteboard.general.string = FieldTest.shared.report()
+                    copied = true
+                }
+                .font(.footnote.weight(.semibold))
+                Button("Stop") { FieldTest.shared.stop() }
+                    .font(.footnote)
+            }
+            .padding(.horizontal, 14).padding(.vertical, 8)
+            .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(palette.card))
+        }
     }
 }
 

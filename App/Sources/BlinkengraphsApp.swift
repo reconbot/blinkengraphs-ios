@@ -34,6 +34,7 @@ struct BlinkengraphsApp: App {
         // screenshot, Control Center, a notification) keeps measuring.
         .onChange(of: phase) { _, phase in
             guard demo == nil, shots == nil else { return }
+            FieldTest.shared.phase("\(phase)")
             switch phase {
             case .active: monitor.start()
             case .background: monitor.stop()
@@ -60,7 +61,9 @@ struct BlinkengraphsApp: App {
         guard demo == nil, shots == nil, phase == .active else { return }
         while !Task.isCancelled {
             let dark = UserDefaults.standard.string(forKey: ThemeStore.darkKey) ?? SpecResources.defaults.theme.dark
-            LiveVerdict.shared.show(.init(monitor.dashboard, darkTheme: ThemeStore.shared.catalog.theme(dark)))
+            let dashboard = monitor.dashboard
+            FieldTest.shared.tick(dashboard)
+            LiveVerdict.shared.show(.init(dashboard, darkTheme: ThemeStore.shared.catalog.theme(dark)))
             LiveVerdict.shared.applyScreen()
             try? await Task.sleep(for: .seconds(1))
         }

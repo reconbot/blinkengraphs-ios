@@ -26,7 +26,10 @@ final class LiveVerdict {
 
     /// On each refresh of the Dashboard while measuring.
     func show(_ state: VerdictActivityAttributes.ContentState) {
-        guard enabled, ActivityAuthorizationInfo().areActivitiesEnabled else { return end() }
+        guard enabled, ActivityAuthorizationInfo().areActivitiesEnabled else {
+            FieldTest.shared.liveActivity(enabled ? "refused in iOS Settings" : "off in Settings")
+            return end()
+        }
         if let last, last.same(as: state), state.at.timeIntervalSince(last.at) < Self.refreshEvery { return }
         last = state
         let content = ActivityContent(state: state, staleDate: state.at.addingTimeInterval(Self.staleAfter))
@@ -36,9 +39,15 @@ final class LiveVerdict {
         }
         if let activity {
             Task { await activity.update(content) }
+            FieldTest.shared.liveActivity("updating, state \(activity.activityState)")
         } else {
             // Starting needs the foreground; `show` runs only while measuring there.
-            activity = try? Activity.request(attributes: VerdictActivityAttributes(), content: content)
+            do {
+                activity = try Activity.request(attributes: VerdictActivityAttributes(), content: content)
+                FieldTest.shared.liveActivity("started")
+            } catch {
+                FieldTest.shared.liveActivity("start failed: \(error)")
+            }
         }
     }
 
@@ -62,6 +71,7 @@ final class LiveVerdict {
         case .whileCharging: charging
         case .always: true
         }
+        FieldTest.shared.screen(idleTimerOff: UIApplication.shared.isIdleTimerDisabled, battery: device.batteryState)
     }
 
     enum ScreenOn: String, CaseIterable {

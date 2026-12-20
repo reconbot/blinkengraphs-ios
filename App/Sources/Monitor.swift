@@ -35,12 +35,18 @@ final class Monitor {
     /// After the app returns, the Pause lasts this much longer: Probes sent before the network
     /// is usable again aren't counted (spec rules/history.md, "Pauses"). The spec vectors' 2 s,
     /// until a device test sets it (docs/device-tests.md).
-    static let resumeSettle = 2.0
+    static let normalSettle = 2.0
+    /// Device Tests measure the network waking, so they record from the first Round. Read at
+    /// launch: the engine takes it once.
+    static var resumeSettle: Double { UserDefaults.standard.bool(forKey: FieldTest.activeKey) ? 0 : normalSettle }
+    /// The Settle Time this process measures with.
+    let settle: Double
 
     init(defaults: Defaults, config: ProbeConfig) {
         Self.dropEarlierData()
+        settle = Self.resumeSettle
         engine = ProbeEngine(defaults: defaults, config: config, store: HistoryStore(directory: HistoryStore.applicationSupport),
-                             resumeSettle: Self.resumeSettle, supports: { SpecResources.supports($0) })
+                             resumeSettle: settle, supports: { SpecResources.supports($0) })
         engine.measuresLink = { kind in kind != .cellular || UserDefaults.standard.bool(forKey: Self.measureCellularKey) }
         layout = ProbeLayout(engine.schedule)
     }
@@ -69,6 +75,7 @@ final class Monitor {
     func start() {
         guard pathWatcher == nil else { return }
         startedAt = .now
+        FieldTest.shared.measuring(started: true, settle: settle)
         engine.start()
         let watcher = PathWatcher()
         watcher.start { [weak self] state in Task { @MainActor in self?.apply(state) } }
@@ -86,6 +93,7 @@ final class Monitor {
 
     func stop() {
         startedAt = nil
+        FieldTest.shared.measuring(started: false, settle: settle)
         pathWatcher?.stop()
         pathWatcher = nil
         linkWatcher?.stop()
@@ -100,6 +108,7 @@ final class Monitor {
 
     private func apply(_ state: PathState) {
         path = state
+        FieldTest.shared.path(state)
         engine.apply(state.route)
     }
 }

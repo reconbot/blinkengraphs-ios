@@ -37,12 +37,14 @@ enum NetworkCheck {
     /// Apple publishes no number (docs/research/carplay.md).
     static var needed: Double {
         let d = SpecResources.defaults
-        return Monitor.resumeSettle + Double(d.diagnostics.intervalMs) / 1000 + d.verdict.sustainS
+        return Monitor.shared.settle + Double(d.diagnostics.intervalMs) / 1000 + d.verdict.sustainS
     }
 
     /// Reads the Verdict now if the app has measured long enough, else measures until it has.
     static func run() async -> String {
         let monitor = Monitor.shared
+        let began = ContinuousClock.now
+        let phase = UIApplication.shared.applicationState == .active ? "foreground" : "background"
         let startedHere = !monitor.isRunning
         if startedHere { monitor.start() }
         let wait = needed - monitor.measuredFor
@@ -50,6 +52,9 @@ enum NetworkCheck {
         let said = speech(monitor.dashboard)
         // Launched in the background for this: stop, as leaving the app would.
         if startedHere && UIApplication.shared.applicationState != .active { monitor.stop() }
+        let took = ContinuousClock.now - began
+        FieldTest.shared.siri(seconds: Double(took.components.seconds) + Double(took.components.attoseconds) / 1e18,
+                              measuringBefore: !startedHere, phase: phase, said: said)
         return said
     }
 

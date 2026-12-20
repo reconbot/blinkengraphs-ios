@@ -1,6 +1,6 @@
 # Device tests
 
-What CI and the Simulator can't show. Each result goes into `docs/research/`, and the ADR named beside it takes the measured value. A sideloaded build from `main` is enough (ADR 0003).
+What CI and the Simulator can't show. Settings → Device tests records most of them in real use and copies one report (spec `rules/device-tests.md`, ADR 0025): tests 1 and 2 from the `measure`, `phase` and `settle` lines, 16 from `phase`, `audio`, `live` and `screen`, and 17 and 18 from `siri`. Each result goes into `docs/research/`, and the ADR named beside it takes the measured value. A sideloaded build from `main` is enough (ADR 0003).
 
 | # | Test | How | Sets |
 |---|---|---|---|
