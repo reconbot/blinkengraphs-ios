@@ -175,7 +175,7 @@ private struct VerdictBanner: View {
                         .foregroundStyle(tint)
                         .symbolEffect(.pulse, isActive: lead?.severity == .crit)
                     VStack(alignment: .leading, spacing: 3) {
-                        Text([link, lead.map { $0.domain == .clear ? "Verdict" : domainName($0.domain) } ?? "Verdict"]
+                        Text([link, lead.map { $0.domain == .clear ? "Verdict" : $0.domain.name } ?? "Verdict"]
                             .compactMap { $0 }.joined(separator: " · "))
                             .font(.caption.weight(.semibold)).textCase(.uppercase).tracking(0.8)
                             .foregroundStyle(tint)
@@ -215,9 +215,12 @@ private struct VerdictBanner: View {
         .shadow(color: tint.opacity(scheme == .dark ? 0.35 : 0.15), radius: 18, y: 4)
         .animation(.smooth, value: lead)
     }
+}
 
-    private func domainName(_ d: FaultDomain) -> String {
-        switch d {
+extension FaultDomain {
+    /// The banner's label for the domain; the Live Activity and Siri say the same.
+    var name: String {
+        switch self {
         case .localLoad: "This device"
         case .lan: "Local network"
         case .isp: "ISP"

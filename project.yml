@@ -23,6 +23,7 @@ targets:
     sources:
       - App/Sources
       - App/Assets.xcassets
+      - Shared
       # Bundled from the pinned spec so defaults and colors match every platform.
       - path: spec/defaults.json
         buildPhase: resources
@@ -51,6 +52,8 @@ targets:
         outputFiles:
           - $(SRCROOT)/App/Assets.xcassets/AppIcon.appiconset/icon-1024.png
     dependencies:
+      # Draws the Verdict Live Activity, which CarPlay shows too (ADR 0024).
+      - target: VerdictWidget
       - package: BlinkengraphsKit
         product: BlinkengraphsCore
       - package: BlinkengraphsKit
@@ -65,6 +68,7 @@ targets:
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
         # Shown by the Local Network Privacy prompt: reverse DNS of a LAN hop can go through Bonjour.
         NSLocalNetworkUsageDescription: blinkengraphs looks up the names of routers on your network to label its hop trace.
+        NSSupportsLiveActivities: true
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: $(BUNDLE_ID_PREFIX).blinkengraphs
@@ -73,6 +77,25 @@ targets:
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         # The icon render writes into the asset catalog, outside the script sandbox.
         ENABLE_USER_SCRIPT_SANDBOXING: NO
+  VerdictWidget:
+    type: app-extension
+    platform: iOS
+    sources:
+      - Widget
+      - Shared
+    info:
+      path: Widget/Info.plist
+      properties:
+        CFBundleDisplayName: blinkengraphs
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(BUNDLE_ID_PREFIX).blinkengraphs.VerdictWidget
+        TARGETED_DEVICE_FAMILY: "1,2"
+        GENERATE_INFOPLIST_FILE: NO
 schemes:
   Blinkengraphs:
     build:

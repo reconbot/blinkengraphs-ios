@@ -8,6 +8,10 @@ import UIKit
 /// live in the kit (ADR 0022); what the results mean lives in its core (ADR 0009).
 @MainActor @Observable
 final class Monitor {
+    /// One per process: the screen and the Siri action (`NetworkCheck`) read the same measurements.
+    static let shared = Monitor(defaults: SpecResources.defaults,
+                                config: ProbeConfigSetting.decode(UserDefaults.standard.string(forKey: ProbeConfigSetting.key) ?? ""))
+
     private(set) var path = PathState()
     private(set) var layout: ProbeLayout
 
@@ -25,6 +29,7 @@ final class Monitor {
     @ObservationIgnored private let engine: ProbeEngine
     @ObservationIgnored private var pathWatcher: PathWatcher?
     @ObservationIgnored private var linkWatcher: LinkWatcher?
+    @ObservationIgnored private var startedAt: ContinuousClock.Instant?
     /// Settings → "Measure cellular while on Wi-Fi": it spends the user's data plan (ADR 0017).
     static let measureCellularKey = "measureCellular"
     /// After the app returns, the Pause lasts this much longer: Probes sent before the network
@@ -53,9 +58,17 @@ final class Monitor {
         stored.set(10, forKey: "dataEpoch")
     }
 
+    var isRunning: Bool { pathWatcher != nil }
+
+    /// Seconds since measuring last started; zero when stopped.
+    var measuredFor: Double {
+        startedAt.map { Double((ContinuousClock.now - $0).components.seconds) } ?? 0
+    }
+
     /// Launch, or a return from the background.
     func start() {
         guard pathWatcher == nil else { return }
+        startedAt = .now
         engine.start()
         let watcher = PathWatcher()
         watcher.start { [weak self] state in Task { @MainActor in self?.apply(state) } }
@@ -72,6 +85,7 @@ final class Monitor {
     }
 
     func stop() {
+        startedAt = nil
         pathWatcher?.stop()
         pathWatcher = nil
         linkWatcher?.stop()
