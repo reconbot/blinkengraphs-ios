@@ -91,7 +91,9 @@ struct SettingsView: View {
                 }
                 .listRowBackground(palette.card)
             }
+            #if os(iOS)
             .scrollContentBackground(.hidden)
+            #endif
             .background(palette.background)
             .navigationTitle("Settings")
             .inlineNavigationTitle()
