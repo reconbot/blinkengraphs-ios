@@ -38,7 +38,9 @@ final class LiveVerdict {
             activity = Activity<VerdictActivityAttributes>.activities.first { $0.activityState == .active || $0.activityState == .stale }
         }
         if let activity {
-            Task { await activity.update(content) }
+            // Activity isn't Sendable: look it up again off the main actor rather than send it.
+            let id = activity.id
+            Task.detached { await Activity<VerdictActivityAttributes>.activities.first { $0.id == id }?.update(content) }
             FieldTest.shared.liveActivity("updating, state \(activity.activityState)")
         } else {
             // Starting needs the foreground; `show` runs only while measuring there.
@@ -55,8 +57,8 @@ final class LiveVerdict {
     func end() {
         last = nil
         activity = nil
-        for a in Activity<VerdictActivityAttributes>.activities {
-            Task { await a.end(nil, dismissalPolicy: .immediate) }
+        Task.detached {
+            for a in Activity<VerdictActivityAttributes>.activities { await a.end(nil, dismissalPolicy: .immediate) }
         }
     }
 
