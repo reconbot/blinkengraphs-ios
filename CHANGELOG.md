@@ -1,5 +1,18 @@
 # Changelog
 
+## [4.4.0](https://github.com/reconbot/blinkengraphs-ios/compare/v4.3.0...v4.4.0) (2026-12-20)
+
+
+### Features
+
+* Apple TV app ([#68](https://github.com/reconbot/blinkengraphs-ios/issues/68)) ([52eeca7](https://github.com/reconbot/blinkengraphs-ios/commit/52eeca7c2c352eb70ba41ccce80e5dfd2bef992e))
+* show the Verdict as a Live Activity on CarPlay, a Siri action that says it, and Device Tests ([#70](https://github.com/reconbot/blinkengraphs-ios/issues/70)) ([b2051ce](https://github.com/reconbot/blinkengraphs-ios/commit/b2051ce6e8591a72191e835dbe3f550ba235e905))
+
+
+### Bug Fixes
+
+* remove the Live Activity, name Paused bands and the Probe behind a Link's loss ([#73](https://github.com/reconbot/blinkengraphs-ios/issues/73)) ([1d238bc](https://github.com/reconbot/blinkengraphs-ios/commit/1d238bc3b6f0925eb8f27b0ba768aabe99d51189))
+
 ## [4.3.0](https://github.com/reconbot/blinkengraphs-ios/compare/v4.2.0...v4.3.0) (2026-12-20)
 
 
