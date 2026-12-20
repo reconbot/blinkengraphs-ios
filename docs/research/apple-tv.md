@@ -8,7 +8,7 @@ Researched 2026-12-20 for an Apple TV app that diagnoses the network the TV is o
 - **Universal Purchase wants one app record and one bundle ID.** "Create one app record in App Store Connect and select the platforms your app supports… The apps share the same bundle ID." ([Glossary: universal purchase](https://developer.apple.com/help/glossary/universal-purchase)) Shipping the TV app on the same record as iOS, and so through TestFlight beside it, is simplest with the same `PRODUCT_BUNDLE_IDENTIFIER`, and so with the same project.
 - **tvOS has no Local Network Privacy.** TN3179's platform table lists tvOS as unsupported. Gateway Probes on tvOS are never `denied`, and `NSLocalNetworkUsageDescription` is unused there. ([TN3179](https://developer.apple.com/documentation/technotes/tn3179-understanding-local-network-privacy))
 - **What tvOS lacks from this app:** CoreTelephony (`PathWatcher`'s SIMs) and MetricKit (`CrashReports`). Touch-only UI (text entry in sheets, `fileImporter` for Theme files, the share sheet) needs a focus-driven equivalent.
-- **The kit already fits.** `BlinkengraphsNet` uses Darwin sockets, Network.framework and dnssd; tvOS has all three. Kit 4.5 declares `.tvOS(.v18)` (kit ADR 0008).
+- **The kit already fits.** `BlinkengraphsNet` uses Darwin sockets, Network.framework and dnssd; tvOS has all three. The kit declares `.tvOS(.v18)` from its ADR 0008 on.
 
 ## Not yet verified
 
