@@ -24,8 +24,16 @@ The Live Activity fits better: it appears without setup, follows each Verdict ch
 
 ## Siri
 
-- A Siri request to open an app that isn't a CarPlay app, made through CarPlay, is reported to answer "Sorry, I can't do that while you're driving" ([forum thread 733589](https://developer.apple.com/forums/thread/733589), 2023, no Apple reply). *Unconfirmed* on iOS 26. So "Siri, switch to blinkengraphs" won't put the app on the car screen; the Live Activity is how it gets there.
-- The app must still be opened on the phone. An App Shortcut ("Start blinkengraphs") could start the Live Activity through a `LiveActivityIntent`, which may start one from the background (Displaying live data). Whether Siri in CarPlay runs it, and whether it can bring the app to the phone's foreground, is *unconfirmed*. A spoken Verdict from an App Intent is possible in principle; no Apple source says it runs under CarPlay.
+Two separate questions: opening the app from Siri in CarPlay, and a Siri action that speaks the Verdict.
+
+**Opening the app.** A Siri request to open an app that isn't a CarPlay app, made through CarPlay, is reported to answer "Sorry, I can't do that while you're driving" ([forum thread 733589](https://developer.apple.com/forums/thread/733589), 2023, no Apple reply). A custom intent that ends in `.continueInApp` fails the same way under CarPlay while working on the phone ([thread 709496](https://developer.apple.com/forums/thread/709496), 2022–23, no Apple reply). *Unconfirmed* on iOS 26. So "Siri, switch to blinkengraphs" won't put the app on the car screen; the Live Activity is how the Verdict gets there.
+
+**"Check the network" action.** An App Intent with an App Shortcut phrase ("Check the network with blinkengraphs") that never opens the app and returns the Verdict as spoken dialog. On the phone this is ordinary App Intents. Under CarPlay it avoids the `.continueInApp` failure above, but no Apple source says Siri in CarPlay runs a third-party App Shortcut and speaks its result: *unconfirmed*, a device test.
+
+- Time: "App intents generally have 30 seconds to run on most Apple platforms … However, Siri may also enforce its own time limits on how long it'll wait" (Apple Frameworks Engineer, [thread 832257](https://developer.apple.com/forums/thread/832257)). Apple gives no Siri number ([thread 764501](https://developer.apple.com/forums/thread/764501)); a developer there saw about 10 s. `LongRunningIntent` (WWDC26) extends past 30 s with a system Live Activity (thread 832257); not needed if the check fits.
+- With the app open and measuring, the intent runs in the app's process and reads the current Verdict: instant, and settled.
+- With the app closed, the intent launches it in the background and must measure from cold. The Verdict reads "Resuming measurements" for the 2 s settle, and most rules wait `sustain_s` (5 s, `defaults.json` `verdict`) before they show (`rules/verdict.md`, settling). That is about 7 s before a fault can show, near the reported Siri limit. Either answer after a fixed time (about 8 s) with whatever has shown, saying when nothing settled yet, or speak the Findings firing in the last run without waiting `sustain_s`. The second departs from the spec's settling and needs an entry in ADR 0014.
+- Local Network Privacy still applies; a `denied` Gateway Probe is spoken as such, never as loss.
 
 ## Measuring while driving
 
@@ -39,7 +47,7 @@ The extension needs its own App ID and an App Group to share data (the Live Acti
 
 ## Confidence
 
-High: Live Activities and small widgets show on CarPlay Dashboard in iOS 26 without an entitlement, and a Live Activity shows only what the app sends. Medium: the phone can stay on the app with CarPlay attached. Low: anything Siri can do through CarPlay for an app that isn't a CarPlay app, and background measuring with the phone locked.
+High: Live Activities and small widgets show on CarPlay Dashboard in iOS 26 without an entitlement, and a Live Activity shows only what the app sends. Medium: the phone can stay on the app with CarPlay attached. Medium: a Siri action can speak the Verdict on the phone within the time limit. Low: anything Siri does through CarPlay for an app that isn't a CarPlay app, and background measuring with the phone locked.
 
 ## Plan
 
@@ -50,4 +58,6 @@ Decided 2026-12-20: the phone sits unlocked on the dash with the app open, so fo
 3. In the app, start the Live Activity when measuring starts (or from a Settings switch), update it when the Verdict or Link changes, set `staleDate` a few Probe intervals ahead. Leave it running when the app goes to the background, so CarPlay shows "Stale" rather than nothing; on the next launch, reuse or end any left over. Keep `isIdleTimerDisabled` on while it runs.
 4. A device test with CarPlay attached: the app stays `.active`, the Dashboard shows the Verdict, and a lock shows "Stale".
 
-Left out: a small widget (the Live Activity covers the use), Siri (see above), and background measuring.
+5. A "Check the network" App Intent and App Shortcut, on iOS generally (Francis, 2026-12-20): it speaks the current Verdict when the app is measuring, and runs an 8 s check when it isn't. A device test covers whether it runs from Siri in CarPlay.
+
+Left out: a small widget (the Live Activity covers the use), opening the app from Siri in CarPlay, and background measuring.
