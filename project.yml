@@ -16,7 +16,7 @@ packages:
   # scripts/kit-vectors.sh reads this pin.
   BlinkengraphsKit:
     url: https://github.com/reconbot/blinkengraphs-kit
-    # Kit main with tvOS (kit ADR 0008) until 4.6.0 is released; then exactVersion: 4.6.0.
+    # Kit main with tvOS (kit ADR 0008) until 4.6.0 is released; then pin that version.
     revision: 4c8cbf696e2eaa65ff9c6cc27f97d7bc6c5ac455
 targets:
   Blinkengraphs:
