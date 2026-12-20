@@ -309,6 +309,10 @@ struct ProbeEditor: View {
                     Text("Options")
                 }
             }
+            #if os(tvOS)
+            // Without it the editor drew dark-mode text over a light window.
+            .background(palette.background.ignoresSafeArea())
+            #endif
             .navigationTitle(title)
             .inlineNavigationTitle()
             .toolbar {
