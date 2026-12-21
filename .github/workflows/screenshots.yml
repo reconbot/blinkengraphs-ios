@@ -116,8 +116,10 @@ jobs:
               out.append(f"<tr><th>{caption}</th>{cells}</tr>")
           cells = "".join(f'<td><img src="tv-isp-loss-{look}-bottom.png" width="360"></td>' for look in ("dark", "light"))
           out.append(f"<tr><th>Probes and Hop Traces</th>{cells}</tr>")
-          cells = "".join(f'<td><img src="tv-settings-{look}.png" width="360"></td>' for look in ("dark", "light"))
-          out.append(f"<tr><th>Settings</th>{cells}</tr>")
+          for name, caption in [("settings-presented", "Settings, as presented"), ("theme-list", "Theme list"), ("settings", "Settings, scrolled"),
+                                ("probes", "Probes"), ("probe-edit", "A Diagnostics member"), ("probe-new", "New Probe")]:
+              cells = "".join(f'<td><img src="tv-{name}-{look}.png" width="360"></td>' for look in ("dark", "light"))
+              out.append(f"<tr><th>{caption}</th>{cells}</tr>")
           out += ["</table>", "", '<img src="app-icon.png" width="96" alt="App icon">']
           print("\n".join(out))
           PY

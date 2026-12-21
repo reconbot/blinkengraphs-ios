@@ -16,6 +16,11 @@ final class ScreenshotRun {
         case member(Role)
         /// A new Probe, with this text typed.
         case newProbe(String)
+        /// Apple TV: Settings as the person sees it, presented over the dashboard. Drawn as a root
+        /// view, Settings looked right while the real presentation was a cramped floating card.
+        case settingsPresented
+        /// Apple TV: a Theme list, pushed in presented Settings.
+        case themeList(Theme.ColorSet)
     }
 
     struct Shot {
@@ -63,6 +68,15 @@ final class ScreenshotRun {
                                     ("windows-95", false, .wifi), ("gruvbox", false, .ispLoss)] {
             out.append(Shot(name: "theme-\(theme)", demo: demo, dark: dark, bottom: false, range: .fifteenMinutes, theme: theme))
         }
+        #if os(tvOS)
+        // Last, so no later shot catches the cover's dismissal.
+        for dark in [true, false] {
+            out.append(Shot(name: "settings-presented-\(dark ? "dark" : "light")", demo: .wifi, dark: dark, bottom: false,
+                            range: .fifteenMinutes, screen: .settingsPresented))
+            out.append(Shot(name: "theme-list-\(dark ? "dark" : "light")", demo: .wifi, dark: dark, bottom: false,
+                            range: .fifteenMinutes, screen: .themeList(dark ? .dark : .light)))
+        }
+        #endif
         return out
     }()
 
@@ -82,10 +96,22 @@ final class ScreenshotRun {
                 UserDefaults.standard.set(shot.theme ?? Theme.builtIn, forKey: key)
             }
             dashboard = shot.demo.dashboard()
-            current = shot
             window?.overrideUserInterfaceStyle = shot.dark ? .dark : .light
-            // Lay out and draw the new state before capturing it.
-            try? await Task.sleep(for: .milliseconds(250))
+            let presents = switch shot.screen {
+            case .settingsPresented, .themeList: true
+            default: false
+            }
+            if presents {
+                // Let the last shot's cover finish dismissing: a cover presented during that went
+                // unshown, and the shot caught the dashboard or the old cover.
+                var bare = shot
+                bare.screen = .dashboard
+                current = bare
+                try? await Task.sleep(for: .milliseconds(1500))
+            }
+            current = shot
+            // Lay out and draw the new state before capturing it; a presentation also has to finish animating.
+            try? await Task.sleep(for: .milliseconds(presents ? 2500 : 250))
             if let png = capture() { try? png.write(to: dir.appendingPathComponent("\(shot.name).png")) }
         }
         fm.createFile(atPath: dir.appendingPathComponent("done").path, contents: nil)
@@ -116,6 +142,22 @@ struct ShotView: View {
         case .member(let role):
             ProbeEditor(title: role.title, entry: SpecResources.defaults.diagnostics.member(role)?.entry, role: role) { _ in }
         case .newProbe(let text): ProbeEditor(title: "New Probe", entry: nil, draft: text) { _ in }
+        case .settingsPresented:
+            #if os(tvOS)
+            // A new identity per shot, so the cover is presented afresh in the shot's Appearance;
+            // left up from the dark shot, its section headers kept dark-mode colors.
+            DashboardView(dashboard: run.dashboard, anchorBottom: false, showSettings: true)
+                .id(run.current?.name)
+            #else
+            SettingsView()
+            #endif
+        case .themeList(let set):
+            #if os(tvOS)
+            DashboardView(dashboard: run.dashboard, anchorBottom: false, showSettings: true, settingsPath: [set])
+                .id(run.current?.name)
+            #else
+            SettingsView()
+            #endif
         }
     }
 }

@@ -8,15 +8,26 @@ import SwiftUI
 struct DashboardView: View {
     let dashboard: Dashboard
     /// `-anchor bottom` opens scrolled to the end, so screenshots can reach the Hop Traces.
-    var anchorBottom = UserDefaults.standard.string(forKey: "anchor") == "bottom"
+    let anchorBottom: Bool
     @Environment(\.palette) private var palette
     @AppStorage("range") private var range: GraphRange = .fifteenMinutes
-    @State private var showingSettings = false
+    @State private var showingSettings: Bool
     @AppStorage(Aggregate.storageKey) private var aggregate = SpecResources.defaults.graphAggregate
     @AppStorage(ProbeConfigSetting.key) private var probeConfig = ""
     /// The Link the chart shows; nil follows the default route.
     @State private var chartLink: BlinkengraphsCore.Link?
     @State private var compare = false
+
+    /// For screenshots: Settings presented over the dashboard, and a Theme list pushed in it.
+    private let settingsPath: [Theme.ColorSet]
+
+    init(dashboard: Dashboard, anchorBottom: Bool = UserDefaults.standard.string(forKey: "anchor") == "bottom",
+         showSettings: Bool = false, settingsPath: [Theme.ColorSet] = []) {
+        self.dashboard = dashboard
+        self.anchorBottom = anchorBottom
+        self.settingsPath = settingsPath
+        _showingSettings = State(initialValue: showSettings)
+    }
 
     private var worst: Severity { dashboard.findings.map(\.severity).min() ?? .ok }
 
@@ -31,11 +42,8 @@ struct DashboardView: View {
                 HStack {
                     Wordmark(severity: dashboard.diagnosticsOff ? nil : worst)
                     Spacer()
-                    // Plain, so the system's focus lift draws it; the tinted default rendered blank in the Theme's colors.
-                    Button { showingSettings = true } label: {
-                        Label("Settings", systemImage: "gearshape").foregroundStyle(palette.text)
-                    }
-                    .buttonStyle(.plain)
+                    Button("Settings", systemImage: "gearshape") { showingSettings = true }
+                        .buttonStyle(ChromeButtonStyle())
                 }
                 HStack(alignment: .top, spacing: 32) {
                     VStack(alignment: .leading, spacing: 20) {
@@ -73,8 +81,31 @@ struct DashboardView: View {
         }
         .defaultScrollAnchor(anchorBottom ? .bottom : .top)
         .background(palette.background.ignoresSafeArea())
-        .sheet(isPresented: $showingSettings) { SettingsView() }
         .tint(palette.color("color.section.network"))
+        // After the tint, so Settings keeps system colors: under it tvOS drew a Toggle's label in the tint.
+        .presented(isPresented: $showingSettings) { SettingsView(opening: settingsPath.first).background(palette.background.ignoresSafeArea()) }
+    }
+}
+
+/// A button drawn in the Theme's colors, focused or not. The system styles drew it blank: on a
+/// device the focused fill and the label took the same color.
+private struct ChromeButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View { Chrome(configuration: configuration) }
+
+    private struct Chrome: View {
+        let configuration: Configuration
+        @Environment(\.isFocused) private var focused
+        @Environment(\.palette) private var palette
+
+        var body: some View {
+            configuration.label
+                .font(.callout.weight(.semibold))
+                .foregroundStyle(focused ? palette.background : palette.text)
+                .padding(.horizontal, 28).padding(.vertical, 14)
+                .background(Capsule().fill(focused ? palette.text : palette.card))
+                .scaleEffect(focused ? 1.06 : configuration.isPressed ? 0.97 : 1)
+                .animation(.smooth(duration: 0.2), value: focused)
+        }
     }
 }
 

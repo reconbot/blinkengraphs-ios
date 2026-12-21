@@ -187,11 +187,13 @@ enum Demo: String, CaseIterable {
         switch self {
         case .wifi, .ispLoss, .captive:
             p.interfaces = ["Wi-Fi"]; p.interfaceName = "en0"; p.gateway = "192.168.1.1"
+            p.addresses = ["192.168.1.20", "2001:db8:1:4000::20"]
         case .cellular:
             p.interfaces = ["Cellular"]; p.interfaceName = "pdp_ip0"; p.radio = "5G"
-            p.ipv4 = false; p.expensive = true
+            p.ipv4 = false; p.expensive = true; p.addresses = ["2001:db8:a::5"]
         case .vpn:
             p.interfaces = ["VPN", "Wi-Fi"]; p.interfaceName = "utun4"; p.gateway = "192.168.1.1"; p.vpn = true
+            p.addresses = ["10.64.0.7"]
         case .offline:
             p.satisfied = false; p.interfaces = []; p.ipv4 = false; p.ipv6 = false; p.dns = false
             p.linkQuality = nil
