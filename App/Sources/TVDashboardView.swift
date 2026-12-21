@@ -81,8 +81,9 @@ struct DashboardView: View {
         }
         .defaultScrollAnchor(anchorBottom ? .bottom : .top)
         .background(palette.background.ignoresSafeArea())
-        .presented(isPresented: $showingSettings) { SettingsView(path: settingsPath).background(palette.background.ignoresSafeArea()) }
         .tint(palette.color("color.section.network"))
+        // After the tint, so Settings keeps system colors: under it tvOS drew a Toggle's label in the tint.
+        .presented(isPresented: $showingSettings) { SettingsView(opening: settingsPath.first).background(palette.background.ignoresSafeArea()) }
     }
 }
 

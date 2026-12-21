@@ -35,8 +35,10 @@ extension Aggregate {
 struct SettingsView: View {
     /// Leaves Look out, so a screenshot shows the Probes; a List wouldn't scroll to them.
     var probesFirst = false
-    /// Apple TV: the Theme list open, pushed over Settings; for its screenshot.
-    @State var path: [Theme.ColorSet] = []
+    /// Apple TV: a Theme list to push once Settings is up, for its screenshot. Set as the
+    /// path's initial value, the list never showed.
+    var opening: Theme.ColorSet?
+    @State private var path: [Theme.ColorSet] = []
 
     @AppStorage(Appearance.storageKey) private var appearance = SpecResources.defaults.appearance
     @AppStorage(Aggregate.storageKey) private var aggregate = SpecResources.defaults.graphAggregate
@@ -135,6 +137,11 @@ struct SettingsView: View {
             Button("OK", role: .cancel) {}
         } message: {
             Text(refusal ?? "")
+        }
+        .task {
+            guard let opening else { return }
+            try? await Task.sleep(for: .milliseconds(400))
+            path = [opening]
         }
         .sensoryFeedback(.selection, trigger: appearance)
         .sensoryFeedback(.selection, trigger: aggregate)

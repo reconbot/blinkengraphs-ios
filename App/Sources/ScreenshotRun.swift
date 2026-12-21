@@ -103,7 +103,7 @@ final class ScreenshotRun {
             case .settingsPresented, .themeList: true
             default: false
             }
-            try? await Task.sleep(for: .milliseconds(presents ? 1500 : 250))
+            try? await Task.sleep(for: .milliseconds(presents ? 2500 : 250))
             if let png = capture() { try? png.write(to: dir.appendingPathComponent("\(shot.name).png")) }
         }
         fm.createFile(atPath: dir.appendingPathComponent("done").path, contents: nil)
@@ -136,15 +136,17 @@ struct ShotView: View {
         case .newProbe(let text): ProbeEditor(title: "New Probe", entry: nil, draft: text) { _ in }
         case .settingsPresented:
             #if os(tvOS)
+            // A new identity per shot, so the cover is presented afresh in the shot's Appearance;
+            // left up from the dark shot, its section headers kept dark-mode colors.
             DashboardView(dashboard: run.dashboard, anchorBottom: false, showSettings: true)
+                .id(run.current?.name)
             #else
             SettingsView()
             #endif
         case .themeList(let set):
             #if os(tvOS)
-            // A new identity, so the cover and its path start afresh rather than keep the last shot's state.
             DashboardView(dashboard: run.dashboard, anchorBottom: false, showSettings: true, settingsPath: [set])
-                .id(set.rawValue)
+                .id(run.current?.name)
             #else
             SettingsView()
             #endif
