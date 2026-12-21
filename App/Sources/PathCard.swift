@@ -57,6 +57,6 @@ struct PathCard: View {
 
     private func detail(_ s: PathLine.Stop) -> String {
         guard let loss = s.loss else { return link ?? "" }
-        return "\(ms(s.rttMs)) · \(percent(loss))"
+        return "\(s.rttMs.map { "\(RTT.display($0)) ms" } ?? "—") · \(percent(loss))"
     }
 }
