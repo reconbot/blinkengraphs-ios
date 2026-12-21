@@ -18,11 +18,14 @@ struct DashboardView: View {
     @State private var chartLink: BlinkengraphsCore.Link?
     @State private var compare = false
 
-    /// `showSettings` opens with Settings presented, for the screenshot of it over the dashboard.
+    /// For screenshots: Settings presented over the dashboard, and a Theme list pushed in it.
+    private let settingsPath: [Theme.ColorSet]
+
     init(dashboard: Dashboard, anchorBottom: Bool = UserDefaults.standard.string(forKey: "anchor") == "bottom",
-         showSettings: Bool = false) {
+         showSettings: Bool = false, settingsPath: [Theme.ColorSet] = []) {
         self.dashboard = dashboard
         self.anchorBottom = anchorBottom
+        self.settingsPath = settingsPath
         _showingSettings = State(initialValue: showSettings)
     }
 
@@ -78,7 +81,7 @@ struct DashboardView: View {
         }
         .defaultScrollAnchor(anchorBottom ? .bottom : .top)
         .background(palette.background.ignoresSafeArea())
-        .presented(isPresented: $showingSettings) { SettingsView().background(palette.background.ignoresSafeArea()) }
+        .presented(isPresented: $showingSettings) { SettingsView(path: settingsPath).background(palette.background.ignoresSafeArea()) }
         .tint(palette.color("color.section.network"))
     }
 }

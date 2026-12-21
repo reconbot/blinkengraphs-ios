@@ -35,6 +35,8 @@ extension Aggregate {
 struct SettingsView: View {
     /// Leaves Look out, so a screenshot shows the Probes; a List wouldn't scroll to them.
     var probesFirst = false
+    /// Apple TV: the Theme list open, pushed over Settings; for its screenshot.
+    @State var path: [Theme.ColorSet] = []
 
     @AppStorage(Appearance.storageKey) private var appearance = SpecResources.defaults.appearance
     @AppStorage(Aggregate.storageKey) private var aggregate = SpecResources.defaults.graphAggregate
@@ -54,7 +56,7 @@ struct SettingsView: View {
     @Environment(\.palette) private var palette
 
     var body: some View {
-        NavigationStack {
+        NavigationStack(path: $path) {
             Form {
                 Group {
                     if !probesFirst { look }
@@ -111,6 +113,11 @@ struct SettingsView: View {
             }
             #endif
             .presented(item: $editing) { ProbeEditSheet(edit: $0) }
+            #if os(tvOS)
+            .navigationDestination(for: Theme.ColorSet.self) { set in
+                ThemeList(set: set, choice: set == .light ? $lightTheme : $darkTheme)
+            }
+            #endif
             #if os(iOS)
             // On the Form, not the Section: a List spreads a Section's modifiers over its rows, so a
             // sheet there had several presenters and closed as soon as it opened.
@@ -159,9 +166,11 @@ struct SettingsView: View {
             Picker("Graph values", selection: $aggregate) {
                 ForEach(Aggregate.allCases, id: \.self) { Text($0.label).tag($0) }
             }
+            .listPickerOnTV()
             Picker("Card values", selection: $readout) {
                 ForEach(Aggregate.allCases, id: \.self) { Text($0.label).tag($0) }
             }
+            .listPickerOnTV()
         } header: {
             Text("Look")
         } footer: {
@@ -172,13 +181,13 @@ struct SettingsView: View {
     /// A Theme choice with its colors beside it, as the Windows pane shows them.
     private func theme(_ title: String, _ choice: Binding<String>, _ set: Theme.ColorSet) -> some View {
         let catalog = ThemeStore.shared.catalog
+        let chosen = catalog.theme(choice.wrappedValue)
         #if os(tvOS)
-        // tvOS draws a picker as its own row, label and value; wrapped, it showed its title twice.
-        return Picker(title, selection: choice) {
-            ForEach(catalog.offered(set)) { Text($0.name).tag($0.id) }
+        // A pushed list of our own: the default tvOS picker opened a blank card on a device.
+        return NavigationLink(value: set) {
+            LabeledContent(title, value: chosen.name)
         }
         #else
-        let chosen = catalog.theme(choice.wrappedValue)
         return LabeledContent(title) {
             HStack(spacing: 6) {
                 Swatches(palette: Palette(tokens: chosen.colors(set), style: chosen.style))
@@ -233,6 +242,49 @@ private struct SIMNameField: View {
                 if data { Text("data").font(.caption).foregroundStyle(.secondary) }
             }
         }
+    }
+}
+
+#if os(tvOS)
+/// Apple TV: every Theme offered for one Appearance, with its colors; choosing one goes back.
+private struct ThemeList: View {
+    let set: Theme.ColorSet
+    @Binding var choice: String
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.palette) private var palette
+
+    var body: some View {
+        let catalog = ThemeStore.shared.catalog
+        List(catalog.offered(set)) { theme in
+            Button {
+                choice = theme.id
+                dismiss()
+            } label: {
+                HStack(spacing: 24) {
+                    Swatches(palette: Palette(tokens: theme.colors(set), style: theme.style))
+                        .scaleEffect(Platform.textScale)
+                        .frame(width: 54 * Platform.textScale)
+                    Text(theme.name)
+                    Spacer()
+                    if theme.id == choice { Image(systemName: "checkmark") }
+                }
+            }
+        }
+        .background(palette.background)
+        .navigationTitle(set == .light ? "Light Theme" : "Dark Theme")
+    }
+}
+#endif
+
+extension View {
+    /// tvOS: a pushed list, as the Theme rows are, rather than the default picker, which opened a
+    /// blank card on a device.
+    func listPickerOnTV() -> some View {
+        #if os(tvOS)
+        pickerStyle(.navigationLink)
+        #else
+        self
+        #endif
     }
 }
 

@@ -19,6 +19,8 @@ final class ScreenshotRun {
         /// Apple TV: Settings as the person sees it, presented over the dashboard. Drawn as a root
         /// view, Settings looked right while the real presentation was a cramped floating card.
         case settingsPresented
+        /// Apple TV: a Theme list, pushed in presented Settings.
+        case themeList(Theme.ColorSet)
     }
 
     struct Shot {
@@ -71,6 +73,8 @@ final class ScreenshotRun {
         for dark in [true, false] {
             out.append(Shot(name: "settings-presented-\(dark ? "dark" : "light")", demo: .wifi, dark: dark, bottom: false,
                             range: .fifteenMinutes, screen: .settingsPresented))
+            out.append(Shot(name: "theme-list-\(dark ? "dark" : "light")", demo: .wifi, dark: dark, bottom: false,
+                            range: .fifteenMinutes, screen: .themeList(dark ? .dark : .light)))
         }
         #endif
         return out
@@ -95,7 +99,10 @@ final class ScreenshotRun {
             current = shot
             window?.overrideUserInterfaceStyle = shot.dark ? .dark : .light
             // Lay out and draw the new state before capturing it; a presentation also has to finish animating.
-            let presents = if case .settingsPresented = shot.screen { true } else { false }
+            let presents = switch shot.screen {
+            case .settingsPresented, .themeList: true
+            default: false
+            }
             try? await Task.sleep(for: .milliseconds(presents ? 1500 : 250))
             if let png = capture() { try? png.write(to: dir.appendingPathComponent("\(shot.name).png")) }
         }
@@ -130,6 +137,14 @@ struct ShotView: View {
         case .settingsPresented:
             #if os(tvOS)
             DashboardView(dashboard: run.dashboard, anchorBottom: false, showSettings: true)
+            #else
+            SettingsView()
+            #endif
+        case .themeList(let set):
+            #if os(tvOS)
+            // A new identity, so the cover and its path start afresh rather than keep the last shot's state.
+            DashboardView(dashboard: run.dashboard, anchorBottom: false, showSettings: true, settingsPath: [set])
+                .id(set.rawValue)
             #else
             SettingsView()
             #endif
