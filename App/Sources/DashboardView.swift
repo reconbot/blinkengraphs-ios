@@ -308,6 +308,8 @@ struct ConnectionChips: View {
                     if path.ipv4 { chip("IPv4", "4.circle") }
                     if path.ipv6 { chip("IPv6", "6.circle") }
                     if let gw = path.gateway { chip(gw, "point.3.connected.trianglepath.dotted") }
+                    // This device's own addresses, one of each family; an interface often holds several IPv6 ones.
+                    ForEach(localShown, id: \.self) { chip($0, "house") }
                     if let q = path.linkQuality { chip(q, "waveform.path.ecg") }
                     if path.expensive { chip("Metered", "dollarsign.circle") }
                     if path.constrained { chip("Low Data", "tortoise") }
@@ -316,6 +318,10 @@ struct ConnectionChips: View {
             .padding(.vertical, 2)
         }
         .scrollClipDisabled()
+    }
+
+    private var localShown: [String] {
+        [path.addresses.first { !$0.contains(":") }, path.addresses.first { $0.contains(":") }].compactMap { $0 }
     }
 
     /// One chip per kind. iOS lists every interface it could use, several cellular ones among them,

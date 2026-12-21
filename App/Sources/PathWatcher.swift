@@ -16,6 +16,8 @@ struct PathState: Equatable, Sendable {
     var interfaceName: String?
     /// The Gateway's IPv4 address, when the path has one.
     var gateway: String?
+    /// This device's addresses on the preferred interface, IPv4 first, link-local IPv6 left out.
+    var addresses: [String] = []
     var expensive = false
     var constrained = false
     var ipv4 = false
@@ -85,6 +87,7 @@ struct PathState: Equatable, Sendable {
         }
         InterfaceKinds.record(path.availableInterfaces)
         interfaceName = path.availableInterfaces.first?.name
+        addresses = interfaceName.map(InterfaceAddresses.read) ?? []
         vpn = interfaceName.map { $0.hasPrefix("utun") || $0.hasPrefix("ipsec") } ?? false
         gateway = Self.gateway(of: path)
         expensive = path.isExpensive
@@ -277,4 +280,28 @@ enum InterfaceKinds {
     }
 
     static func kind(of name: String) -> String? { kinds.withLock { $0[name] } }
+}
+
+/// The addresses an interface holds, as the macOS app reads them (its MacMetrics InterfaceAddresses).
+enum InterfaceAddresses {
+    static func read(_ name: String) -> [String] {
+        var head: UnsafeMutablePointer<ifaddrs>?
+        guard getifaddrs(&head) == 0 else { return [] }
+        defer { freeifaddrs(head) }
+        var v4: [String] = []
+        var v6: [String] = []
+        var cursor = head
+        while let ifa = cursor?.pointee {
+            defer { cursor = ifa.ifa_next }
+            guard String(cString: ifa.ifa_name) == name, let addr = ifa.ifa_addr else { continue }
+            let family = Int32(addr.pointee.sa_family)
+            guard family == AF_INET || family == AF_INET6 else { continue }
+            var host = [CChar](repeating: 0, count: Int(NI_MAXHOST))
+            guard getnameinfo(addr, socklen_t(addr.pointee.sa_len), &host, socklen_t(host.count), nil, 0, NI_NUMERICHOST) == 0
+            else { continue }
+            let text = String(cString: host)
+            if family == AF_INET { v4.append(text) } else if !text.hasPrefix("fe80") { v6.append(text) }
+        }
+        return v4 + v6
+    }
 }
