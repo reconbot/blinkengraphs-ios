@@ -1,5 +1,12 @@
 # Changelog
 
+## [4.5.0](https://github.com/reconbot/blinkengraphs-ios/compare/v4.4.1...v4.5.0) (2026-12-21)
+
+
+### Features
+
+* Apple TV network name, local addresses, and full-screen Settings ([#76](https://github.com/reconbot/blinkengraphs-ios/issues/76)) ([9874ee5](https://github.com/reconbot/blinkengraphs-ios/commit/9874ee5b079937df5b8b33625e1787a0f22de827))
+
 ## [4.4.1](https://github.com/reconbot/blinkengraphs-ios/compare/v4.4.0...v4.4.1) (2026-12-21)
 
 
