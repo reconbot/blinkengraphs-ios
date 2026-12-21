@@ -7,10 +7,13 @@ enum Platform {
     static let isTV = true
     /// tvOS text styles are about 1.9 times iOS's, so fixed widths that fit a phone's caption scale by it.
     static let textScale: CGFloat = 1.9
+    /// The Path's first stop (spec rules/path.md).
+    static var deviceName: String { "Apple TV" }
     #else
     static let name = "iOS"
     static let isTV = false
     static let textScale: CGFloat = 1
+    @MainActor static var deviceName: String { UIDevice.current.userInterfaceIdiom == .pad ? "iPad" : "iPhone" }
     #endif
 }
 
