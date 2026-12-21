@@ -21,6 +21,8 @@ struct DashboardView: View {
     /// Remembered; also settable at launch (`-range 24h`) for screenshots.
     @AppStorage("range") private var range: GraphRange = .fifteenMinutes
     @State private var showingSettings = false
+    /// Bumped by Clear diagnostics so the Report menu rereads the saved reports.
+    @State private var diagnosticsCleared = 0
     @AppStorage(Aggregate.storageKey) private var aggregate = SpecResources.defaults.graphAggregate
     @AppStorage(ProbeConfigSetting.key) private var probeConfig = ""
     /// The screen as it was when a scroll began. Redrawing every second under a moving finger
@@ -101,10 +103,15 @@ struct DashboardView: View {
             }
             ShareLink(item: report(redact: false)) { Label("Share report", systemImage: "square.and.arrow.up") }
             // MetricKit hang and crash reports, for diagnosing a freeze (CrashReports).
+            let _ = diagnosticsCleared
             let diagnostics = CrashReports.saved
             if !diagnostics.isEmpty {
                 ShareLink(items: diagnostics) {
                     Label("Share diagnostics (\(diagnostics.count))", systemImage: "stethoscope")
+                }
+                Button("Clear diagnostics", systemImage: "trash", role: .destructive) {
+                    CrashReports.clear()
+                    diagnosticsCleared += 1
                 }
             }
         } label: {
