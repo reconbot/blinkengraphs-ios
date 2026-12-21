@@ -1,5 +1,12 @@
 # Changelog
 
+## [4.6.0](https://github.com/reconbot/blinkengraphs-ios/compare/v4.5.0...v4.6.0) (2026-12-21)
+
+
+### Features
+
+* the Path, from this iPhone or Apple TV to the internet, under Connection ([#78](https://github.com/reconbot/blinkengraphs-ios/issues/78)) ([01695bb](https://github.com/reconbot/blinkengraphs-ios/commit/01695bb769df4e398668f9ef77d84bcd6aa72785))
+
 ## [4.5.0](https://github.com/reconbot/blinkengraphs-ios/compare/v4.4.1...v4.5.0) (2026-12-21)
 
 
