@@ -96,13 +96,21 @@ final class ScreenshotRun {
                 UserDefaults.standard.set(shot.theme ?? Theme.builtIn, forKey: key)
             }
             dashboard = shot.demo.dashboard()
-            current = shot
             window?.overrideUserInterfaceStyle = shot.dark ? .dark : .light
-            // Lay out and draw the new state before capturing it; a presentation also has to finish animating.
             let presents = switch shot.screen {
             case .settingsPresented, .themeList: true
             default: false
             }
+            if presents {
+                // Let the last shot's cover finish dismissing: a cover presented during that went
+                // unshown, and the shot caught the dashboard or the old cover.
+                var bare = shot
+                bare.screen = .dashboard
+                current = bare
+                try? await Task.sleep(for: .milliseconds(1500))
+            }
+            current = shot
+            // Lay out and draw the new state before capturing it; a presentation also has to finish animating.
             try? await Task.sleep(for: .milliseconds(presents ? 2500 : 250))
             if let png = capture() { try? png.write(to: dir.appendingPathComponent("\(shot.name).png")) }
         }
