@@ -8,15 +8,23 @@ import SwiftUI
 struct DashboardView: View {
     let dashboard: Dashboard
     /// `-anchor bottom` opens scrolled to the end, so screenshots can reach the Hop Traces.
-    var anchorBottom = UserDefaults.standard.string(forKey: "anchor") == "bottom"
+    let anchorBottom: Bool
     @Environment(\.palette) private var palette
     @AppStorage("range") private var range: GraphRange = .fifteenMinutes
-    @State private var showingSettings = false
+    @State private var showingSettings: Bool
     @AppStorage(Aggregate.storageKey) private var aggregate = SpecResources.defaults.graphAggregate
     @AppStorage(ProbeConfigSetting.key) private var probeConfig = ""
     /// The Link the chart shows; nil follows the default route.
     @State private var chartLink: BlinkengraphsCore.Link?
     @State private var compare = false
+
+    /// `showSettings` opens with Settings presented, for the screenshot of it over the dashboard.
+    init(dashboard: Dashboard, anchorBottom: Bool = UserDefaults.standard.string(forKey: "anchor") == "bottom",
+         showSettings: Bool = false) {
+        self.dashboard = dashboard
+        self.anchorBottom = anchorBottom
+        _showingSettings = State(initialValue: showSettings)
+    }
 
     private var worst: Severity { dashboard.findings.map(\.severity).min() ?? .ok }
 
@@ -70,7 +78,7 @@ struct DashboardView: View {
         }
         .defaultScrollAnchor(anchorBottom ? .bottom : .top)
         .background(palette.background.ignoresSafeArea())
-        .sheet(isPresented: $showingSettings) { SettingsView() }
+        .presented(isPresented: $showingSettings) { SettingsView().background(palette.background.ignoresSafeArea()) }
         .tint(palette.color("color.section.network"))
     }
 }

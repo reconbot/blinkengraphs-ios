@@ -93,7 +93,10 @@ struct SettingsView: View {
                             .disabled(probes.isEmpty)
                     }
                 }
+                #if os(iOS)
+                // tvOS keeps its own row fill: under a custom one its focus highlight drew stray bars.
                 .listRowBackground(palette.card)
+                #endif
             }
             #if os(iOS)
             .scrollContentBackground(.hidden)
@@ -107,7 +110,7 @@ struct SettingsView: View {
                 ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
             }
             #endif
-            .sheet(item: $editing) { ProbeEditSheet(edit: $0) }
+            .presented(item: $editing) { ProbeEditSheet(edit: $0) }
             #if os(iOS)
             // On the Form, not the Section: a List spreads a Section's modifiers over its rows, so a
             // sheet there had several presenters and closed as soon as it opened.

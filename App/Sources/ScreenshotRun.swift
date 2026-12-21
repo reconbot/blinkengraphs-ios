@@ -16,6 +16,9 @@ final class ScreenshotRun {
         case member(Role)
         /// A new Probe, with this text typed.
         case newProbe(String)
+        /// Apple TV: Settings as the person sees it, presented over the dashboard. Drawn as a root
+        /// view, Settings looked right while the real presentation was a cramped floating card.
+        case settingsPresented
     }
 
     struct Shot {
@@ -63,6 +66,13 @@ final class ScreenshotRun {
                                     ("windows-95", false, .wifi), ("gruvbox", false, .ispLoss)] {
             out.append(Shot(name: "theme-\(theme)", demo: demo, dark: dark, bottom: false, range: .fifteenMinutes, theme: theme))
         }
+        #if os(tvOS)
+        // Last, so no later shot catches the cover's dismissal.
+        for dark in [true, false] {
+            out.append(Shot(name: "settings-presented-\(dark ? "dark" : "light")", demo: .wifi, dark: dark, bottom: false,
+                            range: .fifteenMinutes, screen: .settingsPresented))
+        }
+        #endif
         return out
     }()
 
@@ -84,8 +94,9 @@ final class ScreenshotRun {
             dashboard = shot.demo.dashboard()
             current = shot
             window?.overrideUserInterfaceStyle = shot.dark ? .dark : .light
-            // Lay out and draw the new state before capturing it.
-            try? await Task.sleep(for: .milliseconds(250))
+            // Lay out and draw the new state before capturing it; a presentation also has to finish animating.
+            let presents = if case .settingsPresented = shot.screen { true } else { false }
+            try? await Task.sleep(for: .milliseconds(presents ? 1500 : 250))
             if let png = capture() { try? png.write(to: dir.appendingPathComponent("\(shot.name).png")) }
         }
         fm.createFile(atPath: dir.appendingPathComponent("done").path, contents: nil)
@@ -116,6 +127,12 @@ struct ShotView: View {
         case .member(let role):
             ProbeEditor(title: role.title, entry: SpecResources.defaults.diagnostics.member(role)?.entry, role: role) { _ in }
         case .newProbe(let text): ProbeEditor(title: "New Probe", entry: nil, draft: text) { _ in }
+        case .settingsPresented:
+            #if os(tvOS)
+            DashboardView(dashboard: run.dashboard, anchorBottom: false, showSettings: true)
+            #else
+            SettingsView()
+            #endif
         }
     }
 }
