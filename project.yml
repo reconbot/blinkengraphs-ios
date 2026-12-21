@@ -12,6 +12,9 @@ settings:
     SWIFT_VERSION: "6.0"
     MARKETING_VERSION: "4.4.0" # x-release-please-version
     CURRENT_PROJECT_VERSION: "1"
+    # Xcode's recommended settings; set here so its "Update to recommended settings" stops asking.
+    DEAD_CODE_STRIPPING: YES
+    STRING_CATALOG_GENERATE_SYMBOLS: YES
 packages:
   # scripts/kit-vectors.sh reads this pin.
   BlinkengraphsKit:
@@ -88,6 +91,7 @@ targets:
         "ASSETCATALOG_COMPILER_APPICON_NAME[sdk=appletv*]": "App Icon & Top Shelf Image"
         # The icon render writes into the asset catalog, outside the script sandbox.
         ENABLE_USER_SCRIPT_SANDBOXING: NO
+        DEAD_CODE_STRIPPING: YES
 schemes:
   Blinkengraphs:
     build:
