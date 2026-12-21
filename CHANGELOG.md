@@ -1,5 +1,12 @@
 # Changelog
 
+## [4.4.1](https://github.com/reconbot/blinkengraphs-ios/compare/v4.4.0...v4.4.1) (2026-12-21)
+
+
+### Bug Fixes
+
+* Device tests' steps stay open; diagnostics can be cleared and drop older builds' reports ([#74](https://github.com/reconbot/blinkengraphs-ios/issues/74)) ([666bd47](https://github.com/reconbot/blinkengraphs-ios/commit/666bd471defd26029f45e644efce0eb1cfe280bd))
+
 ## [4.4.0](https://github.com/reconbot/blinkengraphs-ios/compare/v4.3.0...v4.4.0) (2026-12-20)
 
 
