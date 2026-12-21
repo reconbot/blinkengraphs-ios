@@ -299,25 +299,32 @@ struct ConnectionChips: View {
     @Environment(\.palette) private var palette
 
     var body: some View {
+        #if os(tvOS)
+        // The Siri Remote can't scroll a row that takes no focus, so the chips wrap instead.
+        FlowLayout(spacing: 8) { chips }
+        #else
         ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
-                if !path.satisfied {
-                    chip("No network path", "wifi.slash", tint: palette.severity(.crit))
-                } else {
-                    ForEach(path.shownInterfaces, id: \.self) { chip($0, symbol($0)) }
-                    if path.ipv4 { chip("IPv4", "4.circle") }
-                    if path.ipv6 { chip("IPv6", "6.circle") }
-                    if let gw = path.gateway { chip(gw, "point.3.connected.trianglepath.dotted") }
-                    // This device's own addresses, one of each family; an interface often holds several IPv6 ones.
-                    ForEach(localShown, id: \.self) { chip($0, "house") }
-                    if let q = path.linkQuality { chip(q, "waveform.path.ecg") }
-                    if path.expensive { chip("Metered", "dollarsign.circle") }
-                    if path.constrained { chip("Low Data", "tortoise") }
-                }
-            }
-            .padding(.vertical, 2)
+            HStack(spacing: 8) { chips }
+                .padding(.vertical, 2)
         }
         .scrollClipDisabled()
+        #endif
+    }
+
+    @ViewBuilder private var chips: some View {
+        if !path.satisfied {
+            chip("No network path", "wifi.slash", tint: palette.severity(.crit))
+        } else {
+            ForEach(path.shownInterfaces, id: \.self) { chip($0, symbol($0)) }
+            if path.ipv4 { chip("IPv4", "4.circle") }
+            if path.ipv6 { chip("IPv6", "6.circle") }
+            if let gw = path.gateway { chip(gw, "point.3.connected.trianglepath.dotted") }
+            // This device's own addresses, one of each family; an interface often holds several IPv6 ones.
+            ForEach(localShown, id: \.self) { chip($0, "house") }
+            if let q = path.linkQuality { chip(q, "waveform.path.ecg") }
+            if path.expensive { chip("Metered", "dollarsign.circle") }
+            if path.constrained { chip("Low Data", "tortoise") }
+        }
     }
 
     private var localShown: [String] {
@@ -500,5 +507,45 @@ private struct CopyableAddress: View {
         .accessibilityLabel(prefix + address)
         .accessibilityHint("Copies the address")
         #endif
+    }
+}
+
+/// Rows of views, left to right, starting a new row when one is full.
+struct FlowLayout: Layout {
+    var spacing: CGFloat
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let rows = arrange(subviews, width: proposal.width ?? .infinity)
+        return CGSize(width: rows.map(\.width).max() ?? 0, height: rows.last.map { $0.y + $0.height } ?? 0)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        for row in arrange(subviews, width: bounds.width) {
+            var x = bounds.minX
+            for i in row.items {
+                let size = subviews[i].sizeThatFits(.unspecified)
+                subviews[i].place(at: CGPoint(x: x, y: bounds.minY + row.y), proposal: ProposedViewSize(size))
+                x += size.width + spacing
+            }
+        }
+    }
+
+    private struct Row { var items: [Int] = []; var width: CGFloat = 0; var y: CGFloat = 0; var height: CGFloat = 0 }
+
+    private func arrange(_ subviews: Subviews, width: CGFloat) -> [Row] {
+        var rows = [Row()]
+        for i in subviews.indices {
+            let size = subviews[i].sizeThatFits(.unspecified)
+            var row = rows.removeLast()
+            if !row.items.isEmpty, row.width + spacing + size.width > width {
+                rows.append(row)
+                row = Row(y: row.y + row.height + spacing)
+            }
+            row.width += (row.items.isEmpty ? 0 : spacing) + size.width
+            row.height = max(row.height, size.height)
+            row.items.append(i)
+            rows.append(row)
+        }
+        return rows
     }
 }
