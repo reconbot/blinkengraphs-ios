@@ -47,6 +47,7 @@ struct SettingsView: View {
     @State private var importing = false
     @State private var refusal: String?
     @State private var editing: ProbeEdit?
+    @State private var showingDeviceTests = false
     /// Read once: a SIM added while Settings is open shows next time.
     @State private var sims = DataSIM.shared.lines
     @Environment(\.dismiss) private var dismiss
@@ -83,7 +84,7 @@ struct SettingsView: View {
                     }
                     #endif
                     #if os(iOS)
-                    DeviceTestsSection()
+                    DeviceTestsSection(showingSteps: $showingDeviceTests)
                     #endif
                     Section("App") {
                         LabeledContent("Version", value: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "?")
@@ -107,6 +108,11 @@ struct SettingsView: View {
             }
             #endif
             .sheet(item: $editing) { ProbeEditSheet(edit: $0) }
+            #if os(iOS)
+            // On the Form, not the Section: a List spreads a Section's modifiers over its rows, so a
+            // sheet there had several presenters and closed as soon as it opened.
+            .sheet(isPresented: $showingDeviceTests) { DeviceTestsSteps() }
+            #endif
         }
         #if os(iOS)
         // tvOS has no Files app to pick a Theme file from.
@@ -247,8 +253,8 @@ private struct Swatches: View {
 #if os(iOS)
 /// Device Tests: one tap to read the steps and start, one to copy the report (spec rules/device-tests.md).
 struct DeviceTestsSection: View {
+    @Binding var showingSteps: Bool
     @AppStorage(FieldTest.activeKey) private var recording = false
-    @State private var showingSteps = false
     @State private var copied = false
 
     var body: some View {
@@ -270,21 +276,27 @@ struct DeviceTestsSection: View {
             Text(recording ? "Recording. Use the app as usual, then copy the report and paste it back with what you noticed."
                  : "Records what the app meets in real use, on this phone only, for a report you copy and paste back.")
         }
-        .sheet(isPresented: $showingSteps) {
-            NavigationStack {
-                ScrollView {
-                    Text(FieldTest.instructions).padding()
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                }
-                .navigationTitle("Device tests")
-                .navigationBarTitleDisplayMode(.inline)
-                .toolbar {
-                    ToolbarItem(placement: .cancellationAction) { Button("Cancel") { showingSteps = false } }
-                    ToolbarItem(placement: .confirmationAction) {
-                        Button("Start") {
-                            FieldTest.shared.start()
-                            showingSteps = false
-                        }
+    }
+}
+
+/// The steps, and Start.
+struct DeviceTestsSteps: View {
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                Text(FieldTest.instructions).padding()
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .navigationTitle("Device tests")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Start") {
+                        FieldTest.shared.start()
+                        dismiss()
                     }
                 }
             }
