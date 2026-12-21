@@ -36,7 +36,7 @@ struct PathCard: View {
                             Text(name(s)).font(.caption.weight(.semibold)).foregroundStyle(palette.text)
                             Text(detail(s)).font(.caption2).monospacedDigit().foregroundStyle(palette.textWeak)
                         }
-                        .lineLimit(1).truncationMode(.middle)
+                        .lineLimit(1).minimumScaleFactor(0.8).truncationMode(.middle)
                         .frame(maxWidth: .infinity)
                     }
                 }
