@@ -51,6 +51,9 @@ struct DashboardView: View {
                                       link: dashboard.path.satisfied ? dashboard.path.link.kindName : nil,
                                       signIn: nil)
                         ConnectionChips(path: dashboard.path)
+                        if let line = PathLine(layout: dashboard.layout, stats: dashboard.stats, hops: dashboard.hops) {
+                            PathCard(line: line, link: dashboard.path.satisfied ? dashboard.path.link.kindName : nil)
+                        }
                         LatencyCard(dashboard: dashboard, series: chart, range: $range, animate: true,
                                     link: shownLink ?? dashboard.path.link, compare: $compare, chartHeight: 380)
                     }

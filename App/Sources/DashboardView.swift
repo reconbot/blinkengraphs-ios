@@ -52,6 +52,9 @@ struct DashboardView: View {
                                   link: dashboard.path.satisfied ? dashboard.path.link.kindName : nil,
                                   signIn: ProbeConfigSetting.signInURL(probeConfig))
                     ConnectionChips(path: dashboard.path)
+                    if let line = PathLine(layout: dashboard.layout, stats: dashboard.stats, hops: dashboard.hops) {
+                        PathCard(line: line, link: dashboard.path.satisfied ? dashboard.path.link.kindName : nil)
+                    }
                     NetworksCard(dashboard: dashboard, selected: shownLink ?? dashboard.path.link, compare: compare) { link in
                         withAnimation(.smooth) {
                             chartLink = link == dashboard.path.link ? nil : link
