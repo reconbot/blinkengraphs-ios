@@ -68,8 +68,11 @@ extension ProbeLayout.Entry {
 }
 
 extension Link {
-    /// What a person calls this Link. iPhones name Wi-Fi `en0`; extra `en` interfaces are wired.
+    /// What a person calls this Link: the kind Network.framework reported for its interface, else a
+    /// guess from the BSD name. BSD names aren't API (TN3179): an Apple TV's Wi-Fi isn't `en0`, and
+    /// the guess named it Ethernet.
     var kindName: String {
+        if let kind = InterfaceKinds.kind(of: String(interface.prefix { $0 != "#" })) { return kind }
         if interface.hasPrefix("pdp_ip") { return "Cellular" }
         if interface.hasPrefix("utun") || interface.hasPrefix("ipsec") { return "VPN" }
         if interface == "en0" { return "Wi-Fi" }

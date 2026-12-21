@@ -5,6 +5,7 @@ import CoreTelephony
 #endif
 import Foundation
 import Network
+import Synchronization
 
 /// What `NWPathMonitor` says about the current route, reduced to what the app shows and uses.
 struct PathState: Equatable, Sendable {
@@ -82,6 +83,7 @@ struct PathState: Equatable, Sendable {
             default: i.name.hasPrefix("utun") || i.name.hasPrefix("ipsec") ? "VPN" : i.name
             }
         }
+        InterfaceKinds.record(path.availableInterfaces)
         interfaceName = path.availableInterfaces.first?.name
         vpn = interfaceName.map { $0.hasPrefix("utun") || $0.hasPrefix("ipsec") } ?? false
         gateway = Self.gateway(of: path)
@@ -241,6 +243,7 @@ final class LinkWatcher: Sendable {
         for (kind, monitor) in monitors {
             let report: @Sendable (NWPath) -> Void = { path in
                 guard path.status == .satisfied, let i = path.availableInterfaces.first else { return onChange(kind, nil) }
+                InterfaceKinds.record(path.availableInterfaces)
                 let gateway = PathState.gateway(of: path)
                 let name = PathState.linkName(i.name, sim: kind == .cellular ? DataSIM.shared.id : nil)
                 onChange(kind, LinkPath(kind: kind, link: Link(interface: name, gateway: gateway), index: UInt32(i.index),
@@ -253,4 +256,25 @@ final class LinkWatcher: Sendable {
     }
 
     func stop() { monitors.forEach { $0.1.cancel() } }
+}
+
+/// Each interface's kind as Network.framework reports it, by BSD name, so a Link (which carries
+/// only the name) is labelled by what the OS says it is.
+enum InterfaceKinds {
+    private static let kinds = Mutex<[String: String]>([:])
+
+    static func record(_ interfaces: [NWInterface]) {
+        kinds.withLock { map in
+            for i in interfaces {
+                switch i.type {
+                case .wifi: map[i.name] = "Wi-Fi"
+                case .cellular: map[i.name] = "Cellular"
+                case .wiredEthernet: map[i.name] = "Ethernet"
+                default: break
+                }
+            }
+        }
+    }
+
+    static func kind(of name: String) -> String? { kinds.withLock { $0[name] } }
 }

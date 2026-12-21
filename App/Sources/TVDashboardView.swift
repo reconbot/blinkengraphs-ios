@@ -31,11 +31,8 @@ struct DashboardView: View {
                 HStack {
                     Wordmark(severity: dashboard.diagnosticsOff ? nil : worst)
                     Spacer()
-                    // Plain, so the system's focus lift draws it; the tinted default rendered blank in the Theme's colors.
-                    Button { showingSettings = true } label: {
-                        Label("Settings", systemImage: "gearshape").foregroundStyle(palette.text)
-                    }
-                    .buttonStyle(.plain)
+                    Button("Settings", systemImage: "gearshape") { showingSettings = true }
+                        .buttonStyle(ChromeButtonStyle())
                 }
                 HStack(alignment: .top, spacing: 32) {
                     VStack(alignment: .leading, spacing: 20) {
@@ -75,6 +72,28 @@ struct DashboardView: View {
         .background(palette.background.ignoresSafeArea())
         .sheet(isPresented: $showingSettings) { SettingsView() }
         .tint(palette.color("color.section.network"))
+    }
+}
+
+/// A button drawn in the Theme's colors, focused or not. The system styles drew it blank: on a
+/// device the focused fill and the label took the same color.
+private struct ChromeButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View { Chrome(configuration: configuration) }
+
+    private struct Chrome: View {
+        let configuration: Configuration
+        @Environment(\.isFocused) private var focused
+        @Environment(\.palette) private var palette
+
+        var body: some View {
+            configuration.label
+                .font(.callout.weight(.semibold))
+                .foregroundStyle(focused ? palette.background : palette.text)
+                .padding(.horizontal, 28).padding(.vertical, 14)
+                .background(Capsule().fill(focused ? palette.text : palette.card))
+                .scaleEffect(focused ? 1.06 : configuration.isPressed ? 0.97 : 1)
+                .animation(.smooth(duration: 0.2), value: focused)
+        }
     }
 }
 
