@@ -628,7 +628,8 @@ struct HopTraceCard: View {
     var body: some View {
         // Runs of silent hops fold into one line (spec rules/hop-trace.md, "Silent hops").
         let lines = HopTrace.foldingSilentHops(rows)
-        let worst = max(rows.compactMap(\.avgMs).max() ?? 1, 1)
+        let top = HopTrace.latencyTop(rows)
+        let window = SpecResources.defaults.hopTrace.hopWindow
         Card(title: "Hop Trace", accent: palette.color("color.section.network")) {
             Text(title).font(.caption).foregroundStyle(palette.textWeak).lineLimit(1).truncationMode(.middle)
         } content: {
@@ -645,7 +646,7 @@ struct HopTraceCard: View {
                     case .hop(let row):
                         GridRow {
                             Text("\(row.ttl)").foregroundStyle(palette.textWeak)
-                            host(row, worst: worst)
+                            host(row, top: top, window: window)
                             Text(row.addr == nil ? "" : percent(row.loss))
                                 .foregroundStyle(row.loss > 0 ? palette.loss : palette.textWeak)
                             Text(ms(row.avgMs)); Text(ms(row.bestMs)); Text(ms(row.worstMs))
@@ -663,11 +664,13 @@ struct HopTraceCard: View {
             }
             .font(.caption)
             .monospacedDigit()
+            Text("Each graph: last \(window) rounds, 0–\(ms(top)) ms")
+                .font(.caption2).foregroundStyle(palette.textWeak)
         }
     }
 
-    /// Like mtr: the name when reverse DNS has one, the address beneath it, and a bar for average latency.
-    private func host(_ row: HopRow, worst: Double) -> some View {
+    /// Like mtr: the name when reverse DNS has one, the address beneath it, and its latency graph.
+    private func host(_ row: HopRow, top: Double, window: Int) -> some View {
         let name = row.addr.flatMap { names[$0] }
         return VStack(alignment: .leading, spacing: 2) {
             Text(name ?? row.addr ?? "no reply")
@@ -676,17 +679,59 @@ struct HopTraceCard: View {
             if name != nil, let addr = row.addr {
                 Text(addr).font(.caption2).foregroundStyle(palette.textWeak).lineLimit(1).truncationMode(.middle)
             }
-            if let avg = row.avgMs {
-                GeometryReader { g in
-                    Capsule()
-                        .fill(row.loss > 0 ? palette.loss : palette.color("color.section.network"))
-                        .frame(width: max(3, g.size.width * avg / worst))
-                }
-                .frame(height: 3)
-                .opacity(0.8)
+            if row.addr != nil {
+                HopLatencyGraph(
+                    rtts: row.rtts, top: top, window: window,
+                    color: row.loss > 0 ? palette.loss : palette.color("color.section.network")
+                )
+                .frame(height: 16 * Platform.textScale)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+/// A Hop's latency over the last sweeps (spec rules/hop-trace.md, "Latency graph"): the same
+/// sweep sits at the same x, and the same RTT at the same height, in every row of the table.
+struct HopLatencyGraph: View {
+    let rtts: [Double?]
+    /// The top of the table's one scale, in ms.
+    let top: Double
+    /// Sweeps across the full width.
+    let window: Int
+    let color: Color
+    @Environment(\.palette) private var palette
+
+    var body: some View {
+        let style = palette.style
+        Canvas { ctx, size in
+            let width = min(style.lineWidth, 1.5) * Platform.textScale
+            // Half a line in from each edge, so a peak and the newest dot aren't cut.
+            let step = (size.width - width) / Double(max(window - 1, 1))
+            let point = { (p: (sweep: Int, ms: Double)) in
+                CGPoint(
+                    x: size.width - width / 2 - Double(rtts.count - 1 - p.sweep) * step,
+                    y: size.height - width / 2 - (size.height - width) * min(p.ms / top, 1))
+            }
+            for run in HopTrace.latencyRuns(rtts) {
+                let points = run.map(point)
+                guard points.count > 1 else {
+                    let dot = CGRect(x: points[0].x - width, y: points[0].y - width, width: width * 2, height: width * 2)
+                    ctx.fill(Path(ellipseIn: dot), with: .color(color))
+                    continue
+                }
+                var line = Path()
+                line.addLines(points)
+                var area = line
+                area.addLine(to: CGPoint(x: points[points.count - 1].x, y: size.height))
+                area.addLine(to: CGPoint(x: points[0].x, y: size.height))
+                area.closeSubpath()
+                ctx.fill(area, with: .color(color.opacity(style.fillOpacity)))
+                ctx.stroke(line, with: .color(color), style: StrokeStyle(lineWidth: width, lineJoin: .round))
+            }
+        }
+        // The row's average, best and worst say it in numbers.
+        .accessibilityHidden(true)
     }
 }
 
