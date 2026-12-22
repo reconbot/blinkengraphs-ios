@@ -18,6 +18,8 @@ Open blinkengraphs when the internet misbehaves. It checks your router, your pro
 
 <p align="center"><sub>Left to right: a fault at the internet provider, Wi-Fi waiting for a sign-in, and each router on the way.</sub></p>
 
+Inspired by [gping](https://github.com/orf/gping) and [mtr](https://www.bitwizard.nl/mtr/).
+
 ## Install
 
 blinkengraphs isn't on the App Store yet ([ADR 0003](docs/adr/0003-sideload-first.md)), so installing it takes a computer and a few minutes. It needs iOS or iPadOS 18 or later.
