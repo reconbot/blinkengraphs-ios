@@ -126,3 +126,7 @@ scripts/kit-vectors.sh
 | `App/` | The SwiftUI app: probing and UI |
 | `project.yml` | XcodeGen project spec; the `.xcodeproj` is generated |
 | `docs/adr/` | Decisions |
+
+## License
+
+[MIT](LICENSE)
