@@ -1,5 +1,12 @@
 # Changelog
 
+## [4.7.0](https://github.com/reconbot/blinkengraphs-ios/compare/v4.6.0...v4.7.0) (2026-12-22)
+
+
+### Features
+
+* a latency graph under each Hop ([#80](https://github.com/reconbot/blinkengraphs-ios/issues/80)) ([d7fabef](https://github.com/reconbot/blinkengraphs-ios/commit/d7fabef58bef80fb8a6343f7f338cc9de31176d0))
+
 ## [4.6.0](https://github.com/reconbot/blinkengraphs-ios/compare/v4.5.0...v4.6.0) (2026-12-21)
 
 
