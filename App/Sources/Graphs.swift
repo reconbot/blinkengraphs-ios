@@ -623,12 +623,16 @@ struct HopTraceCard: View {
     let title: String
     let rows: [HopRow]
     let names: [String: String]
+    @State private var reading: HopReading?
+    @Environment(\.hopReadingPreview) private var preview
     @Environment(\.palette) private var palette
 
     var body: some View {
         // Runs of silent hops fold into one line (spec rules/hop-trace.md, "Silent hops").
         let lines = HopTrace.foldingSilentHops(rows)
-        let worst = max(rows.compactMap(\.avgMs).max() ?? 1, 1)
+        let top = HopTrace.latencyTop(rows)
+        let window = SpecResources.defaults.hopTrace.hopWindow
+        let shown = reading ?? preview.map { HopReading(ttl: 0, age: $0) }
         Card(title: "Hop Trace", accent: palette.color("color.section.network")) {
             Text(title).font(.caption).foregroundStyle(palette.textWeak).lineLimit(1).truncationMode(.middle)
         } content: {
@@ -645,7 +649,7 @@ struct HopTraceCard: View {
                     case .hop(let row):
                         GridRow {
                             Text("\(row.ttl)").foregroundStyle(palette.textWeak)
-                            host(row, worst: worst)
+                            host(row, top: top, window: window, shown: shown)
                             Text(row.addr == nil ? "" : percent(row.loss))
                                 .foregroundStyle(row.loss > 0 ? palette.loss : palette.textWeak)
                             Text(ms(row.avgMs)); Text(ms(row.bestMs)); Text(ms(row.worstMs))
@@ -663,11 +667,13 @@ struct HopTraceCard: View {
             }
             .font(.caption)
             .monospacedDigit()
+            Text("\(shown?.when ?? "Each graph: last \(window) rounds"), 0–\(ms(top)) ms")
+                .font(.caption2).foregroundStyle(palette.textWeak)
         }
     }
 
-    /// Like mtr: the name when reverse DNS has one, the address beneath it, and a bar for average latency.
-    private func host(_ row: HopRow, worst: Double) -> some View {
+    /// Like mtr: the name when reverse DNS has one, the address beneath it, and its latency graph.
+    private func host(_ row: HopRow, top: Double, window: Int, shown: HopReading?) -> some View {
         let name = row.addr.flatMap { names[$0] }
         return VStack(alignment: .leading, spacing: 2) {
             Text(name ?? row.addr ?? "no reply")
@@ -676,18 +682,198 @@ struct HopTraceCard: View {
             if name != nil, let addr = row.addr {
                 Text(addr).font(.caption2).foregroundStyle(palette.textWeak).lineLimit(1).truncationMode(.middle)
             }
-            if let avg = row.avgMs {
-                GeometryReader { g in
-                    Capsule()
-                        .fill(row.loss > 0 ? palette.loss : palette.color("color.section.network"))
-                        .frame(width: max(3, g.size.width * avg / worst))
-                }
-                .frame(height: 3)
-                .opacity(0.8)
+            if row.addr != nil {
+                HopLatencyGraph(
+                    rtts: row.rtts, top: top, window: window,
+                    color: row.loss > 0 ? palette.loss : palette.color("color.section.network"),
+                    age: shown?.age
+                )
+                .frame(height: 16 * Platform.textScale)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+        .readsHops(row, window: window, reading: $reading, shown: shown)
     }
+}
+
+/// A Hop's latency over the last sweeps (spec rules/hop-trace.md, "Latency graph"): the same
+/// sweep sits at the same x, and the same RTT at the same height, in every row of the table.
+struct HopLatencyGraph: View {
+    let rtts: [Double?]
+    /// The top of the table's one scale, in ms.
+    let top: Double
+    /// Sweeps across the full width.
+    let window: Int
+    let color: Color
+    /// The sweep being read, counted back from the newest.
+    var age: Int?
+    @Environment(\.palette) private var palette
+
+    var body: some View {
+        let style = palette.style, weak = palette.textWeak
+        Canvas { ctx, size in
+            let width = min(style.lineWidth, 1.5) * Platform.textScale
+            // Half a line in from each edge, so a peak and the newest dot aren't cut.
+            let step = (size.width - width) / Double(max(window - 1, 1))
+            let point = { (p: (sweep: Int, ms: Double)) in
+                CGPoint(
+                    x: size.width - width / 2 - Double(rtts.count - 1 - p.sweep) * step,
+                    y: size.height - width / 2 - (size.height - width) * min(p.ms / top, 1))
+            }
+            for run in HopTrace.latencyRuns(rtts) {
+                let points = run.map(point)
+                guard points.count > 1 else {
+                    let dot = CGRect(x: points[0].x - width, y: points[0].y - width, width: width * 2, height: width * 2)
+                    ctx.fill(Path(ellipseIn: dot), with: .color(color))
+                    continue
+                }
+                var line = Path()
+                line.addLines(points)
+                var area = line
+                area.addLine(to: CGPoint(x: points[points.count - 1].x, y: size.height))
+                area.addLine(to: CGPoint(x: points[0].x, y: size.height))
+                area.closeSubpath()
+                ctx.fill(area, with: .color(color.opacity(style.fillOpacity)))
+                ctx.stroke(line, with: .color(color), style: StrokeStyle(lineWidth: width, lineJoin: .round))
+            }
+            if let age, age < rtts.count {
+                let sweep = rtts.count - 1 - age
+                let x = point((sweep, 0)).x
+                var guide = Path()
+                guide.move(to: CGPoint(x: x, y: 0))
+                guide.addLine(to: CGPoint(x: x, y: size.height))
+                ctx.stroke(guide, with: .color(weak), lineWidth: 1 * Platform.textScale)
+                if let ms = rtts[sweep] {
+                    let at = point((sweep, ms)), r = 3 * Platform.textScale
+                    ctx.fill(Path(ellipseIn: CGRect(x: at.x - r, y: at.y - r, width: r * 2, height: r * 2)), with: .color(color))
+                }
+            }
+        }
+        // The row's average, best and worst say it in numbers.
+        .accessibilityHidden(true)
+    }
+}
+
+/// The sweep being read across a Hop Trace, counted back from the newest, and the row the
+/// pointer is on. Counted back, so it stays under a still pointer as new sweeps arrive.
+struct HopReading: Equatable {
+    var ttl: Int
+    var age: Int
+
+    /// "Latest round", "1 round ago", "12 rounds ago".
+    var when: String {
+        switch age {
+        case 0: "Latest round"
+        case 1: "1 round ago"
+        default: "\(age) rounds ago"
+        }
+    }
+
+    /// The sweep under `x` in a graph `width` wide, or nil left of the oldest one.
+    static func age(at x: Double, width: Double, sweeps: Int, window: Int) -> Int? {
+        guard width > 0, window > 1 else { return nil }
+        let age = max(0, Int(((width - x) / width * Double(window - 1)).rounded()))
+        return age < sweeps ? age : nil
+    }
+}
+
+extension View {
+    /// Makes a Hop's cell read its table: the pointer over any row picks the sweep every row marks
+    /// (spec rules/hop-trace.md, "Latency graph"), and this row's RTT then shows at its top right.
+    func readsHops(_ row: HopRow, window: Int, reading: Binding<HopReading?>, shown: HopReading?) -> some View {
+        modifier(HopReader(row: row, window: window, reading: reading, shown: shown))
+    }
+}
+
+private struct HopReader: ViewModifier {
+    let row: HopRow
+    let window: Int
+    @Binding var reading: HopReading?
+    let shown: HopReading?
+    @State private var width = 0.0
+    @Environment(\.palette) private var palette
+
+    func body(content: Content) -> some View {
+        content
+            .overlay(alignment: .topTrailing) {
+                if let shown, row.addr != nil {
+                    // Over a long host name rather than beside it, so nothing moves while reading.
+                    Text(row.rtt(at: shown).map { "\(ms($0)) ms" } ?? "—")
+                        .fontWeight(.semibold)
+                        .foregroundStyle(palette.text)
+                        .padding(.leading, 6)
+                        .background(palette.card)
+                }
+            }
+            .onGeometryChange(for: Double.self) { $0.size.width } action: { width = $0 }
+            // Half the gap to the next row, so crossing it doesn't drop the reading.
+            .contentShape(Rectangle().inset(by: -4))
+            #if os(iOS)
+            .onContinuousHover { phase in
+                switch phase {
+                case .active(let p): read(at: p.x)
+                case .ended: end()
+                }
+            }
+            .gesture(SidewaysDrag(changed: read(at:), ended: end))
+            #endif
+    }
+
+    private func read(at x: Double) {
+        reading = HopReading.age(at: x, width: width, sweeps: row.rtts.count, window: window)
+            .map { HopReading(ttl: row.ttl, age: $0) }
+    }
+
+    /// Only this row's own reading: the next row may have begun its own already.
+    private func end() {
+        if reading?.ttl == row.ttl { reading = nil }
+    }
+}
+
+extension HopRow {
+    /// The RTT in the sweep being read; nil where the hop timed out or wasn't sent to.
+    fileprivate func rtt(at reading: HopReading) -> Double? {
+        reading.age < rtts.count ? rtts[rtts.count - 1 - reading.age] : nil
+    }
+}
+
+#if os(iOS)
+/// A drag that begins sideways, leaving a vertical one to the screen's scroll view. A SwiftUI
+/// DragGesture can't refuse by direction, and one on a row stops the screen scrolling from there.
+private struct SidewaysDrag: UIGestureRecognizerRepresentable {
+    let changed: (Double) -> Void
+    let ended: () -> Void
+
+    func makeCoordinator(converter: CoordinateSpaceConverter) -> Coordinator { Coordinator() }
+
+    func makeUIGestureRecognizer(context: Context) -> UIPanGestureRecognizer {
+        let pan = UIPanGestureRecognizer()
+        pan.maximumNumberOfTouches = 1
+        pan.delegate = context.coordinator
+        return pan
+    }
+
+    func handleUIGestureRecognizerAction(_ pan: UIPanGestureRecognizer, context: Context) {
+        switch pan.state {
+        case .began, .changed: changed(context.converter.localLocation.x)
+        case .ended, .cancelled, .failed: ended()
+        default: break
+        }
+    }
+
+    final class Coordinator: NSObject, UIGestureRecognizerDelegate {
+        func gestureRecognizerShouldBegin(_ recognizer: UIGestureRecognizer) -> Bool {
+            guard let pan = recognizer as? UIPanGestureRecognizer else { return false }
+            let v = pan.velocity(in: pan.view)
+            return abs(v.x) > abs(v.y)
+        }
+    }
+}
+#endif
+
+extension EnvironmentValues {
+    /// Screenshots only: read this many sweeps back, since CI has no finger.
+    @Entry var hopReadingPreview: Int?
 }
 
 // MARK: - Networks

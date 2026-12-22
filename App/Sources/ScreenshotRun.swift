@@ -32,6 +32,8 @@ final class ScreenshotRun {
         var screen = Screen.dashboard
         /// The Theme drawn, as both the Light and the Dark Theme; nil is blinkengraphs.
         var theme: String?
+        /// The Hop Traces read this many sweeps back.
+        var hopsRead: Int?
     }
 
     static var requested: Bool { UserDefaults.standard.bool(forKey: "capture") }
@@ -53,6 +55,9 @@ final class ScreenshotRun {
         out.append(Shot(name: "range-1h-isp-loss-dark", demo: .ispLoss, dark: true, bottom: false, range: .oneHour))
         out.append(Shot(name: "range-24h-isp-loss-dark", demo: .ispLoss, dark: true, bottom: false, range: .oneDay))
         out.append(Shot(name: "range-7d-wifi-light", demo: .wifi, dark: false, bottom: false, range: .sevenDays))
+        #if os(iOS)
+        out.append(Shot(name: "hops-read-wifi-dark", demo: .wifi, dark: true, bottom: true, range: .fifteenMinutes, hopsRead: 19))
+        #endif
         // A Diagnostics member, and a new Probe typed as a bare host so the suggestions show.
         let screens: [(String, Screen)] = [
             ("settings", .settings), ("probes", .probes),
@@ -137,6 +142,7 @@ struct ShotView: View {
     var body: some View {
         switch run.current?.screen ?? .dashboard {
         case .dashboard: DashboardView(dashboard: run.dashboard, anchorBottom: run.current?.bottom ?? false)
+            .environment(\.hopReadingPreview, run.current?.hopsRead)
         case .settings: SettingsView()
         case .probes: SettingsView(probesFirst: true)
         case .member(let role):

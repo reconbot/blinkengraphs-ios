@@ -202,29 +202,37 @@ enum Demo: String, CaseIterable {
     }
 
     /// The IPv4 and IPv6 hop tables, and the hops' names. Hops 4 and 5 over IPv4 never answer,
-    /// so they fold into one line (spec rules/hop-trace.md, "Silent hops").
+    /// so they fold into one line (spec rules/hop-trace.md, "Silent hops"). Latency spikes
+    /// from the second hop on, so the graphs show where it began.
     private var hops: (v4: [HopRow]?, v6: [HopRow], names: [String: String]) {
-        func row(_ ttl: Int, _ addr: String?, _ ms: Double, loss: Double = 0) -> HopRow {
-            addr == nil
-                ? HopRow(ttl: ttl, addr: nil, sent: 60, loss: 1, lastMs: nil, bestMs: nil, avgMs: nil, worstMs: nil)
-                : HopRow(ttl: ttl, addr: addr, sent: 60, loss: loss, lastMs: ms * 1.04, bestMs: ms * 0.8,
-                         avgMs: ms, worstMs: ms * 1.9)
+        let window = SpecResources.defaults.hopTrace.hopWindow
+        var rng = SplitMix64(seed: UInt64(rawValue.hashValueStable))
+        func table(_ path: [(addr: String?, ms: Double)], loss: Double = 0) -> [HopRow] {
+            var trace = HopTrace(hopWindow: window)
+            for sweep in 0..<window {
+                let spike = (38..<43).contains(sweep) ? 1.6 : 1
+                trace.record(sweep: path.enumerated().map { i, hop in
+                    let lost = hop.addr == nil || (i > 0 && rng.unit() < loss)
+                    let rtt = hop.ms * (0.9 + 0.1 * abs(rng.normal())) * (i > 0 ? spike : 1)
+                    return HopResult(ttl: i + 1, addr: lost ? nil : hop.addr, rttMs: lost ? nil : rtt.rounded(),
+                                     reached: !lost && i + 1 == path.count)
+                })
+            }
+            return trace.table
         }
-        let isp = self == .ispLoss ? 0.22 : 0
+        let loss = self == .ispLoss ? 0.22 : 0
         let scale = self == .ispLoss ? 6.5 : self == .vpn ? 3.4 : 1
-        let v4 = [row(1, "192.168.1.1", 2.4), row(2, "100.64.0.1", 7.9 * scale, loss: isp),
-                  row(3, "203.0.113.9", 9.6 * scale, loss: isp), row(4, nil, 0), row(5, nil, 0),
-                  row(6, "198.51.100.17", 12.1 * scale, loss: isp), row(7, "1.1.1.1", 12.8 * scale, loss: isp)]
-        let v6 = [row(1, "2001:db8:1::1", 2.6), row(2, "2001:db8:ff::1", 8.4 * scale, loss: isp),
-                  row(3, "2001:db8:ff:10::2", 10.2 * scale, loss: isp),
-                  row(4, "2606:4700:4700::1111", 11.3 * scale, loss: isp)]
+        let v4 = table([("192.168.1.1", 2.4), ("100.64.0.1", 7.9 * scale), ("203.0.113.9", 9.6 * scale), (nil, 0), (nil, 0),
+                        ("198.51.100.17", 12.1 * scale), ("1.1.1.1", 12.8 * scale)], loss: loss)
+        let v6 = table([("2001:db8:1::1", 2.6), ("2001:db8:ff::1", 8.4 * scale), ("2001:db8:ff:10::2", 10.2 * scale),
+                        ("2606:4700:4700::1111", 11.3 * scale)], loss: loss)
         let names = ["192.168.1.1": "router.lan", "203.0.113.9": "ae2.cr1.example.net",
                      "198.51.100.17": "cloudflare.ix.example.net", "1.1.1.1": "one.one.one.one",
                      "2001:db8:ff::1": "lo0.bras1.example.net", "2606:4700:4700::1111": "one.one.one.one"]
         switch self {
         case .cellular:
-            return (nil, [row(1, nil, 0), row(2, "2001:db8:ff::1", 24), row(3, nil, 0),
-                          row(4, "2001:db8:ff:10::2", 29), row(5, "2606:4700:4700::1111", 31)], names)
+            return (nil, table([(nil, 0), ("2001:db8:ff::1", 24), (nil, 0), ("2001:db8:ff:10::2", 29),
+                                ("2606:4700:4700::1111", 31)]), names)
         default:
             return (v4, v6, names)
         }

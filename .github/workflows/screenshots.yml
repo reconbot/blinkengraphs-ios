@@ -97,7 +97,8 @@ jobs:
               out.append(f"<tr><th>{caption}</th>{cells}</tr>")
           out += ["</table>", "", "<table><tr>"]
           for name, caption in [("range-1h-isp-loss-dark", "1h, ISP loss"), ("range-24h-isp-loss-dark", "24h, ISP loss"),
-                                ("range-7d-wifi-light", "7d, Wi-Fi")]:
+                                ("range-7d-wifi-light", "7d, Wi-Fi"),
+                                ("hops-read-wifi-dark", "Hop Traces, one round read")]:
               out.append(f'<td align="center"><img src="{name}.png" width="180"><br><sub>{caption}</sub></td>')
           out += ["</tr></table>", "", "<table>",
                   "<tr><th></th>" + "".join(f"<th>{look}</th>" for look in ("dark", "light")) + "</tr>"]
