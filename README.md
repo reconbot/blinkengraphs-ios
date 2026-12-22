@@ -1,16 +1,36 @@
-# blinkengraphs for iOS
+<p align="center"><img src="https://raw.githubusercontent.com/reconbot/blinkengraphs/main/brand/icon.svg" width="96" height="96" alt="blinkengraphs icon: three bars in blue, green and light blue"></p>
 
-A network diagnosis tool for iPhone and iPad. It shows live latency, DNS, path state and a hop trace, and gives a plain-language Verdict on where the network is failing: your Wi-Fi, your ISP, DNS, a VPN, a sign-in page or the far end.
+<h1 align="center">blinkengraphs for iPhone, iPad and Apple TV</h1>
 
-<p>
-  <img src="https://raw.githubusercontent.com/reconbot/blinkengraphs-ios/ci-screenshots/main/isp-loss-dark-top.png" width="230" alt="Verdict during ISP packet loss, with the latency chart">
-  <img src="https://raw.githubusercontent.com/reconbot/blinkengraphs-ios/ci-screenshots/main/range-24h-isp-loss-dark.png" width="230" alt="24 hours of latency history">
-  <img src="https://raw.githubusercontent.com/reconbot/blinkengraphs-ios/ci-screenshots/main/wifi-light-bottom.png" width="230" alt="Hop Trace in light mode">
+<p align="center"><strong>Is it your Wi-Fi, your internet provider, or the site you're trying to reach?</strong></p>
+
+<p align="center"><a href="https://github.com/reconbot/blinkengraphs-ios/releases/latest"><b>Download</b></a> · <a href="#install">Install</a> · <a href="#apple-tv">Apple TV</a> · <a href="#network-traffic">Privacy</a> · <a href="https://github.com/reconbot/blinkengraphs#download">Windows and Mac</a></p>
+
+Open blinkengraphs when the internet misbehaves. It checks your router, your provider and the wider internet every second, and says in plain words where the connection is failing.
+
+<p align="center">
+  <img align="top" src="https://raw.githubusercontent.com/reconbot/blinkengraphs-ios/ci-screenshots/main/isp-loss-dark-top.png" width="230" alt="Gateway OK, losing 28%: ISP problem, with the path from iPhone to internet colored by loss">
+  &nbsp;
+  <img align="top" src="https://raw.githubusercontent.com/reconbot/blinkengraphs-ios/ci-screenshots/main/captive-dark-top.png" width="230" alt="Sign-in page is blocking the internet, with a Sign in button">
+  &nbsp;
+  <img align="top" src="https://raw.githubusercontent.com/reconbot/blinkengraphs-ios/ci-screenshots/main/hops-read-wifi-dark.png" width="230" alt="A graph for each router between the phone and the internet">
 </p>
 
-**Status:** released, not on the App Store yet ([ADR 0003](docs/adr/0003-sideload-first.md)). Needs iOS 18 or later. Each [release](https://github.com/reconbot/blinkengraphs-ios/releases/latest), and the rolling [`main-latest`](https://github.com/reconbot/blinkengraphs-ios/releases/tag/main-latest) prerelease, carries an unsigned IPA to sideload with AltStore or Sideloadly, which sign it with your Apple ID. Or build from source below. It is the iOS member of the [blinkengraphs](https://github.com/reconbot/blinkengraphs) family; the [Windows version](https://github.com/reconbot/blinkengraphs-win) also ships.
+<p align="center"><sub>Left to right: a fault at the internet provider, Wi-Fi waiting for a sign-in, and each router on the way.</sub></p>
+
+## Install
+
+blinkengraphs isn't on the App Store yet ([ADR 0003](docs/adr/0003-sideload-first.md)), so installing it takes a computer and a few minutes. It needs iOS or iPadOS 18 or later.
+
+1. Set up [AltStore](https://altstore.io) or [Sideloadly](https://sideloadly.io) on your computer. Either one signs the app with your own Apple ID.
+2. Download [`blinkengraphs-unsigned.ipa`](https://github.com/reconbot/blinkengraphs-ios/releases/latest/download/blinkengraphs-unsigned.ipa) from the [latest release](https://github.com/reconbot/blinkengraphs-ios/releases/latest) and open it with that tool.
+3. Allow **Local Network** access when iOS asks, so the app can check your router.
+
+An app installed this way expires after 7 days unless the tool refreshes it ([AltStore's explanation](https://faq.altstore.io/altstore-classic/your-altstore)). To skip the tools, [build it with Xcode](#building). The rolling [`main-latest`](https://github.com/reconbot/blinkengraphs-ios/releases/tag/main-latest) prerelease carries the newest build.
 
 ## Apple TV
+
+<p align="center"><img src="https://raw.githubusercontent.com/reconbot/blinkengraphs-ios/ci-screenshots/main/tv-isp-loss-dark-top.png" width="640" alt="Apple TV during a provider fault: the Verdict, the path, latency, networks and public address"></p>
 
 The same app runs on Apple TV (tvOS 18 or later), over Ethernet or Wi-Fi, to diagnose the network the TV is on ([ADR 0023](docs/adr/0023-apple-tv-in-this-repo.md)). The first screen holds the Verdict, the latency chart and Networks, so it can be left up as a monitor; Settings → Display → Keep the screen on holds off the screen saver. Probes are edited in Settings with the remote; a long press on one of your Probes moves or deletes it. Apple TV has no Local Network Privacy, cellular, Report menu or Theme import. There is no Apple TV download yet: build it from source below, choosing your Apple TV as the run destination.
 
@@ -27,22 +47,21 @@ The same app runs on Apple TV (tvOS 18 or later), over Ethernet or Wi-Fi, to dia
 - **Reports:** copy or share a plain-text report, optionally redacted, for bug reports.
 - **Themes:** blinkengraphs and the spec's eleven others, as a Light Theme and a Dark Theme, or your own Theme file.
 
-## Settings
-
-- **Probes:** a Probe is a URL, such as `icmp://1.1.1.1`, `tcp://example.com:443`, `dns://9.9.9.9`, `https://example.com/` or `trace://example.com`. Diagnostics holds the Probes the Verdict reads: each can be changed or switched off, not removed, and switching Diagnostics off leaves no Verdict. Your own Probes go in the Default group ([ADR 0019](docs/adr/0019-spec-10-probes-as-urls-on-the-shared-kit.md)). Reset returns to the spec's defaults.
-- **Graphs show** and **Numbers show:** p50, p95, p99, average or maximum, for the graph lines and the latency on each card. The Verdict always uses the median.
-- **Measure cellular while on Wi-Fi:** off by default, since it spends your data plan while the app is open.
-- **Appearance:** System, Light or Dark. **Light Theme** and **Dark Theme** pick the colors and graph style for each.
-
 | | | |
 |---|---|---|
-| <img src="https://raw.githubusercontent.com/reconbot/blinkengraphs-ios/ci-screenshots/main/wifi-dark-top.png" width="220"><br>All clear | <img src="https://raw.githubusercontent.com/reconbot/blinkengraphs-ios/ci-screenshots/main/cellular-light-top.png" width="220"><br>5G, IPv6-only | <img src="https://raw.githubusercontent.com/reconbot/blinkengraphs-ios/ci-screenshots/main/vpn-dark-top.png" width="220"><br>Through a VPN |
-| <img src="https://raw.githubusercontent.com/reconbot/blinkengraphs-ios/ci-screenshots/main/captive-dark-top.png" width="220"><br>Captive portal | <img src="https://raw.githubusercontent.com/reconbot/blinkengraphs-ios/ci-screenshots/main/offline-dark-top.png" width="220"><br>Offline | <img src="https://raw.githubusercontent.com/reconbot/blinkengraphs-ios/ci-screenshots/main/range-7d-wifi-light.png" width="220"><br>7 days |
-| <img src="https://raw.githubusercontent.com/reconbot/blinkengraphs-ios/ci-screenshots/main/settings-dark.png" width="220"><br>Settings | <img src="https://raw.githubusercontent.com/reconbot/blinkengraphs-ios/ci-screenshots/main/probes-light.png" width="220"><br>Probes | <img src="https://raw.githubusercontent.com/reconbot/blinkengraphs-ios/ci-screenshots/main/theme-synthwave-84.png" width="220"><br>SynthWave '84 |
+| <img src="https://raw.githubusercontent.com/reconbot/blinkengraphs-ios/ci-screenshots/main/wifi-light-top.png" width="220" alt="All clear on Wi-Fi"><br>All clear on Wi-Fi | <img src="https://raw.githubusercontent.com/reconbot/blinkengraphs-ios/ci-screenshots/main/cellular-light-top.png" width="220" alt="On 5G"><br>On 5G | <img src="https://raw.githubusercontent.com/reconbot/blinkengraphs-ios/ci-screenshots/main/vpn-dark-top.png" width="220" alt="Through a VPN"><br>Through a VPN |
+| <img src="https://raw.githubusercontent.com/reconbot/blinkengraphs-ios/ci-screenshots/main/offline-dark-top.png" width="220" alt="Offline"><br>Offline | <img src="https://raw.githubusercontent.com/reconbot/blinkengraphs-ios/ci-screenshots/main/theme-synthwave-84.png" width="220" alt="SynthWave '84 Theme"><br>SynthWave '84 Theme | <img src="https://raw.githubusercontent.com/reconbot/blinkengraphs-ios/ci-screenshots/main/settings-dark.png" width="220" alt="Settings"><br>Settings |
 
 Screenshots are rendered by CI from demo data on every change to `main`.
 
-## Scope
+## Settings
+
+- **Probes:** a Probe is a URL, such as `icmp://1.1.1.1`, `tcp://example.com:443`, `dns://9.9.9.9`, `https://example.com/` or `trace://example.com`. Diagnostics holds the Probes the Verdict reads: each can be changed or switched off, not removed, and switching Diagnostics off leaves no Verdict. Your own Probes go in the Default group ([ADR 0019](docs/adr/0019-spec-10-probes-as-urls-on-the-shared-kit.md)). Reset returns to the spec's defaults.
+- **Graph values** and **Card values:** p50, p95, p99, average or maximum, for the graph lines and the latency on each card. The Verdict always uses the median.
+- **Measure cellular while on Wi-Fi:** off by default, since it spends your data plan while the app is open.
+- **Appearance:** System, Light or Dark. **Light Theme** and **Dark Theme** pick the colors and graph style for each.
+
+## Limits
 
 - Measures only while the app is open: no widget, no Live Activity ([ADR 0004](docs/adr/0004-foreground-only.md)).
 - History is kept per network: every result for 2 hours, then 5-minute, hourly and daily summaries for 24 hours, 7 days and a year. Time the app was closed shows as Paused ([ADR 0015](docs/adr/0015-history-follows-spec-5.md), [ADR 0016](docs/adr/0016-history-on-disk.md)).
@@ -64,21 +83,21 @@ Besides your own Probes, the app contacts only these hosts, all from the spec's 
 
 There is no analytics or account. MetricKit crash and hang reports stay on the device until you share them from the Report menu.
 
-## Spec
-
-The vocabulary, Verdict rules, test vectors and design tokens live in [reconbot/blinkengraphs](https://github.com/reconbot/blinkengraphs). The rules code is [reconbot/blinkengraphs-kit](https://github.com/reconbot/blinkengraphs-kit), shared with the macOS app; this repo's CI runs the spec's test vectors against it.
-
 ## Repositories
 
 | Repo | Contents |
 |---|---|
-| [blinkengraphs](https://github.com/reconbot/blinkengraphs) | Landing page and shared spec |
-| [blinkengraphs-win](https://github.com/reconbot/blinkengraphs-win) | Windows 11 app (Rust) |
-| [blinkengraphs-mac](https://github.com/reconbot/blinkengraphs-mac) | macOS menu bar app |
-| [blinkengraphs-kit](https://github.com/reconbot/blinkengraphs-kit) | The Swift rules package the Apple apps share |
-| [blinkengraphs-ios](https://github.com/reconbot/blinkengraphs-ios) | iOS network diagnosis app |
+| [blinkengraphs](https://github.com/reconbot/blinkengraphs) | Start here: what it is, downloads, and the shared spec |
+| [blinkengraphs-win](https://github.com/reconbot/blinkengraphs-win) | Windows 11 app and command line (Rust) |
+| [blinkengraphs-mac](https://github.com/reconbot/blinkengraphs-mac) | macOS menu bar app and command line (Swift) |
+| [blinkengraphs-ios](https://github.com/reconbot/blinkengraphs-ios) | iPhone, iPad and Apple TV app (Swift) |
+| [blinkengraphs-kit](https://github.com/reconbot/blinkengraphs-kit) | Swift package the Apple apps share |
+
+A Linux command line is planned.
 
 ## Building
+
+The vocabulary, Verdict rules, test vectors and design tokens come from the [spec](https://github.com/reconbot/blinkengraphs). The rules code is [blinkengraphs-kit](https://github.com/reconbot/blinkengraphs-kit), shared with the Mac app; CI runs the spec's vectors against it.
 
 Needs Xcode 16 or later and [XcodeGen](https://github.com/yonaskolb/XcodeGen).
 

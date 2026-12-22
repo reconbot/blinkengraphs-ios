@@ -54,7 +54,12 @@ enum Demo: String, CaseIterable {
         m.resume(at: start)
         // With cellular measured too, Wi-Fi scenarios show two networks side by side.
         let cell = Link(interface: "pdp_ip0", gateway: nil)
+        // An Apple TV has no cellular radio.
+        #if os(tvOS)
+        let withCellular = false
+        #else
         let withCellular = self == .wifi || self == .ispLoss
+        #endif
         m.setActiveLinks(withCellular ? [link, cell] : [link])
         // The switch in the Networks card reads this; it matches what the demo measures.
         UserDefaults.standard.set(withCellular, forKey: Monitor.measureCellularKey)
