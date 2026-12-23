@@ -284,7 +284,7 @@ struct VerdictBanner: View {
                                      startPoint: .topLeading, endPoint: .bottomTrailing))
                 .background {
                     // On the card alone: on the whole banner it is drawn for every label and box in the
-                    // open flow chart, which took 10 s to render in CI and mottled the card.
+                    // open flow chart, and mottled the card.
                     RoundedRectangle(cornerRadius: radius, style: .continuous).fill(palette.card)
                         .shadow(color: tint.opacity(scheme == .dark ? 0.35 : 0.15), radius: 18, y: 4)
                 }
