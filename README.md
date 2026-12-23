@@ -38,7 +38,7 @@ The same app runs on Apple TV (tvOS 18 or later), over Ethernet or Wi-Fi, to dia
 
 ## What it shows
 
-- **Verdict:** names the fault, following the spec's rules: LAN or Wi-Fi, ISP, IPv4 or IPv6 broken, DNS, a remote host, ping filtering, a VPN or its exit, a captive portal, or no network at all.
+- **Verdict:** names the fault, following the spec's rules: LAN or Wi-Fi, ISP, IPv4 or IPv6 broken, DNS, a remote host, ping filtering, a VPN or its exit, a captive portal, or no network at all. It says "All clear" only once a Probe has reported since the app opened, resumed or changed network; before that it says "Resuming measurements" or "Checking the network". Tap it for a flow chart of how it was reached; tap a step for the Probes it read ([ADR 0026](docs/adr/0026-the-verdict-as-a-flow-chart.md)).
 - **Networks:** every network the phone is on, each judged on its own: the one carrying your traffic first, then Wi-Fi or cellular beside it. Tap one to chart it ([ADR 0017](docs/adr/0017-every-active-link-measured.md)).
 - **Latency:** a gping-style chart with one line per graphed Probe (the Gateway, and Cloudflare by ping and HTTPS over IPv4 and IPv6) and a loss strip, or Compare networks: one Probe on every network. Ranges are 1m, 15m, 1h, 24h, 7d and All, and each point shows p95 by default. Time the app was closed is shaded as Paused.
 - **Probes:** ping, HTTPS, TCP and DNS, one card per host with sparklines. A Probe that sent nothing says why: denied by Local Network Privacy, no address, or no route.
@@ -68,7 +68,7 @@ Screenshots are rendered by CI from demo data on every change to `main`.
 - Measures only while the app is open: no widget, no Live Activity ([ADR 0004](docs/adr/0004-foreground-only.md)).
 - History is kept per network: every result for 2 hours, then 5-minute, hourly and daily summaries for 24 hours, 7 days and a year. Time the app was closed shows as Paused ([ADR 0015](docs/adr/0015-history-follows-spec-5.md), [ADR 0016](docs/adr/0016-history-on-disk.md)).
 - No system-wide CPU or memory: iOS doesn't expose them to apps.
-- After launch or a return to the app, measurements resume after a 2 s settle, and the Verdict reads "Resuming measurements" until they do. After a network change, Probes wait for the route to hold for 1 s, so a Wi-Fi to cellular switch isn't recorded as loss ([ADR 0013](docs/adr/0013-probes-wait-for-the-path-to-settle.md), [ADR 0015](docs/adr/0015-history-follows-spec-5.md)).
+- After launch or a return to the app, measurements resume after a 2 s settle, and the Verdict reads "Resuming measurements" until they do, then "Checking the network" until the first result. After a network change, Probes wait for the route to hold for 1 s, so a Wi-Fi to cellular switch isn't recorded as loss ([ADR 0013](docs/adr/0013-probes-wait-for-the-path-to-settle.md), [ADR 0015](docs/adr/0015-history-follows-spec-5.md)).
 - iOS Local Network Privacy asks before the app sends TCP, HTTPS or DNS to the Gateway; if you decline, those Probes show as `denied`, never as loss. ICMP isn't gated, and you can change the choice in Settings > Privacy & Security > Local Network ([research](docs/research/local-network-privacy.md)).
 
 ## Network traffic

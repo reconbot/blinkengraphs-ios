@@ -3,9 +3,15 @@ import Foundation
 
 /// Everything the screen shows, as one value: from the live Monitor or a demo scenario.
 struct Dashboard: Sendable {
-    var findings: [Finding] = Verdict.evaluate(VerdictInput(diagnostics: []))
+    var findings: [Finding] = []
+    /// The Verdict's one state (spec rules/verdict-state.md).
+    var state = VerdictState.paused
+    /// The steps the Verdict was reached by, for the flow chart.
+    var walk: [RuleStep] = []
     /// Diagnostics is switched off: there is no Verdict (spec rules/probe-group.md, "Off").
-    var diagnosticsOff = false
+    var diagnosticsOff: Bool { state == .off }
+    /// What colors the Verdict: nil while it judges nothing, so Paused and Checking never look like "All clear".
+    var severity: Severity? { state.isVerdict ? findings.map(\.severity).min() : nil }
     var stats: [Probe: ProbeStats] = [:]
     /// Probes that sent nothing, and why: never a failure (spec rules/probe.md, "Results").
     var notSent: [Probe: Measurements.NotSent] = [:]

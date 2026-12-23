@@ -54,7 +54,8 @@ struct Series: Identifiable {
     /// Over the whole range, for the legend, in the chosen aggregate.
     var summary: Double?
     var aggregate: Aggregate
-    var loss: Double
+    /// Nil with no result in the range: that is not 0%.
+    var loss: Double?
 
     /// The span every series of `range` shares, so All lines up across Probes: from the
     /// oldest A3 Row to now, at least a day.
@@ -78,7 +79,8 @@ struct Series: Identifiable {
             guard keep || points.contains(where: { $0.state != .paused }) else { return nil }
             let summary = Graph.summary(range, now: now, source: source, aggregate: aggregate)
             return Series(probe: probe, color: color, label: label, link: link, points: points,
-                          now: d.now, span: span, summary: summary.value, aggregate: aggregate, loss: summary.loss)
+                          now: d.now, span: span, summary: summary.value, aggregate: aggregate, 
+                          loss: summary.value == nil && summary.loss == 0 ? nil : summary.loss)
         }
         if compare {
             guard let primary = d.primary else { return [] }
@@ -132,8 +134,7 @@ struct LatencyCard: View {
         let all = series
         let shown = all.filter { !hidden.contains($0.label) }
         // The Verdict's severity shows as the latency card's left edge (spec tokens/README.md).
-        let worst = dashboard.diagnosticsOff ? nil : dashboard.findings.map(\.severity).min()
-        Card(title: "Latency", accent: worst.map(palette.severity) ?? palette.color("color.section.latency")) {
+        Card(title: "Latency", accent: dashboard.severity.map(palette.severity) ?? palette.color("color.section.latency")) {
             RangePicker(range: $range)
         } content: {
             if let compare, dashboard.links.count > 1 {
@@ -267,7 +268,7 @@ private struct ChartFrame: Sendable {
     var glow: Double
     var fill: Double
 
-    static let leading = 30 * Platform.textScale, bottom = 18 * Platform.textScale
+    static let bottom = 18 * Platform.textScale
 
     /// Adjacent Paused buckets as one band, so each band is filled and named once.
     static func merged(_ buckets: [(start: Double, width: Double)]) -> [(start: Double, width: Double)] {
@@ -283,8 +284,11 @@ private struct ChartFrame: Sendable {
     }
 
     func draw(_ ctx: inout GraphicsContext, size: CGSize, edge: Double) {
-        let plot = CGRect(x: Self.leading, y: 4, width: max(1, size.width - Self.leading), height: max(1, size.height - Self.bottom - 4))
-        drawGrid(&ctx, plot, yMax: yMax)
+        let levels = gridLevels(ctx)
+        // As wide as the widest label: "1,500" was cut off at a fixed width.
+        let leading = max(30 * Platform.textScale, 6 + (levels.map { $0.label.measure(in: size).width }.max() ?? 0))
+        let plot = CGRect(x: leading, y: 4, width: max(1, size.width - leading), height: max(1, size.height - Self.bottom - 4))
+        drawGrid(&ctx, plot, levels: levels)
         var clipped = ctx
         clipped.clip(to: Path(plot))
         let x = { (t: Double) in plot.maxX - CGFloat((edge - t) / span) * plot.width }
@@ -305,16 +309,16 @@ private struct ChartFrame: Sendable {
                              at: CGPoint(x: shown.midX, y: plot.maxY - 4), anchor: .bottom)
             }
         }
-        var lastLabel = -CGFloat.infinity
-        for m in markers {
+        var nextLabel = CGFloat.infinity
+        for m in markers.sorted(by: { $0.at > $1.at }) {
             let mx = x(m.at)
             var line = Path()
             line.move(to: CGPoint(x: mx, y: plot.minY))
             line.addLine(to: CGPoint(x: mx, y: plot.maxY))
             clipped.stroke(line, with: .color(weak), style: StrokeStyle(lineWidth: 1, dash: [3, 3]))
-            // Close switches would print over each other; the first one's name stands for the run.
-            guard mx >= plot.minX, mx <= plot.maxX, mx - lastLabel > 56 * Platform.textScale else { continue }
-            lastLabel = mx
+            // Close switches would print over each other; the last one's name says where the route ended up.
+            guard mx >= plot.minX, mx <= plot.maxX, nextLabel - mx > 56 * Platform.textScale else { continue }
+            nextLabel = mx
             // Right of the line, or left of it near the right edge, so "now" doesn't clip it.
             let right = mx < plot.maxX - 56 * Platform.textScale
             clipped.draw(clipped.resolve(Text(m.to).font(.caption2).foregroundStyle(weak)),
@@ -363,19 +367,22 @@ private struct ChartFrame: Sendable {
         }
     }
 
+    /// The horizontal gridlines' values, with their labels.
+    private func gridLevels(_ ctx: GraphicsContext) -> [(value: Double, label: GraphicsContext.ResolvedText)] {
+        // A step of 2.5 makes 2.5 and 7.5, which `Int` would label 2 and 7.
+        stride(from: 0, through: yMax + 0.001, by: GraphScale.niceCeiling(yMax / 4)).map { v in
+            (v, ctx.resolve(Text(v.formatted(.number.precision(.fractionLength(0...1)))).font(.caption2).foregroundStyle(weak)))
+        }
+    }
+
     /// Fixed gridlines: ages are measured back from the edge, so they hold still as data scrolls.
-    private func drawGrid(_ ctx: inout GraphicsContext, _ plot: CGRect, yMax: Double) {
+    private func drawGrid(_ ctx: inout GraphicsContext, _ plot: CGRect, levels: [(value: Double, label: GraphicsContext.ResolvedText)]) {
         let shading = GraphicsContext.Shading.color(grid)
-        let step = GraphScale.niceCeiling(yMax / 4)
-        var v = 0.0
-        while v <= yMax + 0.001 {
+        for (v, label) in levels {
             let y = plot.maxY - CGFloat(v / yMax) * plot.height
             ctx.stroke(Path { $0.move(to: CGPoint(x: plot.minX, y: y)); $0.addLine(to: CGPoint(x: plot.maxX, y: y)) },
                        with: shading, lineWidth: 0.5)
-            // A step of 2.5 makes 2.5 and 7.5, which `Int` would label 2 and 7.
-            ctx.draw(Text(v.formatted(.number.precision(.fractionLength(0...1)))).font(.caption2).foregroundStyle(weak),
-                     at: CGPoint(x: plot.minX - 4, y: y), anchor: .trailing)
-            v += step
+            ctx.draw(label, at: CGPoint(x: plot.minX - 4, y: y), anchor: .trailing)
         }
         let ageStep = GraphRange.axisStep(span: span)
         var age = 0.0
@@ -419,8 +426,9 @@ private struct LegendRow: View {
                 .lineLimit(1).minimumScaleFactor(0.75).truncationMode(.middle)
             Spacer(minLength: 6)
             Text("\(series.aggregate.label) \(ms(series.summary)) ms").foregroundStyle(palette.text)
-            Text(percent(series.loss))
-                .foregroundStyle(percent(series.loss) != "0%" ? palette.loss : palette.textWeak)
+            let loss = series.loss.map(percent) ?? "—"
+            Text(loss)
+                .foregroundStyle(["0%", "—"].contains(loss) ? palette.textWeak : palette.loss)
                 .frame(width: 38 * Platform.textScale, alignment: .trailing)
             Text(jitter.map { "±\(ms($0))" } ?? "")
                 .foregroundStyle(palette.textWeak)
@@ -941,39 +949,50 @@ struct NetworksCard: View {
         let worst = state.stats.max { $0.value.loss < $1.value.loss }
         let loss = worst?.value.loss ?? 0
         let lossName = loss > 0 ? worst.flatMap { w in dashboard.layout.entries.first { $0.probe == w.key } }.map(\.name) : nil
+        let judged = lead.map { ![.paused, .checking].contains($0.domain) } ?? false
         let chosen = !compare && state.link == selected
         return Button { select(state.link) } label: {
             HStack(spacing: 10) {
-                Circle().fill(state.stats.isEmpty ? palette.textWeak : palette.severity(lead?.severity ?? .ok))
+                Circle().fill(judged ? palette.severity(lead?.severity ?? .ok) : palette.textWeak)
                     .frame(width: 9, height: 9)
                 VStack(alignment: .leading, spacing: 1) {
-                    HStack(spacing: 6) {
-                        // The name is laid out first; a wide Theme font cut it to "Wi…" beside the capsule.
-                        // Not fixedSize: that cut the line under it short ("All cle…").
-                        Text(state.link.displayName).font(.subheadline.weight(.semibold)).foregroundStyle(palette.text)
-                            .lineLimit(1).layoutPriority(1)
-                        // With no network up there is no traffic to carry.
-                        if isDefault && state.link.interface != "none" {
-                            // One line that shrinks: squeezed by the figures, the capsule wrapped onto two.
-                            Text("your traffic").font(.caption2.weight(.medium)).foregroundStyle(palette.textWeak)
-                                .lineLimit(1).minimumScaleFactor(0.6)
-                                .padding(.horizontal, 5).padding(.vertical, 1)
-                                .overlay(Capsule().strokeBorder(palette.cardEdge))
+                    let name = Text(state.link.displayName).font(.subheadline.weight(.semibold)).foregroundStyle(palette.text)
+                        .lineLimit(1)
+                    // With no network up there is no traffic to carry.
+                    if isDefault && state.link.interface != "none" {
+                        // Beside a long name, "Cellular · SIM 2", the capsule had no room and shrank to a
+                        // smudge; the first row is your traffic with or without it.
+                        ViewThatFits(in: .horizontal) {
+                            HStack(spacing: 6) {
+                                name
+                                Text("your traffic").font(.caption2.weight(.medium)).foregroundStyle(palette.textWeak)
+                                    .lineLimit(1)
+                                    .padding(.horizontal, 5).padding(.vertical, 1)
+                                    .overlay(Capsule().strokeBorder(palette.cardEdge))
+                            }
+                            name
                         }
+                    } else {
+                        name
                     }
-                    Text((state.stats.isEmpty ? "Measuring…" : lead?.domain == .clear ? "All clear" : lead?.headline ?? "")
+                    Text((lead?.headline ?? (state.stats.isEmpty ? "Measuring…" : ""))
                          + (lossName.map { " · loss on \($0)" } ?? ""))
                         .font(.caption).foregroundStyle(palette.textWeak).lineLimit(1)
                 }
+                // Before the Spacer, which otherwise took half the room and cut the name's row short.
+                .layoutPriority(1)
                 Spacer(minLength: 6)
-                figure(gateway?.rttMs, "gateway")
-                figure(primary?.rttMs, "internet")
-                VStack(alignment: .trailing, spacing: 1) {
-                    Text(percent(loss)).foregroundStyle(loss > 0 ? palette.loss : palette.text)
-                    Text("loss").font(.caption2).foregroundStyle(palette.textWeak)
+                // Closer than the row's spacing, for "Cellular" and "your traffic" to fit beside them.
+                HStack(spacing: 4) {
+                    figure(gateway?.rttMs, "gateway")
+                    figure(primary?.rttMs, "internet")
+                    VStack(alignment: .trailing, spacing: 1) {
+                        Text(state.stats.isEmpty || state.link.interface == "none" ? "—" : percent(loss)).foregroundStyle(loss > 0 ? palette.loss : palette.text)
+                        Text("loss").font(.caption2).foregroundStyle(palette.textWeak)
+                    }
+                    .font(.caption.monospacedDigit())
+                    .frame(width: 40 * Platform.textScale, alignment: .trailing)
                 }
-                .font(.caption.monospacedDigit())
-                .frame(width: 40 * Platform.textScale, alignment: .trailing)
             }
             .padding(.vertical, 8)
             .padding(.horizontal, 6)

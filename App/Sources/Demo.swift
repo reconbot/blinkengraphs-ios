@@ -6,6 +6,8 @@ import Foundation
 /// The Verdict and stats come from the real rules, fed with generated results.
 enum Demo: String, CaseIterable {
     case wifi, ispLoss = "isp-loss", cellular, vpn, offline, captive
+    /// The first moment after launch, and an unsteady LAN in front of a losing ISP: two Findings.
+    case checking, lanAndISP = "lan-and-isp"
 
     static var fromLaunchArguments: Demo? {
         UserDefaults.standard.string(forKey: "demo").flatMap(Demo.init(rawValue:))
@@ -29,7 +31,7 @@ enum Demo: String, CaseIterable {
 
     @MainActor
     func dashboard(defaults: Defaults = SpecResources.defaults, now: Double = 1_800_000_000) -> Dashboard {
-        var rng = SplitMix64(seed: UInt64(rawValue.hashValueStable))
+        var rng = SplitMix64(seed: rawValue.seed)
         var d = Dashboard(path: path, now: now)
         // Raw for the range shown; the screenshot of 1h needs an hour, the others 15 minutes.
         let rawSpan = Self.launchRange == .oneHour ? 3600.0 : 900
@@ -80,9 +82,11 @@ enum Demo: String, CaseIterable {
         }
         m.setPath(link: link, up: d.path.satisfied, viaVPN: d.path.vpn)
         m.advance(now: now)
+        m.judgeSettled(now: now)
         let snapshot = m.snapshot(now: now)
         d.findings = snapshot.findings
-        d.diagnosticsOff = snapshot.diagnosticsOff
+        d.state = snapshot.state
+        d.walk = snapshot.walk
         d.stats = snapshot.stats
         d.notSent = snapshot.notSent
         d.window = snapshot.window
@@ -93,7 +97,7 @@ enum Demo: String, CaseIterable {
         d.captivePortal = snapshot.captivePortal
         // Documentation addresses (RFC 5737, RFC 3849), never a real one.
         d.publicAddress = switch self {
-        case .offline, .captive: [:]
+        case .offline, .captive, .checking: [:]
         case .cellular: [.ipv4: PublicAddressReading(state: .nat64, address: "192.0.2.44"),
                          .ipv6: PublicAddressReading(state: .agree, address: "2001:db8:5a::17", asn: "64496")]
         case .vpn: [.ipv4: PublicAddressReading(state: .differ, dns: "198.51.100.23", https: "203.0.113.7", asn: "64497"),
@@ -101,7 +105,7 @@ enum Demo: String, CaseIterable {
         default: [.ipv4: PublicAddressReading(state: .agree, address: "203.0.113.7", asn: "64500"),
                   .ipv6: PublicAddressReading(state: .agree, address: "2001:db8:1:4000::1", asn: "64500")]
         }
-        if self != .offline && self != .captive {
+        if ![.offline, .captive, .checking].contains(self) {
             let (v4, v6, names) = hops
             if let probe = schedule.first(where: { $0.role == .traceIP4 })?.probe, let v4 { d.hops[probe] = v4 }
             if let probe = schedule.first(where: { $0.role == .traceIP6 })?.probe { d.hops[probe] = v6 }
@@ -114,7 +118,7 @@ enum Demo: String, CaseIterable {
     private func outcome(_ s: ScheduledProbe, at t: Double, rng: inout SplitMix64) -> Measurements.Outcome? {
         // A portal answers the check itself: a page where an empty 204 was asked for.
         if s.role == .captivePortal {
-            if self == .cellular { return nil }
+            if self == .cellular || self == .checking { return nil }
             return .success(ms: 24 + abs(rng.normal()) * 4, details: self == .captive
                 ? ProbeDetails(httpStatus: 200, bodyBytes: 4096) : ProbeDetails(httpStatus: 204, bodyBytes: 0))
         }
@@ -179,6 +183,10 @@ enum Demo: String, CaseIterable {
         case .vpn:
             if gw { return Shape(base: 3, jitter: 1.4, loss: 0) }
             return Shape(base: (v6 ? 44 : 47) * factor, jitter: 6, loss: 0, spikeEvery: 300)
+        case .lanAndISP:
+            if gw { return Shape(base: 9, jitter: 6, loss: 0.12) }
+            return Shape(base: (v6 ? 78 : 86) * factor, jitter: 16, loss: 0.21, spikeEvery: 150)
+        case .checking: return nil
         case .captive:
             // The portal answers the Gateway and swallows everything else.
             if gw { return Shape(base: 3.5, jitter: 1.5, loss: 0) }
@@ -190,7 +198,7 @@ enum Demo: String, CaseIterable {
         var p = PathState()
         p.ipv4 = true; p.ipv6 = true; p.dns = true; p.linkQuality = "Good"
         switch self {
-        case .wifi, .ispLoss, .captive:
+        case .wifi, .ispLoss, .captive, .checking, .lanAndISP:
             p.interfaces = ["Wi-Fi"]; p.interfaceName = "en0"; p.gateway = "192.168.1.1"
             p.addresses = ["192.168.1.20", "2001:db8:1:4000::20"]
         case .cellular:
@@ -211,7 +219,7 @@ enum Demo: String, CaseIterable {
     /// from the second hop on, so the graphs show where it began.
     private var hops: (v4: [HopRow]?, v6: [HopRow], names: [String: String]) {
         let window = SpecResources.defaults.hopTrace.hopWindow
-        var rng = SplitMix64(seed: UInt64(rawValue.hashValueStable))
+        var rng = SplitMix64(seed: rawValue.seed)
         func table(_ path: [(addr: String?, ms: Double)], loss: Double = 0) -> [HopRow] {
             var trace = HopTrace(hopWindow: window)
             for sweep in 0..<window {
@@ -225,8 +233,8 @@ enum Demo: String, CaseIterable {
             }
             return trace.table
         }
-        let loss = self == .ispLoss ? 0.22 : 0
-        let scale = self == .ispLoss ? 6.5 : self == .vpn ? 3.4 : 1
+        let loss = self == .ispLoss || self == .lanAndISP ? 0.22 : 0
+        let scale = loss > 0 ? 6.5 : self == .vpn ? 3.4 : 1
         let v4 = table([("192.168.1.1", 2.4), ("100.64.0.1", 7.9 * scale), ("203.0.113.9", 9.6 * scale), (nil, 0), (nil, 0),
                         ("198.51.100.17", 12.1 * scale), ("1.1.1.1", 12.8 * scale)], loss: loss)
         let v6 = table([("2001:db8:1::1", 2.6), ("2001:db8:ff::1", 8.4 * scale), ("2001:db8:ff:10::2", 10.2 * scale),
@@ -262,5 +270,5 @@ struct SplitMix64 {
 
 private extension String {
     /// `hashValue` changes per launch; screenshots need the same seed every run.
-    var hashValueStable: Int { utf8.reduce(5381) { ($0 << 5) &+ $0 &+ Int($1) } }
+    var seed: UInt64 { utf8.reduce(5381) { ($0 << 5) &+ $0 &+ UInt64($1) } }
 }

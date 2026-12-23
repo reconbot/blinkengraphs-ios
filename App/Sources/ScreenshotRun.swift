@@ -32,11 +32,22 @@ final class ScreenshotRun {
         var screen = Screen.dashboard
         /// The Theme drawn, as both the Light and the Dark Theme; nil is blinkengraphs.
         var theme: String?
+        /// The Verdict's flow chart is open.
+        var chart: VerdictChartPreview?
         /// The Hop Traces read this many sweeps back.
         var hopsRead: Int?
     }
 
     static var requested: Bool { UserDefaults.standard.bool(forKey: "capture") }
+
+    /// This launch's share of the shots: `-captureParts 3 -capturePart 0` draws the first third, and
+    /// without them one launch draws all. In CI a shot took 1 to 2 s early in a launch and over 30 s
+    /// after 45 others, so the workflow starts afresh between parts.
+    private static var part: (index: Int, shots: ArraySlice<Shot>) {
+        let parts = max(1, UserDefaults.standard.integer(forKey: "captureParts"))
+        let index = min(max(0, UserDefaults.standard.integer(forKey: "capturePart")), parts - 1)
+        return (index, shots[(shots.count * index / parts)..<(shots.count * (index + 1) / parts)])
+    }
 
     /// The order and names the workflow's index expects: scenarios in dark then light, top then
     /// bottom, then the longer ranges, then Settings and its Probes screens in dark then light,
@@ -56,6 +67,17 @@ final class ScreenshotRun {
         out.append(Shot(name: "range-24h-isp-loss-dark", demo: .ispLoss, dark: true, bottom: false, range: .oneDay))
         out.append(Shot(name: "range-7d-wifi-light", demo: .wifi, dark: false, bottom: false, range: .sevenDays))
         #if os(iOS)
+        // Each chart from its top, then scrolled to its step. All the light ones, then all the dark: a
+        // change of appearance is slow on a CI runner.
+        for (dark, demos) in [(false, [Demo.wifi, .checking, .lanAndISP]), (true, [.ispLoss, .captive, .offline])] {
+            for part in ["chart", "step"] {
+                for demo in demos {
+                    let name = "\(part)-\(demo.rawValue)-\(dark ? "dark" : "light")"
+                    out.append(Shot(name: name, demo: demo, dark: dark, bottom: false, range: .fifteenMinutes,
+                                    chart: part == "chart" ? .open : .detail(name)))
+                }
+            }
+        }
         out.append(Shot(name: "hops-read-wifi-dark", demo: .wifi, dark: true, bottom: true, range: .fifteenMinutes, hopsRead: 19))
         #endif
         // A Diagnostics member, and a new Probe typed as a bare host so the suggestions show.
@@ -92,9 +114,10 @@ final class ScreenshotRun {
         let fm = FileManager.default
         guard let docs = fm.urls(for: .documentDirectory, in: .userDomainMask).first else { return }
         let dir = docs.appendingPathComponent("shots", isDirectory: true)
-        try? fm.removeItem(at: dir)
+        let part = Self.part
+        if part.index == 0 { try? fm.removeItem(at: dir) }
         try? fm.createDirectory(at: dir, withIntermediateDirectories: true)
-        for shot in Self.shots {
+        for shot in part.shots {
             // The range is read through @AppStorage, and Demo seeds Archives only for a long one.
             UserDefaults.standard.set(shot.range.rawValue, forKey: "range")
             for key in [ThemeStore.lightKey, ThemeStore.darkKey] {
@@ -117,6 +140,11 @@ final class ScreenshotRun {
             current = shot
             // Lay out and draw the new state before capturing it; a presentation also has to finish animating.
             try? await Task.sleep(for: .milliseconds(presents ? 2500 : 250))
+            if case .detail = shot.chart {
+                // The chart scrolls itself once it is laid out. Counted from here: a slow first draw
+                // outlasted the wait above, and the shot caught the chart unscrolled.
+                try? await Task.sleep(for: .milliseconds(700))
+            }
             if let png = capture() { try? png.write(to: dir.appendingPathComponent("\(shot.name).png")) }
         }
         fm.createFile(atPath: dir.appendingPathComponent("done").path, contents: nil)
@@ -143,6 +171,7 @@ struct ShotView: View {
         switch run.current?.screen ?? .dashboard {
         case .dashboard: DashboardView(dashboard: run.dashboard, anchorBottom: run.current?.bottom ?? false)
             .environment(\.hopReadingPreview, run.current?.hopsRead)
+            .environment(\.verdictChartPreview, run.current?.chart)
         case .settings: SettingsView()
         case .probes: SettingsView(probesFirst: true)
         case .member(let role):

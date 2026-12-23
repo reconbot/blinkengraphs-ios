@@ -29,8 +29,6 @@ struct DashboardView: View {
         _showingSettings = State(initialValue: showSettings)
     }
 
-    private var worst: Severity { dashboard.findings.map(\.severity).min() ?? .ok }
-
     var body: some View {
         let series = Series.all(dashboard, range: range, palette: palette, aggregate: aggregate)
         let shownLink = chartLink.flatMap { l in dashboard.links.contains { $0.link == l } ? l : nil }
@@ -40,16 +38,14 @@ struct DashboardView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 32) {
                 HStack {
-                    Wordmark(severity: dashboard.diagnosticsOff ? nil : worst)
+                    Wordmark(severity: dashboard.severity)
                     Spacer()
                     Button("Settings", systemImage: "gearshape") { showingSettings = true }
                         .buttonStyle(ChromeButtonStyle())
                 }
                 HStack(alignment: .top, spacing: 32) {
                     VStack(alignment: .leading, spacing: 20) {
-                        VerdictBanner(findings: dashboard.findings, off: dashboard.diagnosticsOff,
-                                      link: dashboard.path.satisfied ? dashboard.path.link.kindName : nil,
-                                      signIn: nil)
+                        VerdictBanner(dashboard: dashboard, signIn: nil)
                         ConnectionChips(path: dashboard.path)
                         if let line = PathLine(layout: dashboard.layout, stats: dashboard.stats, hops: dashboard.hops) {
                             PathCard(line: line, link: dashboard.path.satisfied ? dashboard.path.link.kindName : nil)
