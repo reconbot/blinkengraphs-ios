@@ -11,6 +11,7 @@ settings:
   base:
     SWIFT_VERSION: "6.0"
     MARKETING_VERSION: "4.8.0" # x-release-please-version
+    # testflight.yml replaces this: App Store Connect wants a new build number per upload.
     CURRENT_PROJECT_VERSION: "1"
     # Xcode's recommended settings; set here so its "Update to recommended settings" stops asking.
     DEAD_CODE_STRIPPING: YES
@@ -28,6 +29,9 @@ targets:
     sources:
       - App/Sources
       - App/Assets.xcassets
+      # App Store Connect refuses an upload that uses UserDefaults without declaring why.
+      - path: App/PrivacyInfo.xcprivacy
+        buildPhase: resources
       # Bundled from the pinned spec so defaults and colors match every platform.
       - path: spec/defaults.json
         buildPhase: resources
@@ -75,6 +79,8 @@ targets:
         CFBundleDisplayName: blinkengraphs
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        # Only the system's TLS, which is exempt; without this key every build waits for an answer.
+        ITSAppUsesNonExemptEncryption: false
         UILaunchScreen: {}
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
         # iPad multitasking needs all four, or Xcode warns "All interface orientations must be supported".

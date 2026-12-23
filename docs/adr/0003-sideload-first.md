@@ -1,6 +1,6 @@
 # 3. Sideload first, App Store later
 
-**Status:** accepted
+**Status:** accepted; the move to TestFlight is [ADR 0027](0027-testflight-from-ci.md)
 
 The first builds install from Xcode with free provisioning (a Personal Team). Signing lives in a git-ignored `Config/Local.xcconfig`; CI builds unsigned.
 

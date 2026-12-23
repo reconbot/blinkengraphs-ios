@@ -1,0 +1,13 @@
+# 27. TestFlight from CI, signed in Apple's cloud
+
+**Status:** accepted
+
+With a paid developer account the app can go to TestFlight, as ADR 0003 planned. Every tagged release sends an iOS and a tvOS build there (`.github/workflows/testflight.yml`); a manual run sends any other ref. Setup is in `docs/testflight.md`.
+
+- **Releases, not every push.** TestFlight App Review takes at most [six builds in 24 hours](https://developer.apple.com/help/app-store-connect/test-a-beta-version/invite-external-testers/), and testers get a notification per build. `main-latest` stays for the newest code.
+- **Cloud signing.** `xcodebuild -exportArchive` signs with a certificate Apple holds, using an [App Store Connect API key](https://developer.apple.com/videos/play/wwdc2021/10204/). No certificate or profile is stored or renewed. The key needs the Admin role, so it is guarded as below.
+- **The key is out of reach of repo code.** One job archives, unsigned, and holds no secrets. The second signs and uploads, checks out nothing, and reads the key from the `testflight` environment, which only `main` may use.
+- **An unsigned archive drops entitlements.** The app has none. The first capability that adds one has to change the archive step.
+- **Build numbers are the UTC date, hour and minute** (`261223.21.58`), so they rise whichever workflow ran.
+- **fastlane only uploads.** It waits for processing, sets the test notes and submits to an external group; the runner image includes it.
+- **The bundle ID is `io.github.reconbot.blinkengraphs`**, the prefix the Mac app uses. Apple fixes it at the first upload. A copy installed under another bundle ID is a separate app with its own History.
