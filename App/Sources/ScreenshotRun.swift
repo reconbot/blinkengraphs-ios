@@ -59,7 +59,7 @@ final class ScreenshotRun {
         out.append(Shot(name: "range-7d-wifi-light", demo: .wifi, dark: false, bottom: false, range: .sevenDays))
         #if os(iOS)
         // Every chart from its top, then every one scrolled to its step: a scrolled dashboard stays so.
-        // One appearance each: both took the run past its limit on a slow runner.
+        // One appearance each, to keep the run short.
         let charts: [(Demo, dark: Bool)] = [(.ispLoss, true), (.wifi, false), (.captive, true),
                                             (.checking, false), (.offline, true), (.lanAndISP, false)]
         for part in ["chart", "step"] {
@@ -130,6 +130,11 @@ final class ScreenshotRun {
             current = shot
             // Lay out and draw the new state before capturing it; a presentation also has to finish animating.
             try? await Task.sleep(for: .milliseconds(presents ? 2500 : 250))
+            if case .detail = shot.chart {
+                // The chart scrolls itself once it is laid out. Counted from here: a slow first draw
+                // outlasted the wait above, and the shot caught the chart unscrolled.
+                try? await Task.sleep(for: .milliseconds(700))
+            }
             if let png = capture() { try? png.write(to: dir.appendingPathComponent("\(shot.name).png")) }
         }
         fm.createFile(atPath: dir.appendingPathComponent("done").path, contents: nil)

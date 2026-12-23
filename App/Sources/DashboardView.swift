@@ -282,10 +282,14 @@ struct VerdictBanner: View {
             RoundedRectangle(cornerRadius: radius, style: .continuous)
                 .fill(LinearGradient(colors: [tint.opacity(0.22), tint.opacity(0.06)],
                                      startPoint: .topLeading, endPoint: .bottomTrailing))
-                .background(RoundedRectangle(cornerRadius: radius, style: .continuous).fill(palette.card))
+                .background {
+                    // On the card alone: on the whole banner it is drawn for every label and box in the
+                    // open flow chart, which took 10 s to render in CI and mottled the card.
+                    RoundedRectangle(cornerRadius: radius, style: .continuous).fill(palette.card)
+                        .shadow(color: tint.opacity(scheme == .dark ? 0.35 : 0.15), radius: 18, y: 4)
+                }
         }
         .overlay(RoundedRectangle(cornerRadius: radius, style: .continuous).strokeBorder(tint.opacity(0.55), lineWidth: max(1, palette.borderWidth)))
-        .shadow(color: tint.opacity(scheme == .dark ? 0.35 : 0.15), radius: 18, y: 4)
         .animation(.smooth, value: lead)
     }
 
