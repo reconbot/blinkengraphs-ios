@@ -40,6 +40,15 @@ final class ScreenshotRun {
 
     static var requested: Bool { UserDefaults.standard.bool(forKey: "capture") }
 
+    /// This launch's share of the shots: `-captureParts 3 -capturePart 0` draws the first third, and
+    /// without them one launch draws all. In CI a shot took 1 to 2 s early in a launch and over 30 s
+    /// after 45 others, so the workflow starts afresh between parts.
+    private static var part: (index: Int, shots: ArraySlice<Shot>) {
+        let parts = max(1, UserDefaults.standard.integer(forKey: "captureParts"))
+        let index = min(max(0, UserDefaults.standard.integer(forKey: "capturePart")), parts - 1)
+        return (index, shots[(shots.count * index / parts)..<(shots.count * (index + 1) / parts)])
+    }
+
     /// The order and names the workflow's index expects: scenarios in dark then light, top then
     /// bottom, then the longer ranges, then Settings and its Probes screens in dark then light,
     /// then a few Themes.
@@ -59,7 +68,7 @@ final class ScreenshotRun {
         out.append(Shot(name: "range-7d-wifi-light", demo: .wifi, dark: false, bottom: false, range: .sevenDays))
         #if os(iOS)
         // Each chart from its top, then scrolled to its step. All the light ones, then all the dark: a
-        // change of appearance costs 10 to 35 s on a CI runner, more the later it comes in the run.
+        // change of appearance is slow on a CI runner.
         for (dark, demos) in [(false, [Demo.wifi, .checking, .lanAndISP]), (true, [.ispLoss, .captive, .offline])] {
             for part in ["chart", "step"] {
                 for demo in demos {
@@ -105,9 +114,10 @@ final class ScreenshotRun {
         let fm = FileManager.default
         guard let docs = fm.urls(for: .documentDirectory, in: .userDomainMask).first else { return }
         let dir = docs.appendingPathComponent("shots", isDirectory: true)
-        try? fm.removeItem(at: dir)
+        let part = Self.part
+        if part.index == 0 { try? fm.removeItem(at: dir) }
         try? fm.createDirectory(at: dir, withIntermediateDirectories: true)
-        for shot in Self.shots {
+        for shot in part.shots {
             // The range is read through @AppStorage, and Demo seeds Archives only for a long one.
             UserDefaults.standard.set(shot.range.rawValue, forKey: "range")
             for key in [ThemeStore.lightKey, ThemeStore.darkKey] {

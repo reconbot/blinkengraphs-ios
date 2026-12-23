@@ -72,13 +72,18 @@ jobs:
           docs="$(xcrun simctl get_app_container "$UDID" "$bid" data)/Documents"
           t installed
           mkdir -p out
-          # One launch renders every shot in-process (App/Sources/ScreenshotRun.swift): relaunching and
-          # `simctl io screenshot` cost 5–25 s a shot while the new simulator was still busy.
+          # Each launch renders many shots in-process (App/Sources/ScreenshotRun.swift): relaunching and
+          # `simctl io screenshot` for every shot cost 5–25 s each while the new simulator was still busy.
+          # Three launches, not one: shots slowed from 2 s to over 30 s as a single launch went on.
           shots="$docs/shots"
-          xcrun simctl launch "$UDID" "$bid" -capture YES >/dev/null
-          for _ in $(seq 600); do [ -f "$shots/done" ] && break; sleep 0.5; done
-          [ -f "$shots/done" ] || { echo "::error::The capture run didn't finish in 5 min"; ls -lTtr "$shots"; exit 1; }
-          t captured
+          for part in 0 1 2; do
+            rm -f "$shots/done"
+            xcrun simctl launch --terminate-running-process "$UDID" "$bid" -capture YES -captureParts 3 -capturePart "$part" >/dev/null
+            for _ in $(seq 600); do [ -f "$shots/done" ] && break; sleep 0.5; done
+            [ -f "$shots/done" ] || { echo "::error::Capture part $part didn't finish in 5 min"; ls -lTtr "$shots"; exit 1; }
+            t "captured part $part"
+          done
+          ls -lTtr "$shots"
           cp "$shots"/*.png out/
           # Half size: still sharp on a PR, a quarter of the bytes on the branch. One pass, after capture.
           sips -Z 1311 out/*.png >/dev/null
