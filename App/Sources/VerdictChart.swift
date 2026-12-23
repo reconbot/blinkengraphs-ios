@@ -9,6 +9,9 @@ struct VerdictChart: View {
     let dashboard: Dashboard
     /// The Verdict's own color.
     let tint: Color
+    /// Scrolls the tapped step's graph into view: the chart is about a screen tall, so it is below the fold.
+    var reveal: () -> Void = {}
+    @Environment(\.verdictChartPreview) private var preview
     @State private var tapped: RuleStep.ID?
     @ScaledMetric(relativeTo: .footnote) private var scaledPitch = 44.0
     @ScaledMetric(relativeTo: .caption) private var scaledChip = 94.0
@@ -21,7 +24,10 @@ struct VerdictChart: View {
         VStack(alignment: .leading, spacing: 14) {
             VStack(spacing: 0) {
                 ForEach(chart.rows) { row in
-                    Button { tapped = row.id } label: { label(row, selected: row.id == selected, shape: shape) }
+                    Button {
+                        tapped = row.id
+                        withAnimation(.smooth) { reveal() }
+                    } label: { label(row, selected: row.id == selected, shape: shape) }
                         .buttonStyle(.plain)
                         .accessibilityLabel("\(row.step.check): \(row.spoken)")
                         .accessibilityAddTraits(row.id == selected ? .isSelected : [])
@@ -30,9 +36,19 @@ struct VerdictChart: View {
             }
             .background { routes(chart, shape: shape) }
             .sensoryFeedback(.selection, trigger: selected)
-            if let row = chart.rows.first(where: { $0.id == selected }) { StepDetail(row: row, dashboard: dashboard) }
+            if let row = chart.rows.first(where: { $0.id == selected }) {
+                StepDetail(row: row, dashboard: dashboard).id(Self.detailID)
+            }
+        }
+        .task {
+            guard preview == .detail else { return }
+            // Once it is laid out, or there is nowhere to scroll to.
+            try? await Task.sleep(for: .milliseconds(80))
+            reveal()
         }
     }
+
+    static let detailID = "verdict-step"
 
     private func ink(_ mark: Chart.Mark) -> Color {
         switch mark {

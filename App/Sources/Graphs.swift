@@ -979,11 +979,13 @@ struct NetworksCard: View {
                          + (lossName.map { " · loss on \($0)" } ?? ""))
                         .font(.caption).foregroundStyle(palette.textWeak).lineLimit(1)
                 }
+                // Before the Spacer, which otherwise took half the room and cut the name's row short.
+                .layoutPriority(1)
                 Spacer(minLength: 6)
                 figure(gateway?.rttMs, "gateway")
                 figure(primary?.rttMs, "internet")
                 VStack(alignment: .trailing, spacing: 1) {
-                    Text(state.stats.isEmpty ? "—" : percent(loss)).foregroundStyle(loss > 0 ? palette.loss : palette.text)
+                    Text(state.stats.isEmpty || state.link.interface == "none" ? "—" : percent(loss)).foregroundStyle(loss > 0 ? palette.loss : palette.text)
                     Text("loss").font(.caption2).foregroundStyle(palette.textWeak)
                 }
                 .font(.caption.monospacedDigit())

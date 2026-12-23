@@ -42,51 +42,54 @@ struct DashboardView: View {
             ? Series.all(dashboard, range: range, palette: palette, aggregate: aggregate, link: shownLink, compare: compare)
             : series
         NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 14) {
-                    DeviceTestsBar()
-                    VerdictBanner(dashboard: dashboard, signIn: ProbeConfigSetting.signInURL(probeConfig))
-                    ConnectionChips(path: dashboard.path)
-                    if let line = PathLine(layout: dashboard.layout, stats: dashboard.stats, hops: dashboard.hops) {
-                        PathCard(line: line, link: dashboard.path.satisfied ? dashboard.path.link.kindName : nil)
-                    }
-                    NetworksCard(dashboard: dashboard, selected: shownLink ?? dashboard.path.link, compare: compare) { link in
-                        withAnimation(.smooth) {
-                            chartLink = link == dashboard.path.link ? nil : link
-                            compare = false
+            ScrollViewReader { scroll in
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 14) {
+                        DeviceTestsBar()
+                        VerdictBanner(dashboard: dashboard, signIn: ProbeConfigSetting.signInURL(probeConfig),
+                                      reveal: { scroll.scrollTo(VerdictChart.detailID, anchor: .bottom) })
+                        ConnectionChips(path: dashboard.path)
+                        if let line = PathLine(layout: dashboard.layout, stats: dashboard.stats, hops: dashboard.hops) {
+                            PathCard(line: line, link: dashboard.path.satisfied ? dashboard.path.link.kindName : nil)
                         }
+                        NetworksCard(dashboard: dashboard, selected: shownLink ?? dashboard.path.link, compare: compare) { link in
+                            withAnimation(.smooth) {
+                                chartLink = link == dashboard.path.link ? nil : link
+                                compare = false
+                            }
+                        }
+                        LatencyCard(dashboard: dashboard, series: chart, range: $range, animate: frozen == nil,
+                                    link: shownLink ?? dashboard.path.link, compare: $compare)
+                        ProbeGrid(dashboard: dashboard, series: series)
+                        if !dashboard.publicFamilies.isEmpty {
+                            PublicAddressCard(readings: dashboard.publicAddress, families: dashboard.publicFamilies,
+                                              blocked: dashboard.publicAddressBlocked)
+                        }
+                        ForEach(dashboard.layout.traced.filter { dashboard.hops[$0.probe] != nil }) { entry in
+                            HopTraceCard(title: entry.name, rows: dashboard.hops[entry.probe] ?? [], names: dashboard.hopNames)
+                        }
+                        Footer()
                     }
-                    LatencyCard(dashboard: dashboard, series: chart, range: $range, animate: frozen == nil,
-                                link: shownLink ?? dashboard.path.link, compare: $compare)
-                    ProbeGrid(dashboard: dashboard, series: series)
-                    if !dashboard.publicFamilies.isEmpty {
-                        PublicAddressCard(readings: dashboard.publicAddress, families: dashboard.publicFamilies,
-                                          blocked: dashboard.publicAddressBlocked)
-                    }
-                    ForEach(dashboard.layout.traced.filter { dashboard.hops[$0.probe] != nil }) { entry in
-                        HopTraceCard(title: entry.name, rows: dashboard.hops[entry.probe] ?? [], names: dashboard.hopNames)
-                    }
-                    Footer()
+                    .padding(.horizontal, 16)
+                    .padding(.bottom, 24)
                 }
-                .padding(.horizontal, 16)
-                .padding(.bottom, 24)
-            }
-            // `-anchor bottom` opens scrolled to the end, so screenshots can reach the Hop Traces.
-            .defaultScrollAnchor(anchorBottom ? .bottom : .top)
-            .onScrollPhaseChange { _, phase in
-                frozen = phase.isScrolling ? (frozen ?? self.dashboard) : nil
-            }
-            .background(palette.background.ignoresSafeArea())
-            .toolbar {
-                ToolbarItem(placement: .principal) { Wordmark(severity: dashboard.severity) }
-                ToolbarItemGroup(placement: .topBarTrailing) {
-                    reportMenu
-                    Button("Settings", systemImage: "gearshape") { showingSettings = true }
+                // `-anchor bottom` opens scrolled to the end, so screenshots can reach the Hop Traces.
+                .defaultScrollAnchor(anchorBottom ? .bottom : .top)
+                .onScrollPhaseChange { _, phase in
+                    frozen = phase.isScrolling ? (frozen ?? self.dashboard) : nil
                 }
+                .background(palette.background.ignoresSafeArea())
+                .toolbar {
+                    ToolbarItem(placement: .principal) { Wordmark(severity: dashboard.severity) }
+                    ToolbarItemGroup(placement: .topBarTrailing) {
+                        reportMenu
+                        Button("Settings", systemImage: "gearshape") { showingSettings = true }
+                    }
+                }
+                .toolbarBackground(palette.background, for: .navigationBar)
+                .navigationBarTitleDisplayMode(.inline)
+                .sheet(isPresented: $showingSettings) { SettingsView() }
             }
-            .toolbarBackground(palette.background, for: .navigationBar)
-            .navigationBarTitleDisplayMode(.inline)
-            .sheet(isPresented: $showingSettings) { SettingsView() }
         }
         .tint(palette.color("color.section.network"))
         .sensoryFeedback(trigger: dashboard.severity ?? .ok) { old, new in new < old ? .warning : nil }
@@ -197,6 +200,7 @@ struct VerdictBanner: View {
     let dashboard: Dashboard
     /// Opened by Sign in, shown with a Captive Portal Finding (spec rules/verdict.md).
     let signIn: URL?
+    var reveal: () -> Void = {}
     /// The flow chart under the Verdict is open.
     @State private var expanded = false
     @Environment(\.verdictChartPreview) private var preview
@@ -269,7 +273,7 @@ struct VerdictBanner: View {
                 .tint(tint)
                 .accessibilityHint("Opens the network's sign-in page in Safari")
             }
-            if open, !dashboard.walk.isEmpty { VerdictChart(dashboard: dashboard, tint: tint) }
+            if open, !dashboard.walk.isEmpty { VerdictChart(dashboard: dashboard, tint: tint, reveal: reveal) }
             #endif
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -285,7 +289,7 @@ struct VerdictBanner: View {
         .animation(.smooth, value: lead)
     }
 
-    private var open: Bool { expanded || preview }
+    private var open: Bool { expanded || preview != nil }
 
     private var symbol: String {
         switch dashboard.state {
@@ -299,8 +303,11 @@ struct VerdictBanner: View {
 
 extension EnvironmentValues {
     /// Screenshots only: the Verdict's flow chart open, since CI has no finger.
-    @Entry var verdictChartPreview = false
+    @Entry var verdictChartPreview: VerdictChartPreview?
 }
+
+/// `open` shows the top of the chart, `detail` is scrolled to the selected step's graph.
+enum VerdictChartPreview { case open, detail }
 
 extension FaultDomain {
     /// The banner's label for the domain; Siri says the same.

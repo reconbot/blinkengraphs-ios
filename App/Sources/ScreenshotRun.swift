@@ -33,7 +33,7 @@ final class ScreenshotRun {
         /// The Theme drawn, as both the Light and the Dark Theme; nil is blinkengraphs.
         var theme: String?
         /// The Verdict's flow chart is open.
-        var chart = false
+        var chart: VerdictChartPreview?
         /// The Hop Traces read this many sweeps back.
         var hopsRead: Int?
     }
@@ -61,7 +61,9 @@ final class ScreenshotRun {
         for demo in [Demo.ispLoss, .wifi, .captive, .checking, .offline, .lanAndISP] {
             for dark in [true, false] {
                 out.append(Shot(name: "chart-\(demo.rawValue)-\(dark ? "dark" : "light")", demo: demo, dark: dark, bottom: false,
-                                range: .fifteenMinutes, chart: true))
+                                range: .fifteenMinutes, chart: .open))
+                out.append(Shot(name: "step-\(demo.rawValue)-\(dark ? "dark" : "light")", demo: demo, dark: dark, bottom: false,
+                                range: .fifteenMinutes, chart: .detail))
             }
         }
         out.append(Shot(name: "hops-read-wifi-dark", demo: .wifi, dark: true, bottom: true, range: .fifteenMinutes, hopsRead: 19))
@@ -151,7 +153,7 @@ struct ShotView: View {
         switch run.current?.screen ?? .dashboard {
         case .dashboard: DashboardView(dashboard: run.dashboard, anchorBottom: run.current?.bottom ?? false)
             .environment(\.hopReadingPreview, run.current?.hopsRead)
-            .environment(\.verdictChartPreview, run.current?.chart ?? false)
+            .environment(\.verdictChartPreview, run.current?.chart)
         case .settings: SettingsView()
         case .probes: SettingsView(probesFirst: true)
         case .member(let role):

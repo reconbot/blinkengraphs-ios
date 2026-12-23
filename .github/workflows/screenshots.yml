@@ -101,8 +101,8 @@ jobs:
                                 ("hops-read-wifi-dark", "Hop Traces, one round read")]:
               out.append(f'<td align="center"><img src="{name}.png" width="180"><br><sub>{caption}</sub></td>')
           out += ["</tr></table>", "", "### How the Verdict was reached", "", "<table>"]
-          for look in ("dark", "light"):
-              out.append("<tr>" + "".join(f'<td align="center"><img src="chart-{name}-{look}.png" width="180"><br><sub>{caption}</sub></td>'
+          for part, look in [(p, l) for l in ("dark", "light") for p in ("chart", "step")]:
+              out.append("<tr>" + "".join(f'<td align="center"><img src="{part}-{name}-{look}.png" width="180"><br><sub>{caption}</sub></td>'
                          for name, caption in [("isp-loss", "ISP loss"), ("wifi", "All clear"), ("captive", "Sign-in page"),
                                                ("checking", "Checking"), ("offline", "Offline"), ("lan-and-isp", "Two Findings")]) + "</tr>")
           out += ["</table>", "", "<table>",

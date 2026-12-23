@@ -14,5 +14,5 @@ The chart draws `Snapshot.walk`: fixed steps in the order they are checked, each
 - "LAN unstable", "One IP family" and "DNS problem" light their exit and the walk goes on; two can be lit at once.
 - The tapped step shows one graph of the Probes it read, over the window the Verdict judged. The owner chose it over a small graph per Probe; losses are marks under the lines, because full-height bars hid them.
 - Settling makes the walk and the Verdict differ for seconds. A step firing for less than `sustain_s` is drawn gray with a clock and a dashed route; a Finding held after its step passed keeps its exit outlined. The detail box says which.
-- Rows are at least 44 pt, [Apple's touch target](https://developer.apple.com/design/human-interface-guidelines/accessibility), so the chart is about a screen tall.
+- Rows are at least 44 pt, [Apple's touch target](https://developer.apple.com/design/human-interface-guidelines/accessibility), so the chart is about a screen tall and a tap scrolls the step's graph into view.
 - Apple TV has no chart: its first screen is a monitor, and the remote would need twelve focus stops to cross it.
