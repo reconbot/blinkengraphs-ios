@@ -87,6 +87,17 @@ jobs:
           TAG: ${{ inputs.tag || needs.release-please.outputs.tag }}
         run: gh release upload "$TAG" dist/*.ipa --clobber
 
+  testflight:
+    needs: release-please
+    if: needs.release-please.outputs.created == 'true'
+    permissions:
+      contents: read
+    uses: ./.github/workflows/testflight.yml
+    with:
+      ref: ${{ needs.release-please.outputs.tag }}
+    # A called workflow gets its environment's secrets only when the caller passes secrets on.
+    secrets: inherit
+
   screenshots:
     needs: [release-please, publish]
     if: ${{ !cancelled() && needs.publish.result == 'success' && (needs.release-please.outputs.created == 'true' || inputs.tag) }}

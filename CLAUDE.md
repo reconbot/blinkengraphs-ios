@@ -32,4 +32,6 @@ Never force-push `main` once the repo has a release.
 
 Release PRs (release-please) merge only after the owner has reviewed them and said so. Feature PRs merge when tests pass.
 
+TestFlight: each release uploads the iOS and tvOS builds (`testflight.yml`, ADR 0027); setup and failures are in `docs/testflight.md`.
+
 Releases: release-please cuts them from Conventional Commits and writes the version into `project.yml` `MARKETING_VERSION`. `release-as` in `release-please-config.json` pins the next version; remove it once that release is out.

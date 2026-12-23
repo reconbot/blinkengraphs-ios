@@ -1,0 +1,156 @@
+name: testflight
+# Signed iOS and tvOS builds to TestFlight (ADR 0027; setup in docs/testflight.md).
+# release.yml calls this for each release; run it by hand to send any other ref.
+on:
+  workflow_call:
+    inputs:
+      ref:
+        type: string
+        required: true
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: Branch, tag or commit to send
+        default: main
+        required: true
+  # Archives only, so a change that breaks a device build shows before a release.
+  pull_request:
+    paths:
+      - .github/workflows/testflight.yml
+      - project.yml
+      - Config/**
+      - App/PrivacyInfo.xcprivacy
+      - App/Assets.xcassets/**
+
+permissions:
+  contents: read
+
+jobs:
+  # Runs the repo's code and build tools, so it holds no secrets. The upload job runs none of them.
+  archive:
+    if: github.event_name == 'pull_request' || vars.APPLE_TEAM_ID != ''
+    strategy:
+      fail-fast: false
+      matrix:
+        platform: [iOS, tvOS]
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ inputs.ref || github.sha }}
+          submodules: true
+          persist-credentials: false
+      - run: brew install xcodegen
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: "1"
+      - run: xcodegen generate
+      # Unsigned: a signed archive needs a development certificate, and a fresh runner would make a
+      # new one each run until Apple's limit. The export signs instead. It can do so only while the
+      # app has no entitlements, which an unsigned archive drops.
+      - name: Archive
+        env:
+          PLATFORM: ${{ matrix.platform }}
+        run: |
+          # UTC date.hour.minute: always rises, whichever workflow ran it.
+          build="$(date -u +%y%m%d.%-H.%-M)"
+          xcodebuild archive -quiet -project Blinkengraphs.xcodeproj -scheme Blinkengraphs \
+            -configuration Release -destination "generic/platform=$PLATFORM" \
+            -archivePath "$RUNNER_TEMP/Blinkengraphs.xcarchive" \
+            CURRENT_PROJECT_VERSION="$build" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY=""
+          app="$RUNNER_TEMP/Blinkengraphs.xcarchive/Products/Applications/Blinkengraphs.app"
+          plutil -p "$app/Info.plist"
+          plutil -lint "$app/PrivacyInfo.xcprivacy"
+          # upload-artifact drops symlinks and file modes; tar keeps them.
+          tar -czf archive.tgz -C "$RUNNER_TEMP" Blinkengraphs.xcarchive
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: archive-${{ matrix.platform }}
+          path: archive.tgz
+          retention-days: 7
+
+  upload:
+    needs: archive
+    if: github.event_name != 'pull_request'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { platform: iOS, fastlane: ios }
+          - { platform: tvOS, fastlane: appletvos }
+    runs-on: macos-latest
+    timeout-minutes: 90
+    environment: testflight
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: archive-${{ matrix.platform }}
+      - run: tar -xzf archive.tgz
+      - name: Write the App Store Connect API key
+        env:
+          KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+        run: |
+          for name in KEY_ID ISSUER_ID KEY_P8; do
+            [ -n "${!name}" ] || { echo "::error::Secret ASC_$name is not set in the testflight environment (docs/testflight.md)"; exit 1; }
+          done
+          umask 077
+          printf '%s\n' "$KEY_P8" > "$RUNNER_TEMP/key.p8"
+          # The key file fastlane reads: https://docs.fastlane.tools/app-store-connect-api/
+          jq -n '{key_id: env.KEY_ID, issuer_id: env.ISSUER_ID, key: env.KEY_P8, in_house: false}' > "$RUNNER_TEMP/key.json"
+      # Apple holds the distribution certificate and signs in its cloud, so none is stored here.
+      - name: Sign and export
+        env:
+          TEAM_ID: ${{ vars.APPLE_TEAM_ID }}
+          KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+        run: |
+          options="$RUNNER_TEMP/ExportOptions.plist"
+          plutil -create xml1 "$options"
+          plutil -insert method -string app-store-connect "$options"
+          plutil -insert destination -string export "$options"
+          plutil -insert signingStyle -string automatic "$options"
+          plutil -insert teamID -string "$TEAM_ID" "$options"
+          plutil -insert manageAppVersionAndBuildNumber -bool NO "$options"
+          xcodebuild -exportArchive -archivePath Blinkengraphs.xcarchive -exportPath export \
+            -exportOptionsPlist "$options" -allowProvisioningUpdates \
+            -authenticationKeyPath "$RUNNER_TEMP/key.p8" \
+            -authenticationKeyID "$KEY_ID" -authenticationKeyIssuerID "$ISSUER_ID"
+      - name: What to test
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          REF: ${{ inputs.ref }}
+        run: |
+          # A release's notes without the screenshots, link targets and commit hashes; else the ref.
+          if gh release view "$REF" --json body --jq .body > body.md 2>/dev/null; then
+            sed -e '/<!-- screenshots -->/,$d' body.md \
+              | sed -E -e 's/ \(\[[0-9a-f]{7}\]\([^)]*\)\)//g' -e 's/\[([^]]*)\]\([^)]*\)/\1/g' -e 's/^#+ //' \
+              | cat -s > notes.txt
+          else
+            echo "Build of $REF" > notes.txt
+          fi
+          cat notes.txt
+      # Waits for Apple to process the build, which can take most of an hour.
+      - name: Upload to TestFlight
+        env:
+          PILOT_API_KEY_PATH: ${{ runner.temp }}/key.json
+          PILOT_PLATFORM: ${{ matrix.fastlane }}
+          PILOT_WAIT_PROCESSING_TIMEOUT_DURATION: "3600"
+          GROUP: ${{ vars.TESTFLIGHT_EXTERNAL_GROUP }}
+          FASTLANE_SKIP_UPDATE_CHECK: "1"
+          FASTLANE_OPT_OUT_USAGE: "1"
+        run: |
+          PILOT_CHANGELOG="$(cat notes.txt)"
+          PILOT_IPA="$(ls export/*.ipa)"
+          export PILOT_CHANGELOG PILOT_IPA
+          # Internal testers get every build by the group's automatic distribution. A named external
+          # group also submits the build to TestFlight App Review.
+          if [ -n "$GROUP" ]; then
+            export PILOT_GROUPS="$GROUP" PILOT_DISTRIBUTE_EXTERNAL=true
+          fi
+          fastlane run upload_to_testflight
+      - if: always()
+        run: rm -f "$RUNNER_TEMP/key.p8" "$RUNNER_TEMP/key.json"
