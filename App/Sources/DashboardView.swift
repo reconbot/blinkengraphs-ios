@@ -33,9 +33,6 @@ struct DashboardView: View {
     /// The chart shows the first internet Probe on every Link instead (ADR 0014).
     @State private var compare = false
 
-    /// `Severity` sorts most severe first.
-    private var worst: Severity { dashboard.findings.map(\.severity).min() ?? .ok }
-
     var body: some View {
         let dashboard = frozen ?? self.dashboard
         // Once per refresh. The Probe cards always show the default-route Link, like the Verdict.
@@ -48,9 +45,7 @@ struct DashboardView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
                     DeviceTestsBar()
-                    VerdictBanner(findings: dashboard.findings, off: dashboard.diagnosticsOff,
-                                  link: dashboard.path.satisfied ? dashboard.path.link.kindName : nil,
-                                  signIn: ProbeConfigSetting.signInURL(probeConfig))
+                    VerdictBanner(dashboard: dashboard, signIn: ProbeConfigSetting.signInURL(probeConfig))
                     ConnectionChips(path: dashboard.path)
                     if let line = PathLine(layout: dashboard.layout, stats: dashboard.stats, hops: dashboard.hops) {
                         PathCard(line: line, link: dashboard.path.satisfied ? dashboard.path.link.kindName : nil)
@@ -83,7 +78,7 @@ struct DashboardView: View {
             }
             .background(palette.background.ignoresSafeArea())
             .toolbar {
-                ToolbarItem(placement: .principal) { Wordmark(severity: dashboard.diagnosticsOff ? nil : worst) }
+                ToolbarItem(placement: .principal) { Wordmark(severity: dashboard.severity) }
                 ToolbarItemGroup(placement: .topBarTrailing) {
                     reportMenu
                     Button("Settings", systemImage: "gearshape") { showingSettings = true }
@@ -94,7 +89,7 @@ struct DashboardView: View {
             .sheet(isPresented: $showingSettings) { SettingsView() }
         }
         .tint(palette.color("color.section.network"))
-        .sensoryFeedback(trigger: worst) { old, new in new < old ? .warning : nil }
+        .sensoryFeedback(trigger: dashboard.severity ?? .ok) { old, new in new < old ? .warning : nil }
     }
 
     private var reportMenu: some View {
@@ -144,7 +139,7 @@ struct DashboardView: View {
 
 /// The name with a status LED that blinks while probes run.
 struct Wordmark: View {
-    /// Nil with Diagnostics off: there is no Verdict to color it (spec rules/probe-group.md, "Off").
+    /// Nil while the Verdict judges nothing: Diagnostics off, Paused or Checking.
     let severity: Severity?
     @Environment(\.palette) private var palette
 
@@ -199,39 +194,51 @@ private struct DeviceTestsBar: View {
 // MARK: - Verdict
 
 struct VerdictBanner: View {
-    let findings: [Finding]
-    /// Diagnostics is off, so there is no Verdict (spec rules/probe-group.md, "Off").
-    let off: Bool
-    /// The Link the Verdict speaks for: the default route.
-    let link: String?
+    let dashboard: Dashboard
     /// Opened by Sign in, shown with a Captive Portal Finding (spec rules/verdict.md).
     let signIn: URL?
+    /// The flow chart under the Verdict is open.
+    @State private var expanded = false
+    @Environment(\.verdictChartPreview) private var preview
     @Environment(\.palette) private var palette
     @Environment(\.colorScheme) private var scheme
 
     var body: some View {
+        let findings = dashboard.findings, off = dashboard.diagnosticsOff
+        // The Link the Verdict speaks for: the default route.
+        let link = dashboard.path.satisfied ? dashboard.path.link.kindName : nil
         let lead = findings.min { $0.severity < $1.severity }
         let rest = findings.filter { $0 != lead }
-        let tint = off ? palette.textWeak : palette.severity(lead?.severity ?? .ok)
+        let tint = dashboard.severity.map(palette.severity) ?? palette.textWeak
         let radius = palette.cardRadius + 2
         let portal = off ? nil : signIn.flatMap { url in findings.contains { $0.domain == .captivePortal } ? url : nil }
         VStack(alignment: .leading, spacing: 12) {
-            VStack(alignment: .leading, spacing: 10) {
+            let summary = VStack(alignment: .leading, spacing: 10) {
                 HStack(alignment: .top, spacing: 12) {
-                    Image(systemName: off ? "pause.circle" : icon(lead?.severity ?? .ok))
+                    Image(systemName: symbol)
                         .font(.title2.weight(.semibold))
                         .foregroundStyle(tint)
                         .symbolEffect(.pulse, isActive: lead?.severity == .crit)
                     VStack(alignment: .leading, spacing: 3) {
-                        Text([link, lead.map { $0.domain == .clear ? "Verdict" : $0.domain.name } ?? "Verdict"]
+                        Text([link, lead.map { $0.rule == nil || !dashboard.state.isVerdict ? "Verdict" : $0.domain.name } ?? "Verdict"]
                             .compactMap { $0 }.joined(separator: " · "))
                             .font(.caption.weight(.semibold)).textCase(.uppercase).tracking(0.8)
                             .foregroundStyle(tint)
                         Text(off ? "Diagnostics off" : lead?.headline ?? "Measuring…")
                             .font(.system(.title3, design: palette.design, weight: .semibold))
                             .foregroundStyle(palette.text)
+                            .multilineTextAlignment(.leading)
                             .fixedSize(horizontal: false, vertical: true)
                     }
+                    #if os(iOS)
+                    if !dashboard.walk.isEmpty {
+                        Spacer(minLength: 0)
+                        Image(systemName: "chevron.down")
+                            .font(.footnote.weight(.bold)).foregroundStyle(tint)
+                            .rotationEffect(.degrees(open ? 180 : 0))
+                            .padding(.top, 4)
+                    }
+                    #endif
                 }
                 ForEach(Array(rest.enumerated()), id: \.offset) { _, f in
                     Label(f.headline, systemImage: icon(f.severity))
@@ -240,6 +247,17 @@ struct VerdictBanner: View {
                 }
             }
             .accessibilityElement(children: .combine)
+            #if os(iOS)
+            if dashboard.walk.isEmpty {
+                summary
+            } else {
+                Button { withAnimation(.smooth) { expanded.toggle() } } label: { summary.contentShape(Rectangle()) }
+                    .buttonStyle(.plain)
+                    .accessibilityHint(open ? "Hides how the Verdict was reached" : "Shows how the Verdict was reached")
+            }
+            #else
+            summary
+            #endif
             #if os(iOS)
             if let portal {
                 // Opens in Safari, where the portal answers the plain-HTTP request with its page.
@@ -251,6 +269,7 @@ struct VerdictBanner: View {
                 .tint(tint)
                 .accessibilityHint("Opens the network's sign-in page in Safari")
             }
+            if open, !dashboard.walk.isEmpty { VerdictChart(dashboard: dashboard, tint: tint) }
             #endif
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -265,6 +284,22 @@ struct VerdictBanner: View {
         .shadow(color: tint.opacity(scheme == .dark ? 0.35 : 0.15), radius: 18, y: 4)
         .animation(.smooth, value: lead)
     }
+
+    private var open: Bool { expanded || preview }
+
+    private var symbol: String {
+        switch dashboard.state {
+        case .off: "pause.circle"
+        case .paused: "pause.circle.fill"
+        case .checking: "ellipsis.circle.fill"
+        case .offline, .judged: icon(dashboard.severity ?? .ok)
+        }
+    }
+}
+
+extension EnvironmentValues {
+    /// Screenshots only: the Verdict's flow chart open, since CI has no finger.
+    @Entry var verdictChartPreview = false
 }
 
 extension FaultDomain {
@@ -283,6 +318,7 @@ extension FaultDomain {
         case .captivePortal: "Captive portal"
         case .clear: "All clear"
         case .paused: "Paused"
+        case .checking: "Checking"
         }
     }
 }

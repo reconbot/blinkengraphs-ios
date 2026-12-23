@@ -65,7 +65,7 @@ enum NetworkCheck {
         let link = d.path.satisfied ? d.path.link.displayName : nil
         switch lead.domain {
         case .clear: return link.map { "All clear on \($0)." } ?? "All clear."
-        case .paused: return "Still measuring. Try again in a few seconds."
+        case .paused, .checking: return "Still measuring. Try again in a few seconds."
         default:
             let head = [link, lead.domain.name].compactMap { $0 }.joined(separator: ", ")
             let rest = sorted.dropFirst().map(\.headline)

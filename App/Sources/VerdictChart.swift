@@ -1,0 +1,363 @@
+#if os(iOS)
+import BlinkengraphsCore
+import SwiftUI
+
+/// How the Verdict was reached, as a flow chart: every step in the order it is checked, the way the
+/// walk took drawn thick, and what the tapped step read below (ADR 0026). The steps, their order and
+/// their exits are the kit's, so the chart can't show a route the Verdict didn't take.
+struct VerdictChart: View {
+    let dashboard: Dashboard
+    /// The Verdict's own color.
+    let tint: Color
+    @State private var tapped: RuleStep.ID?
+    @ScaledMetric(relativeTo: .footnote) private var scaledPitch = 44.0
+    @ScaledMetric(relativeTo: .caption) private var scaledChip = 94.0
+    @Environment(\.palette) private var palette
+
+    var body: some View {
+        let chart = Chart(dashboard)
+        let selected = tapped ?? chart.deciding
+        let shape = Metrics(pitch: max(44, scaledPitch), chip: min(scaledChip, 130), rows: chart.rows.count)
+        VStack(alignment: .leading, spacing: 14) {
+            VStack(spacing: 0) {
+                ForEach(chart.rows) { row in
+                    Button { tapped = row.id } label: { label(row, selected: row.id == selected, shape: shape) }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("\(row.step.check): \(row.spoken)")
+                        .accessibilityAddTraits(row.id == selected ? .isSelected : [])
+                }
+                verdict(chart, shape: shape)
+            }
+            .background { routes(chart, shape: shape) }
+            .sensoryFeedback(.selection, trigger: selected)
+            if let row = chart.rows.first(where: { $0.id == selected }) { StepDetail(row: row, dashboard: dashboard) }
+        }
+    }
+
+    private func ink(_ mark: Chart.Mark) -> Color {
+        switch mark {
+        case .passed: palette.severity(.ok)
+        case .fired(let severity): severity.map(palette.severity) ?? palette.textWeak
+        case .pending, .notMeasured, .notReached: palette.textWeak
+        }
+    }
+
+    private func label(_ row: Chart.Row, selected: Bool, shape: Metrics) -> some View {
+        let color = ink(row.mark)
+        let box = RoundedRectangle(cornerRadius: 9, style: .continuous)
+        let reached = row.mark != .notReached
+        return HStack(spacing: 0) {
+            HStack(spacing: 8) {
+                Image(systemName: row.mark.symbol).foregroundStyle(color).font(.subheadline)
+                    .frame(width: 18)
+                Text(row.step.check)
+                    .fontWeight(row.fires ? .semibold : .medium)
+                    .foregroundStyle(reached ? palette.text : palette.textWeak)
+                    .lineLimit(1).minimumScaleFactor(0.65)
+                Spacer(minLength: 0)
+            }
+            .font(.footnote)
+            .padding(.horizontal, Metrics.inset)
+            .frame(height: shape.box)
+            .background(box.fill(palette.background.opacity(reached ? 0.75 : 0.3)))
+            .overlay {
+                box.strokeBorder(reached ? color.opacity(0.8) : palette.textWeak.opacity(0.4),
+                                 style: StrokeStyle(lineWidth: 1, dash: reached && row.mark != .notMeasured ? [] : [3, 3]))
+            }
+            .overlay { if selected { box.inset(by: -3).stroke(palette.text, lineWidth: 2) } }
+            Color.clear.frame(width: Metrics.gap)
+            Text(row.exitLabel)
+                .font(.caption.weight(row.fires ? .bold : .regular))
+                .foregroundStyle(row.fires && row.mark != .pending ? palette.background : palette.textWeak)
+                .lineLimit(1).minimumScaleFactor(0.6)
+                .padding(.horizontal, 6)
+                .frame(width: shape.chip, height: shape.box - 6)
+                .background(Capsule().fill(row.fires && row.mark != .pending ? color : palette.background.opacity(0.75)))
+                .overlay { Capsule().strokeBorder(row.held ? tint : row.fires ? color : palette.cardEdge, lineWidth: 1) }
+                .padding(.trailing, Metrics.gutter)
+        }
+        .frame(height: shape.pitch)
+        .contentShape(Rectangle())
+    }
+
+    private func verdict(_ chart: Chart, shape: Metrics) -> some View {
+        let box = RoundedRectangle(cornerRadius: shape.box / 2, style: .continuous)
+        return HStack(spacing: 6) {
+            Text("Verdict").fontWeight(.bold)
+            Text(chart.summary)
+            Spacer(minLength: 0)
+        }
+        .font(.subheadline)
+        .foregroundStyle(palette.text)
+        .lineLimit(1).minimumScaleFactor(0.7)
+        .padding(.horizontal, 14)
+        .frame(height: shape.box + 4)
+        .background(box.fill(tint.opacity(0.25)).background(box.fill(palette.card)))
+        .overlay { box.strokeBorder(tint, lineWidth: 2) }
+        .padding(.trailing, Metrics.gutter + 10)
+        .frame(height: shape.pitch)
+        .accessibilityElement(children: .combine)
+    }
+
+    /// The lines, under the boxes: first every way out, thin, then the way taken.
+    private func routes(_ chart: Chart, shape: Metrics) -> some View {
+        let weak = palette.textWeak, faint = weak.opacity(0.45)
+        let inks = chart.rows.map { ink($0.mark) }
+        return Canvas { ctx, size in
+            let rail = size.width - 2, chipEnd = size.width - Metrics.gutter, chipStart = chipEnd - shape.chip
+            let spine = Metrics.inset + 9, half = shape.box / 2
+            let dns = chart.rows.firstIndex { $0.id == .dns }
+
+            func stroke(_ points: [CGPoint], _ color: Color, taken: Bool, dashed: Bool = false) {
+                var path = Path()
+                path.addLines(points)
+                ctx.stroke(path, with: .color(color), style: StrokeStyle(lineWidth: taken ? 3 : 1, lineCap: .round, lineJoin: .round,
+                                                                          dash: dashed ? [2, 5] : []))
+            }
+            /// A head ending at `tip`; `toward` is the way it points.
+            func arrow(_ tip: CGPoint, toward: CGVector, _ color: Color) {
+                let back = CGPoint(x: tip.x - toward.dx * 7, y: tip.y - toward.dy * 7)
+                var head = Path()
+                head.addLines([tip, CGPoint(x: back.x + toward.dy * 5, y: back.y + toward.dx * 5),
+                               CGPoint(x: back.x - toward.dy * 5, y: back.y - toward.dx * 5)])
+                head.closeSubpath()
+                ctx.fill(head, with: .color(color))
+            }
+
+            // The shared way past the other Internet steps to DNS, and each step's way to its exit.
+            if let dns, let first = chart.rows.firstIndex(where: { $0.step.exit == .dns }) {
+                let join = shape.y(dns) - shape.pitch / 2
+                stroke([CGPoint(x: chipEnd, y: shape.y(first)), CGPoint(x: rail, y: shape.y(first)),
+                        CGPoint(x: rail, y: join), CGPoint(x: spine, y: join)], faint, taken: false)
+            }
+            for (i, row) in chart.rows.enumerated() {
+                let y = shape.y(i)
+                stroke([CGPoint(x: chipStart - Metrics.gap, y: y), CGPoint(x: chipStart, y: y)], faint, taken: false)
+                if row.step.exit == .dns { stroke([CGPoint(x: chipEnd, y: y), CGPoint(x: rail, y: y)], faint, taken: false) }
+                // On down the spine.
+                let below = [CGPoint(x: spine, y: y + half), CGPoint(x: spine, y: shape.y(i + 1) - half)]
+                if row.goesOn {
+                    // A step that fired without ending the walk colors its exit, not the way on.
+                    let on = row.mark == .passed ? inks[i] : weak
+                    stroke(below, on, taken: true)
+                    arrow(below[1], toward: CGVector(dx: 0, dy: 1), on)
+                } else {
+                    stroke(below, faint, taken: false)
+                }
+            }
+            for (i, row) in chart.rows.enumerated() where row.fires {
+                let color = inks[i], y = shape.y(i), dashed = row.mark == .pending
+                stroke([CGPoint(x: chipStart - Metrics.gap, y: y), CGPoint(x: chipStart - 5, y: y)], color, taken: true, dashed: dashed)
+                arrow(CGPoint(x: chipStart, y: y), toward: CGVector(dx: 1, dy: 0), color)
+                switch row.step.exit {
+                case .next: break
+                case .dns:
+                    guard let dns else { break }
+                    let join = shape.y(dns) - shape.pitch / 2, end = CGPoint(x: spine, y: shape.y(dns) - half)
+                    stroke([CGPoint(x: chipEnd, y: y), CGPoint(x: rail, y: y), CGPoint(x: rail, y: join),
+                            CGPoint(x: spine, y: join), end], color, taken: true, dashed: dashed)
+                    arrow(end, toward: CGVector(dx: 0, dy: 1), color)
+                case .verdict:
+                    let end = CGPoint(x: size.width - Metrics.gutter - 10, y: shape.y(chart.rows.count))
+                    stroke([CGPoint(x: chipEnd, y: y), CGPoint(x: rail, y: y), CGPoint(x: rail, y: end.y),
+                            CGPoint(x: end.x + 5, y: end.y)], color, taken: true, dashed: dashed)
+                    arrow(end, toward: CGVector(dx: -1, dy: 0), color)
+                }
+            }
+        }
+        .accessibilityHidden(true)
+    }
+
+    /// Every row is `pitch` tall, so the Canvas finds a row's middle without measuring views.
+    private struct Metrics {
+        /// At least Apple's 44 pt touch target.
+        var pitch: CGFloat
+        var chip: CGFloat
+        var rows: Int
+        var box: CGFloat { pitch - 14 }
+        static let gap: CGFloat = 20, gutter: CGFloat = 14, inset: CGFloat = 8
+
+        func y(_ row: Int) -> CGFloat { (CGFloat(row) + 0.5) * pitch }
+    }
+}
+
+extension VerdictChart {
+    /// The kit's walk with Settling's part in it: a step can fire before the Verdict says so, and the
+    /// Verdict keeps a Finding a while after its step passes.
+    struct Chart {
+        enum Mark: Equatable {
+            case passed
+            /// Firing and in the Verdict. Without a severity it is Paused or Checking, which judge nothing.
+            case fired(Severity?)
+            /// Firing, but not for `sustain_s` yet.
+            case pending
+            /// Reached, with nothing to check.
+            case notMeasured
+            /// The walk ended or turned off before it.
+            case notReached
+
+            /// Each differs in shape, not only in color.
+            var symbol: String {
+                switch self {
+                case .passed: "checkmark.circle.fill"
+                case .fired(let severity):
+                    severity.map { $0 == .crit ? "xmark.circle.fill" : "exclamationmark.circle.fill" } ?? "ellipsis.circle.fill"
+                case .pending: "clock"
+                case .notMeasured: "questionmark.circle.dashed"
+                case .notReached: "minus.circle"
+                }
+            }
+        }
+
+        struct Row: Identifiable {
+            var step: RuleStep
+            var mark: Mark
+            /// Its step passes now, but Settling still holds its Finding in the Verdict.
+            var held: Bool
+            /// The walk went from it to the step below.
+            var goesOn: Bool
+            var id: RuleStep.ID { step.id }
+            var fires: Bool { step.outcome == .fired }
+            var exitLabel: String { step.id.exitLabel }
+
+            var spoken: String {
+                let word = switch mark {
+                case .passed: "passed"
+                case .fired: exitLabel
+                case .pending: "\(exitLabel), not certain yet"
+                case .notMeasured: "not measured"
+                case .notReached: "not checked"
+                }
+                return held ? "\(word), \(exitLabel) still in the Verdict" : word
+            }
+        }
+
+        var rows: [Row] = []
+        /// Opens selected: the step behind the Verdict's first Finding, or the last one with nothing wrong.
+        var deciding = RuleStep.ID.dns
+        /// The exits the Verdict names.
+        var summary: String
+
+        init(_ d: Dashboard) {
+            let shown = d.findings.compactMap(\.rule?.step)
+            var bypassing = false
+            // iOS measures no upload, CPU, memory or disk (ADR 0014).
+            for step in d.walk where ![.upload, .cpu, .memory, .disk].contains(step.id) {
+                if step.id == .dns { bypassing = false }
+                let fires = step.outcome == .fired
+                let mark: Mark = switch step.outcome {
+                case .passed: .passed
+                case .fired where !shown.contains(step.id): .pending
+                case .fired: .fired(d.state.isVerdict ? step.finding?.severity : nil)
+                case .skipped: bypassing ? .notReached : .notMeasured
+                case .unreached: .notReached
+                }
+                rows.append(Row(step: step, mark: mark, held: !fires && shown.contains(step.id),
+                                goesOn: mark != .notReached && !(fires && step.exit != .next)))
+                if fires && step.exit == .dns { bypassing = true }
+            }
+            if let first = shown.first { deciding = first }
+            let labels = shown.map(\.exitLabel)
+            summary = labels.isEmpty ? d.findings.first?.headline ?? "" : labels.joined(separator: ", ")
+        }
+    }
+}
+
+extension RuleStep.ID {
+    /// What the Verdict says when the step fires, in a word or two.
+    fileprivate var exitLabel: String {
+        switch self {
+        case .measuring: "Paused"
+        case .connection: "Offline"
+        case .evidence: "Checking"
+        case .gateway: "Wi-Fi or LAN"
+        case .lan: "LAN unstable"
+        case .signIn: "Sign-in page"
+        case .families: "One IP family"
+        case .internet: "Unreachable"
+        case .ping: "Ping filtered"
+        case .isp: "ISP problem"
+        case .hosts: "One host"
+        case .upload: "Upload full"
+        case .dns: "DNS problem"
+        case .cpu, .memory, .disk: "This device"
+        }
+    }
+}
+
+/// What the selected step read: each Probe's latest results, loss and latency, then the comparison
+/// the step made. As tall for a step with no Probe as for one with four, so the screen holds still
+/// while a person taps down the chart.
+private struct StepDetail: View {
+    let row: VerdictChart.Chart.Row
+    let dashboard: Dashboard
+    @ScaledMetric(relativeTo: .caption) private var height = 176.0
+    @Environment(\.palette) private var palette
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(row.step.check).font(.footnote.weight(.semibold)).foregroundStyle(palette.text)
+            ForEach(row.step.reads, id: \.probe) { read in
+                let stats = dashboard.stats[read.probe]
+                HStack(spacing: 8) {
+                    Text(read.probe.url).font(.caption.monospaced()).foregroundStyle(palette.textWeak)
+                        .lineLimit(1).truncationMode(.middle)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    ReadSpark(results: dashboard.window[read.probe] ?? [], now: dashboard.now,
+                              span: dashboard.windowSeconds(read.probe))
+                        .frame(width: 64, height: 14)
+                    Text(stats.map { "\(percent($0.loss)) · \(ms($0.rttMs)) ms" } ?? "no result")
+                        .font(.caption.weight(.semibold)).monospacedDigit()
+                        .foregroundStyle((stats?.loss ?? 0) > 0 ? palette.loss : palette.text)
+                        .lineLimit(1).fixedSize()
+                }
+                .accessibilityElement(children: .combine)
+            }
+            Text(detail).font(.caption).foregroundStyle(palette.textWeak)
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
+        }
+        .padding(12)
+        .frame(maxWidth: .infinity, minHeight: height, alignment: .topLeading)
+        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(palette.background))
+    }
+
+    private var detail: String {
+        let timing = SpecResources.defaults.verdict
+        let settling: String? = row.mark == .pending
+            ? "It has to last \(Int(timing.sustainS)) s before the Verdict says so."
+            : row.held ? "The Verdict says it until this has passed for \(Int(timing.holdS)) s." : nil
+        let text = row.step.detail.prefix(1).uppercased() + row.step.detail.dropFirst()
+        return [text + ".", settling].compactMap { $0 }.joined(separator: " ")
+    }
+}
+
+/// A Probe's results over its stats window: a line through the replies, a tick for each loss.
+private struct ReadSpark: View {
+    let results: [ProbeResult]
+    let now: Double
+    let span: Double
+    @Environment(\.palette) private var palette
+
+    var body: some View {
+        let line = palette.textWeak, loss = palette.loss
+        Canvas { ctx, size in
+            let top = max(results.compactMap(\.rttMs).max() ?? 1, 1)
+            var path = Path(), open = false
+            for r in results.sorted(by: { $0.at < $1.at }) {
+                let x = size.width * (1 - min(max((now - r.at) / max(span, 1), 0), 1))
+                if let rtt = r.rttMs {
+                    let point = CGPoint(x: x, y: 1 + (size.height - 2) * (1 - rtt / top))
+                    if open { path.addLine(to: point) } else { path.move(to: point) }
+                    open = true
+                } else {
+                    ctx.fill(Path(CGRect(x: x - 0.75, y: 0, width: 1.5, height: size.height)), with: .color(loss))
+                    open = false
+                }
+            }
+            ctx.stroke(path, with: .color(line), lineWidth: 1)
+        }
+        .accessibilityHidden(true)
+    }
+}
+#endif

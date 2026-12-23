@@ -100,7 +100,12 @@ jobs:
                                 ("range-7d-wifi-light", "7d, Wi-Fi"),
                                 ("hops-read-wifi-dark", "Hop Traces, one round read")]:
               out.append(f'<td align="center"><img src="{name}.png" width="180"><br><sub>{caption}</sub></td>')
-          out += ["</tr></table>", "", "<table>",
+          out += ["</tr></table>", "", "### How the Verdict was reached", "", "<table>"]
+          for look in ("dark", "light"):
+              out.append("<tr>" + "".join(f'<td align="center"><img src="chart-{name}-{look}.png" width="180"><br><sub>{caption}</sub></td>'
+                         for name, caption in [("isp-loss", "ISP loss"), ("wifi", "All clear"), ("captive", "Sign-in page"),
+                                               ("checking", "Checking"), ("offline", "Offline"), ("lan-and-isp", "Two Findings")]) + "</tr>")
+          out += ["</table>", "", "<table>",
                   "<tr><th></th>" + "".join(f"<th>{look}</th>" for look in ("dark", "light")) + "</tr>"]
           for name, caption in [("settings", "Settings"), ("probes", "Probes"),
                                 ("probe-edit", "A Diagnostics member"), ("probe-new", "New Probe, suggestions")]:

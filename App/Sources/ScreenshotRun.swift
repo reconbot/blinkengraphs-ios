@@ -32,6 +32,8 @@ final class ScreenshotRun {
         var screen = Screen.dashboard
         /// The Theme drawn, as both the Light and the Dark Theme; nil is blinkengraphs.
         var theme: String?
+        /// The Verdict's flow chart is open.
+        var chart = false
         /// The Hop Traces read this many sweeps back.
         var hopsRead: Int?
     }
@@ -56,6 +58,12 @@ final class ScreenshotRun {
         out.append(Shot(name: "range-24h-isp-loss-dark", demo: .ispLoss, dark: true, bottom: false, range: .oneDay))
         out.append(Shot(name: "range-7d-wifi-light", demo: .wifi, dark: false, bottom: false, range: .sevenDays))
         #if os(iOS)
+        for demo in [Demo.ispLoss, .wifi, .captive, .checking, .offline, .lanAndISP] {
+            for dark in [true, false] {
+                out.append(Shot(name: "chart-\(demo.rawValue)-\(dark ? "dark" : "light")", demo: demo, dark: dark, bottom: false,
+                                range: .fifteenMinutes, chart: true))
+            }
+        }
         out.append(Shot(name: "hops-read-wifi-dark", demo: .wifi, dark: true, bottom: true, range: .fifteenMinutes, hopsRead: 19))
         #endif
         // A Diagnostics member, and a new Probe typed as a bare host so the suggestions show.
@@ -143,6 +151,7 @@ struct ShotView: View {
         switch run.current?.screen ?? .dashboard {
         case .dashboard: DashboardView(dashboard: run.dashboard, anchorBottom: run.current?.bottom ?? false)
             .environment(\.hopReadingPreview, run.current?.hopsRead)
+            .environment(\.verdictChartPreview, run.current?.chart ?? false)
         case .settings: SettingsView()
         case .probes: SettingsView(probesFirst: true)
         case .member(let role):

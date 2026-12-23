@@ -17,7 +17,7 @@ final class Monitor {
 
     var dashboard: Dashboard {
         let snapshot = engine.snapshot
-        return Dashboard(findings: snapshot.findings, diagnosticsOff: snapshot.diagnosticsOff, stats: snapshot.stats,
+        return Dashboard(findings: snapshot.findings, state: snapshot.state, walk: snapshot.walk, stats: snapshot.stats,
                          notSent: snapshot.notSent, path: path, hops: snapshot.hops, hopNames: engine.hopNames,
                          window: snapshot.window, now: engine.now, history: engine.history, schedule: engine.schedule,
                          layout: layout, live: true, captivePortal: snapshot.captivePortal,
