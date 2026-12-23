@@ -306,8 +306,8 @@ extension EnvironmentValues {
     @Entry var verdictChartPreview: VerdictChartPreview?
 }
 
-/// `open` shows the top of the chart, `detail` is scrolled to the selected step's graph.
-enum VerdictChartPreview { case open, detail }
+/// `open` shows the top of the chart; `detail` scrolls to the selected step's graph, once per shot name.
+enum VerdictChartPreview: Equatable { case open, detail(String) }
 
 extension FaultDomain {
     /// The banner's label for the domain; Siri says the same.

@@ -40,8 +40,8 @@ struct VerdictChart: View {
                 StepDetail(row: row, dashboard: dashboard).id(Self.detailID)
             }
         }
-        .task {
-            guard preview == .detail else { return }
+        .task(id: preview) {
+            guard case .detail = preview else { return }
             // Once it is laid out, or there is nowhere to scroll to.
             try? await Task.sleep(for: .milliseconds(80))
             reveal()

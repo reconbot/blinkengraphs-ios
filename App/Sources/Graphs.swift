@@ -982,14 +982,17 @@ struct NetworksCard: View {
                 // Before the Spacer, which otherwise took half the room and cut the name's row short.
                 .layoutPriority(1)
                 Spacer(minLength: 6)
-                figure(gateway?.rttMs, "gateway")
-                figure(primary?.rttMs, "internet")
-                VStack(alignment: .trailing, spacing: 1) {
-                    Text(state.stats.isEmpty || state.link.interface == "none" ? "—" : percent(loss)).foregroundStyle(loss > 0 ? palette.loss : palette.text)
-                    Text("loss").font(.caption2).foregroundStyle(palette.textWeak)
+                // Closer than the row's spacing, for "Cellular" and "your traffic" to fit beside them.
+                HStack(spacing: 4) {
+                    figure(gateway?.rttMs, "gateway")
+                    figure(primary?.rttMs, "internet")
+                    VStack(alignment: .trailing, spacing: 1) {
+                        Text(state.stats.isEmpty || state.link.interface == "none" ? "—" : percent(loss)).foregroundStyle(loss > 0 ? palette.loss : palette.text)
+                        Text("loss").font(.caption2).foregroundStyle(palette.textWeak)
+                    }
+                    .font(.caption.monospacedDigit())
+                    .frame(width: 40 * Platform.textScale, alignment: .trailing)
                 }
-                .font(.caption.monospacedDigit())
-                .frame(width: 40 * Platform.textScale, alignment: .trailing)
             }
             .padding(.vertical, 8)
             .padding(.horizontal, 6)

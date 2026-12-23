@@ -58,12 +58,14 @@ final class ScreenshotRun {
         out.append(Shot(name: "range-24h-isp-loss-dark", demo: .ispLoss, dark: true, bottom: false, range: .oneDay))
         out.append(Shot(name: "range-7d-wifi-light", demo: .wifi, dark: false, bottom: false, range: .sevenDays))
         #if os(iOS)
-        for demo in [Demo.ispLoss, .wifi, .captive, .checking, .offline, .lanAndISP] {
-            for dark in [true, false] {
-                out.append(Shot(name: "chart-\(demo.rawValue)-\(dark ? "dark" : "light")", demo: demo, dark: dark, bottom: false,
-                                range: .fifteenMinutes, chart: .open))
-                out.append(Shot(name: "step-\(demo.rawValue)-\(dark ? "dark" : "light")", demo: demo, dark: dark, bottom: false,
-                                range: .fifteenMinutes, chart: .detail))
+        // Every chart from its top, then every one scrolled to its step: a scrolled dashboard stays so.
+        for part in ["chart", "step"] {
+            for demo in [Demo.ispLoss, .wifi, .captive, .checking, .offline, .lanAndISP] {
+                for dark in [true, false] {
+                    let name = "\(part)-\(demo.rawValue)-\(dark ? "dark" : "light")"
+                    out.append(Shot(name: name, demo: demo, dark: dark, bottom: false, range: .fifteenMinutes,
+                                    chart: part == "chart" ? .open : .detail(name)))
+                }
             }
         }
         out.append(Shot(name: "hops-read-wifi-dark", demo: .wifi, dark: true, bottom: true, range: .fifteenMinutes, hopsRead: 19))
