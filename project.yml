@@ -19,7 +19,7 @@ packages:
   # scripts/kit-vectors.sh reads this pin.
   BlinkengraphsKit:
     url: https://github.com/reconbot/blinkengraphs-kit
-    revision: 691c0a3cfcefb44f56e9c5eb8a2c1c81cb5c928c
+    revision: 4691ca79f4d8c52e07703392ecaf727d06c18676
 targets:
   Blinkengraphs:
     type: application

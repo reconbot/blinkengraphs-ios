@@ -31,7 +31,7 @@ enum Demo: String, CaseIterable {
 
     @MainActor
     func dashboard(defaults: Defaults = SpecResources.defaults, now: Double = 1_800_000_000) -> Dashboard {
-        var rng = SplitMix64(seed: UInt64(rawValue.hashValueStable))
+        var rng = SplitMix64(seed: rawValue.seed)
         var d = Dashboard(path: path, now: now)
         // Raw for the range shown; the screenshot of 1h needs an hour, the others 15 minutes.
         let rawSpan = Self.launchRange == .oneHour ? 3600.0 : 900
@@ -219,7 +219,7 @@ enum Demo: String, CaseIterable {
     /// from the second hop on, so the graphs show where it began.
     private var hops: (v4: [HopRow]?, v6: [HopRow], names: [String: String]) {
         let window = SpecResources.defaults.hopTrace.hopWindow
-        var rng = SplitMix64(seed: UInt64(rawValue.hashValueStable))
+        var rng = SplitMix64(seed: rawValue.seed)
         func table(_ path: [(addr: String?, ms: Double)], loss: Double = 0) -> [HopRow] {
             var trace = HopTrace(hopWindow: window)
             for sweep in 0..<window {
@@ -270,5 +270,5 @@ struct SplitMix64 {
 
 private extension String {
     /// `hashValue` changes per launch; screenshots need the same seed every run.
-    var hashValueStable: Int { utf8.reduce(5381) { ($0 << 5) &+ $0 &+ Int($1) } }
+    var seed: UInt64 { utf8.reduce(5381) { ($0 << 5) &+ $0 &+ UInt64($1) } }
 }

@@ -285,41 +285,63 @@ extension RuleStep.ID {
     }
 }
 
-/// What the selected step read: each Probe's latest results, loss and latency, then the comparison
-/// the step made. As tall for a step with no Probe as for one with four, so the screen holds still
-/// while a person taps down the chart.
+/// What the selected step read: one graph of its Probes, a row for each, then the comparison the
+/// step made. One height for every step, so the screen holds still while a person taps down the
+/// chart; the graph takes the room that fewer rows leave.
 private struct StepDetail: View {
     let row: VerdictChart.Chart.Row
     let dashboard: Dashboard
-    @ScaledMetric(relativeTo: .caption) private var height = 176.0
+    /// Five rows, the most a step reads, under a graph that is still readable.
+    @ScaledMetric(relativeTo: .caption) private var height = 300.0
     @Environment(\.palette) private var palette
 
+    private struct Reading: Identifiable {
+        var probe: Probe
+        var name: String
+        var color: Color
+        var stats: ProbeStats?
+        var results: [ProbeResult]
+        var id: Probe { probe }
+    }
+
     var body: some View {
+        let readings = row.step.reads.map { read in
+            // The same color as the Probe's line on the Latency card.
+            let slot = dashboard.layout.entries.first { $0.probe == read.probe }?.slot ?? 0
+            return Reading(probe: read.probe, name: read.role.shortName, color: palette.series(slot),
+                           stats: dashboard.stats[read.probe], results: dashboard.window[read.probe] ?? [])
+        }
         VStack(alignment: .leading, spacing: 8) {
             Text(row.step.check).font(.footnote.weight(.semibold)).foregroundStyle(palette.text)
-            ForEach(row.step.reads, id: \.probe) { read in
-                let stats = dashboard.stats[read.probe]
-                HStack(spacing: 8) {
-                    Text(read.probe.url).font(.caption.monospaced()).foregroundStyle(palette.textWeak)
-                        .lineLimit(1).truncationMode(.middle)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                    ReadSpark(results: dashboard.window[read.probe] ?? [], now: dashboard.now,
-                              span: dashboard.windowSeconds(read.probe))
-                        .frame(width: 64, height: 14)
-                    Text(stats.map { "\(percent($0.loss)) · \(ms($0.rttMs)) ms" } ?? "no result")
-                        .font(.caption.weight(.semibold)).monospacedDigit()
-                        .foregroundStyle((stats?.loss ?? 0) > 0 ? palette.loss : palette.text)
-                        .lineLimit(1).fixedSize()
-                }
-                .accessibilityElement(children: .combine)
+            if !readings.isEmpty {
+                StepGraph(lines: readings.map { .init(color: $0.color, results: $0.results) }, now: dashboard.now,
+                          span: readings.map { dashboard.windowSeconds($0.probe) }.max() ?? 30)
+                VStack(spacing: 5) { ForEach(readings, content: line) }
             }
             Text(detail).font(.caption).foregroundStyle(palette.textWeak)
                 .fixedSize(horizontal: false, vertical: true)
-            Spacer(minLength: 0)
         }
         .padding(12)
-        .frame(maxWidth: .infinity, minHeight: height, alignment: .topLeading)
+        .frame(maxWidth: .infinity, alignment: .topLeading)
+        .frame(height: height, alignment: .topLeading)
         .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(palette.background))
+    }
+
+    private func line(_ r: Reading) -> some View {
+        HStack(spacing: 8) {
+            Circle().fill(r.color).frame(width: 8, height: 8)
+            Text(r.name).foregroundStyle(palette.text)
+            Spacer(minLength: 0)
+            if let stats = r.stats {
+                Text("\(percent(stats.loss)) lost").foregroundStyle(stats.loss > 0 ? palette.loss : palette.textWeak)
+                Text("\(ms(stats.rttMs)) ms").foregroundStyle(palette.text).fontWeight(.semibold)
+                    .frame(minWidth: 52, alignment: .trailing)
+            } else {
+                Text("no result").foregroundStyle(palette.textWeak)
+            }
+        }
+        .font(.caption).monospacedDigit().lineLimit(1)
+        .accessibilityElement(children: .combine)
     }
 
     private var detail: String {
@@ -332,31 +354,84 @@ private struct StepDetail: View {
     }
 }
 
-/// A Probe's results over its stats window: a line through the replies, a tick for each loss.
-private struct ReadSpark: View {
-    let results: [ProbeResult]
+extension Role {
+    /// A Diagnostics member's name in a narrow row.
+    fileprivate var shortName: String {
+        switch self {
+        case .icmpIP4: "IPv4 · ICMP"
+        case .icmpIP6: "IPv6 · ICMP"
+        case .httpsIP4: "IPv4 · HTTPS"
+        case .httpsIP6: "IPv6 · HTTPS"
+        default: title
+        }
+    }
+}
+
+/// A step's Probes over the stats window the Verdict judged, on one scale. Losses are marks in a
+/// strip under the lines, so they never cut through them.
+private struct StepGraph: View {
+    struct Line {
+        var color: Color
+        var results: [ProbeResult]
+    }
+
+    let lines: [Line]
     let now: Double
     let span: Double
     @Environment(\.palette) private var palette
 
     var body: some View {
-        let line = palette.textWeak, loss = palette.loss
-        Canvas { ctx, size in
-            let top = max(results.compactMap(\.rttMs).max() ?? 1, 1)
-            var path = Path(), open = false
-            for r in results.sorted(by: { $0.at < $1.at }) {
-                let x = size.width * (1 - min(max((now - r.at) / max(span, 1), 0), 1))
-                if let rtt = r.rttMs {
-                    let point = CGPoint(x: x, y: 1 + (size.height - 2) * (1 - rtt / top))
-                    if open { path.addLine(to: point) } else { path.move(to: point) }
-                    open = true
-                } else {
-                    ctx.fill(Path(CGRect(x: x - 0.75, y: 0, width: 1.5, height: size.height)), with: .color(loss))
-                    open = false
+        let peak = lines.flatMap(\.results).compactMap(\.rttMs).max()
+        let top = GraphScale.niceCeiling(max(peak ?? 0, 1) * 1.1)
+        let grid = palette.cardEdge, loss = palette.loss, width = palette.lineWidth, lines = lines, now = now, span = span
+        VStack(spacing: 2) {
+            Canvas { ctx, size in
+                let strip = 6.0, plot = CGRect(x: 0, y: 1, width: size.width, height: max(1, size.height - strip - 5))
+                for y in [plot.minY, plot.midY, plot.maxY] {
+                    ctx.stroke(Path { $0.move(to: CGPoint(x: 0, y: y)); $0.addLine(to: CGPoint(x: size.width, y: y)) },
+                               with: .color(grid), lineWidth: 0.5)
+                }
+                let x = { (at: Double) in size.width * (1 - min(max((now - at) / max(span, 1), 0), 1)) }
+                for line in lines {
+                    var path = Path(), run: [CGPoint] = []
+                    func end() {
+                        if run.count > 1 {
+                            path.addLines(run)
+                        } else if let p = run.first {
+                            ctx.fill(Path(ellipseIn: CGRect(x: p.x - 2, y: p.y - 2, width: 4, height: 4)), with: .color(line.color))
+                        }
+                        run = []
+                    }
+                    for r in line.results.sorted(by: { $0.at < $1.at }) {
+                        if let rtt = r.rttMs {
+                            run.append(CGPoint(x: x(r.at), y: plot.maxY - plot.height * min(rtt / top, 1)))
+                        } else {
+                            end()
+                            let mark = CGRect(x: min(max(x(r.at) - 1.5, 0), size.width - 3), y: size.height - strip, width: 3, height: strip)
+                            ctx.fill(Path(roundedRect: mark, cornerRadius: 1), with: .color(loss))
+                        }
+                    }
+                    end()
+                    ctx.stroke(path, with: .color(line.color), style: StrokeStyle(lineWidth: width, lineCap: .round, lineJoin: .round))
                 }
             }
-            ctx.stroke(path, with: .color(line), lineWidth: 1)
+            .overlay(alignment: .topLeading) {
+                if peak != nil {
+                    Text("\(Int(top)) ms").padding(.horizontal, 3).background(palette.background.opacity(0.8)).padding(.top, 2)
+                }
+            }
+            .overlay {
+                if lines.allSatisfy(\.results.isEmpty) { Text("No results yet").font(.footnote) }
+            }
+            HStack {
+                Text("\(Int(span)) s ago")
+                Spacer()
+                Text("now")
+            }
         }
+        .font(.caption2).foregroundStyle(palette.textWeak).monospacedDigit()
+        .frame(maxHeight: .infinity)
+        // The rows under it say it in numbers.
         .accessibilityHidden(true)
     }
 }
