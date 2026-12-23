@@ -365,7 +365,9 @@ private struct StepDetail: View {
         let settling: String? = row.mark == .pending
             ? "It has to last \(Int(timing.sustainS)) s before the Verdict says so."
             : row.held ? "The Verdict says it until this has passed for \(Int(timing.holdS)) s." : nil
-        let text = row.step.detail.prefix(1).uppercased() + row.step.detail.dropFirst()
+        let raw = row.step.detail
+        // A sentence gets its capital; a Probe's address ("dns://system 0% lost") stays as typed.
+        let text = raw.prefix { $0 != " " }.contains("://") ? raw : raw.prefix(1).uppercased() + raw.dropFirst()
         return [text + ".", settling].compactMap { $0 }.joined(separator: " ")
     }
 }
