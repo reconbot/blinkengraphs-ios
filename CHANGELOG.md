@@ -1,5 +1,17 @@
 # Changelog
 
+## [4.8.0](https://github.com/reconbot/blinkengraphs-ios/compare/v4.7.0...v4.8.0) (2026-12-23)
+
+
+### Features
+
+* the Verdict opens into a flow chart, and is never green unmeasured ([#83](https://github.com/reconbot/blinkengraphs-ios/issues/83)) ([aefe845](https://github.com/reconbot/blinkengraphs-ios/commit/aefe845e23ac8b32024325a45364725e2f961862))
+
+
+### Bug Fixes
+
+* a Probe's address keeps its case under the flow chart ([#85](https://github.com/reconbot/blinkengraphs-ios/issues/85)) ([4e55071](https://github.com/reconbot/blinkengraphs-ios/commit/4e5507118eff1dbbcd1de65315e92c5a47b93fbf))
+
 ## [4.7.0](https://github.com/reconbot/blinkengraphs-ios/compare/v4.6.0...v4.7.0) (2026-12-22)
 
 
