@@ -34,6 +34,8 @@ struct Dashboard: Sendable {
     var publicAddress: [IPFamily: PublicAddressReading] = [:]
     /// Every measured Link, the default-route one first, each judged on its own Probes.
     var links: [Measurements.LinkState] = []
+    /// The Links that are up, by the adapter name a Probe's `via` takes.
+    var adapters: [String: Link] = [:]
     /// A cellular Link is there but the user hasn't turned on measuring it.
     var unmeasuredCellular = false
 
@@ -47,6 +49,14 @@ struct Dashboard: Sendable {
     func period(_ probe: Probe) -> Double? {
         guard live else { return nil }
         return schedule.first { $0.probe == probe }.map { Double($0.intervalMs) / 1000 }
+    }
+
+    /// The adapter `probe` is set to, when it isn't connected: the Probe then sends nothing.
+    func missingAdapter(_ probe: Probe) -> String? { probe.via.flatMap { adapters[$0] == nil ? $0 : nil } }
+
+    /// The Hop Traces to show: those with hops, and those that say why they have none.
+    var traces: [ProbeLayout.Entry] {
+        layout.traced.filter { hops[$0.probe] != nil || (live && missingAdapter($0.probe) != nil) }
     }
 
     /// The first graphed Probe past the Gateway: what "internet" means in the Networks strip
@@ -69,8 +79,11 @@ extension ProbeLayout.Entry {
         }
     }
 
-    /// What the Probe sends, beside its name: `ICMP`, `TCP 443`, `DNS`, `HTTPS`.
-    var kind: String {
+    /// What the Probe sends, beside its name: `ICMP`, `TCP 443`, `DNS`, `HTTPS`, and the adapter it
+    /// is set to: `ICMP · Cellular`.
+    var kind: String { [sends, probe.via].compactMap { $0 }.joined(separator: " · ") }
+
+    private var sends: String {
         switch probe.scheme {
         case .tcp: "TCP \(probe.port.map(String.init) ?? "")"
         case .dns: probe.recordType == "A" ? "DNS" : "DNS \(probe.recordType)"

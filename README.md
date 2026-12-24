@@ -42,7 +42,7 @@ The same app runs on Apple TV (tvOS 18 or later), over Ethernet or Wi-Fi, to dia
 - **Networks:** every network the phone is on, each judged on its own: the one carrying your traffic first, then Wi-Fi or cellular beside it. Tap one to chart it ([ADR 0017](docs/adr/0017-every-active-link-measured.md)).
 - **Latency:** a gping-style chart with one line per graphed Probe (the Gateway, and Cloudflare by ping and HTTPS over IPv4 and IPv6) and a loss strip, or Compare networks: one Probe on every network. Ranges are 1m, 15m, 1h, 24h, 7d and All, and each point shows p95 by default. Time the app was closed is shaded as Paused.
 - **Probes:** ping, HTTPS, TCP and DNS, one card per host with sparklines. A Probe that sent nothing says why: denied by Local Network Privacy, no address, or no route.
-- **Hop Trace:** mtr-style, with router names, a latency graph per hop that shows where a spike began, and each run of silent hops folded into one line.
+- **Hop Trace:** mtr-style, on your current connection or one you pick, with router names, a latency graph per hop that shows where a spike began, and each run of silent hops folded into one line.
 - **Public Address:** your IPv4 and IPv6 as the internet sees them, from a DNS and an HTTPS lookup, flagged when the two disagree.
 - **Siri:** "Check the network with blinkengraphs" says the Verdict without opening the app. With the app closed it measures for about 8 s first ([ADR 0024](docs/adr/0024-verdict-live-activity-and-siri.md)).
 - **Device tests:** Settings → Device tests records real use for a report you copy and paste back ([ADR 0025](docs/adr/0025-device-tests.md)).

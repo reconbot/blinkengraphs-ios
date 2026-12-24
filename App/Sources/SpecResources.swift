@@ -1,4 +1,5 @@
 import BlinkengraphsCore
+import BlinkengraphsNet
 import Foundation
 
 enum SpecResources {
@@ -20,11 +21,18 @@ enum SpecResources {
         .flatMap { try? Data(contentsOf: $0) }
         .flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: String] }?["."] ?? "unknown"
 
-    /// The Probes iOS can run (ADR 0014): no local Probes, no `via`, a Hop Trace by ICMP only, and
-    /// DNS record types this app knows the number of.
+    /// The Probes iOS can run (ADR 0014): no local Probes, a `via` that is one of
+    /// `Platform.adapters`, a Hop Trace by ICMP only, and DNS record types this app knows the number of.
     static func supports(_ probe: Probe) -> Bool {
-        !probe.scheme.isLocal && probe.via == nil && probe.traceTCPPort == nil
+        !probe.scheme.isLocal && takesVia(probe) && probe.traceTCPPort == nil
             && (probe.scheme != .dns || DNSRecord.code(probe.recordType) != nil)
+    }
+
+    /// Whether the engine can send `probe` where its `via` says. A Public Address is looked up on
+    /// the default route only.
+    static func takesVia(_ probe: Probe) -> Bool {
+        guard let via = probe.via else { return true }
+        return probe.scheme != .public && Platform.adapters.contains { $0.rawValue == via }
     }
 
     private static func load<T>(_ name: String, _ decode: (Data) throws -> T) -> T {
@@ -45,7 +53,7 @@ enum ProbeConfigSetting {
     static let key = "probeConfig"
 
     /// Made whole against the defaults (spec rules/probe-group.md): one Diagnostics member per
-    /// role, each group listing a URL once. iOS follows the default route only (ADR 0014).
+    /// role, each group listing a URL once. iOS Diagnostics follows the default route (ADR 0014).
     static func decode(_ json: String) -> ProbeConfig {
         let defaults = SpecResources.defaults
         guard !json.isEmpty, var config = try? JSONDecoder().decode(ProbeConfig.self, from: Data(json.utf8))

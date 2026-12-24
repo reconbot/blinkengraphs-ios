@@ -86,6 +86,7 @@ final class ScreenshotRun {
         let screens: [(String, Screen)] = [
             ("settings", .settings), ("probes", .probes),
             ("probe-edit", .member(.httpsIP4)), ("probe-new", .newProbe("example.com")),
+            ("probe-trace-via", .newProbe("trace://1.1.1.1?via=\(Platform.adapters[1].rawValue)")),
         ]
         for dark in [true, false] {
             for (name, screen) in screens {

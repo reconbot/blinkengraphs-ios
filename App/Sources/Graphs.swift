@@ -92,9 +92,12 @@ struct Series: Identifiable {
         let link = link ?? d.path.link
         let graphed = d.layout.graphed
         return graphed.compactMap { entry in
+            // One set to an adapter has History on that Link alone; another Link's chart leaves it out.
+            let own = entry.probe.via.flatMap { d.adapters[$0] }
+            if let own, own != link, link != d.path.link { return nil }
             // Two Probes of one host share its label; what they send tells them apart.
             let shared = graphed.filter { $0.label == entry.label }.count > 1
-            return line(entry.probe, on: link, color: palette.series(entry.slot),
+            return line(entry.probe, on: own ?? link, color: palette.series(entry.slot),
                         label: shared ? "\(entry.name) · \(entry.kind)" : entry.name, keep: d.live)
         }
     }
@@ -155,7 +158,7 @@ struct LatencyCard: View {
                 }
             VStack(spacing: 2) {
                 ForEach(all) { s in
-                    LegendRow(series: s, jitter: s.link == dashboard.path.link ? dashboard.stats[s.probe]?.jitterMs : nil,
+                    LegendRow(series: s, jitter: s.link == dashboard.path.link || s.probe.via != nil ? dashboard.stats[s.probe]?.jitterMs : nil,
                               hidden: hidden.contains(s.label))
                         .contentShape(Rectangle())
                         .onTapGesture {
@@ -619,7 +622,7 @@ private struct ProbeCard: View {
             switch why {
             case .denied: Text("LAN denied").foregroundStyle(palette.severity(.warn))
             case .unresolved: Text("No address").foregroundStyle(palette.severity(.warn))
-            case .unreachable: Text("No route").foregroundStyle(palette.textWeak)
+            case .unreachable: Text(dashboard.missingAdapter(p) == nil ? "No route" : "Not connected").foregroundStyle(palette.textWeak)
             }
         } else if let s = dashboard.stats[p] {
             HStack(spacing: 6) {
@@ -664,6 +667,8 @@ struct HopTraceCard: View {
     let title: String
     let rows: [HopRow]
     let names: [String: String]
+    /// The adapter the trace is set to, while it isn't connected.
+    var missing: String?
     /// Seconds between sweeps, for the graphs to slide at; nil holds them at the newest (fixed demo data).
     var period: Double?
     @State private var reading: HopReading?
@@ -680,44 +685,48 @@ struct HopTraceCard: View {
         Card(title: "Hop Trace", accent: palette.color("color.section.network")) {
             Text(title).font(.caption).foregroundStyle(palette.textWeak).lineLimit(1).truncationMode(.middle)
         } content: {
-            Grid(alignment: .trailing, horizontalSpacing: 10, verticalSpacing: 8) {
-                GridRow {
-                    Text("#")
-                    Text("Host").gridColumnAlignment(.leading)
-                    Text("Loss"); Text("Avg"); Text("Best"); Text("Wrst")
-                }
-                .font(.caption2.weight(.semibold))
-                .foregroundStyle(palette.textWeak)
-                ForEach(lines, id: \.ttl) { line in
-                    switch line {
-                    case .hop(let row):
-                        GridRow {
-                            Text("\(row.ttl)").foregroundStyle(palette.textWeak)
-                            host(row, top: top, window: window, shown: shown)
-                            Text(row.addr == nil ? "" : percent(row.loss))
-                                .foregroundStyle(row.loss > 0 ? palette.loss : palette.textWeak)
-                            Text(ms(row.avgMs)); Text(ms(row.bestMs)); Text(ms(row.worstMs))
-                        }
-                        .foregroundStyle(palette.text)
-                    case .silent(let ttls):
-                        GridRow {
-                            Text("hops \(ttls.lowerBound)–\(ttls.upperBound) · no reply")
-                                .foregroundStyle(palette.textWeak)
-                                .gridCellColumns(6)
-                                .gridCellAnchor(.leading)
+            if let missing {
+                Text("\(missing) isn't connected.").font(.footnote).foregroundStyle(palette.textWeak)
+            } else {
+                Grid(alignment: .trailing, horizontalSpacing: 10, verticalSpacing: 8) {
+                    GridRow {
+                        Text("#")
+                        Text("Host").gridColumnAlignment(.leading)
+                        Text("Loss"); Text("Avg"); Text("Best"); Text("Wrst")
+                    }
+                    .font(.caption2.weight(.semibold))
+                    .foregroundStyle(palette.textWeak)
+                    ForEach(lines, id: \.ttl) { line in
+                        switch line {
+                        case .hop(let row):
+                            GridRow {
+                                Text("\(row.ttl)").foregroundStyle(palette.textWeak)
+                                host(row, top: top, window: window, shown: shown)
+                                Text(row.addr == nil ? "" : percent(row.loss))
+                                    .foregroundStyle(row.loss > 0 ? palette.loss : palette.textWeak)
+                                Text(ms(row.avgMs)); Text(ms(row.bestMs)); Text(ms(row.worstMs))
+                            }
+                            .foregroundStyle(palette.text)
+                        case .silent(let ttls):
+                            GridRow {
+                                Text("hops \(ttls.lowerBound)–\(ttls.upperBound) · no reply")
+                                    .foregroundStyle(palette.textWeak)
+                                    .gridCellColumns(6)
+                                    .gridCellAnchor(.leading)
+                            }
                         }
                     }
                 }
+                .font(.caption)
+                .monospacedDigit()
+                .onChange(of: rows.map(\.rtts), initial: true) {
+                    guard let period else { return }
+                    motion.update(Dictionary(rows.map { ($0.ttl, $0.rtts) }) { a, _ in a },
+                                  at: Date().timeIntervalSince1970, period: period, window: window)
+                }
+                Text("\(shown?.when ?? "Each graph: last \(window) rounds"), 0–\(ms(top)) ms")
+                    .font(.caption2).foregroundStyle(palette.textWeak)
             }
-            .font(.caption)
-            .monospacedDigit()
-            .onChange(of: rows.map(\.rtts), initial: true) {
-                guard let period else { return }
-                motion.update(Dictionary(rows.map { ($0.ttl, $0.rtts) }) { a, _ in a },
-                              at: Date().timeIntervalSince1970, period: period, window: window)
-            }
-            Text("\(shown?.when ?? "Each graph: last \(window) rounds"), 0–\(ms(top)) ms")
-                .font(.caption2).foregroundStyle(palette.textWeak)
         }
     }
 

@@ -10,6 +10,6 @@ Spec 5 measures several Links at once (spec `rules/history.md`, "Links"; `docs/h
 - **Gateway identity:** spec 6.1.0 adds the Gateway's MAC address to a Link's identity where a platform can read it without extra privileges. iOS can't: it has no public ARP table API. iOS names the Gateway by its IP address alone, as the spec allows, so two networks behind the same Gateway address share History.
 - **Through a VPN:** the tunnel has no Gateway, so its Verdict takes the Gateway Probe of the Link carrying it (decision 1 in `docs/plan-spec-5.md`). A Target the tunnel doesn't route is skipped on it: an unbound UDP `connect` and `getsockname` name the interface the OS would use (decision 6). A VPN that sets `includeAllNetworks` or `enforceRoutes` may still capture the pinned Probes; the app can't see those flags.
 - **The Verdict speaks for the default-route Link.** Each other Link gets its own Findings from its own Probes, for the Networks strip.
-- **Not yet:** Hop Traces run on the default-route Link only.
+- **Hop Traces run on one Link:** the default route's, or the one the trace's `via` names (ADR 0034). A sweep is up to 30 packets, too many to repeat on every Link.
 
 Unverified on a device: that pinned Probes leave by cellular while Wi-Fi is the default route, the errno a per-app cellular switch produces, and the data cost the setting quotes. The nine device tests in the research note settle them.
