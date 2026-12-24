@@ -101,7 +101,7 @@ jobs:
       contents: read
     uses: ./.github/workflows/testflight.yml
     with:
-      ref: ${{ needs.release-please.outputs.tag }}
+      tag: ${{ needs.release-please.outputs.tag }}
     # A called workflow gets its environment's secrets only when the caller passes secrets on.
     secrets: inherit
 

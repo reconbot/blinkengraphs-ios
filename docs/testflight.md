@@ -1,6 +1,6 @@
 # TestFlight
 
-Each release sends an iPhone/iPad build and an Apple TV build to TestFlight ([ADR 0027](adr/0027-testflight-from-ci.md)). To send anything else, run [the testflight workflow](https://github.com/reconbot/blinkengraphs-ios/actions/workflows/testflight.yml) from `main` with a branch, tag or commit. Until `APPLE_TEAM_ID` is set, nothing is sent.
+Each release sends an iPhone/iPad build and an Apple TV build to TestFlight ([ADR 0027](adr/0027-testflight-from-ci.md)). Nothing else is sent. To retry a release whose upload failed, run [the testflight workflow](https://github.com/reconbot/blinkengraphs-ios/actions/workflows/testflight.yml) from `main` with its tag. Until `APPLE_TEAM_ID` is set, nothing is sent.
 
 ## Setup, once
 
@@ -19,7 +19,7 @@ The Account Holder does these in order.
    | `ASC_KEY_P8` | the whole text of the `.p8` file |
 
 6. **Team ID.** In [Settings → Variables](https://github.com/reconbot/blinkengraphs-ios/settings/variables/actions), add the repository variable `APPLE_TEAM_ID`, from [Membership details](https://developer.apple.com/account#MembershipDetailsCard). This turns uploads on.
-7. **Try it.** Run the workflow on `main`.
+7. **Try it.** Merge the open release PR, or run the workflow with an existing release's tag (v4.9.0 or later).
 
 ## Outside testers
 

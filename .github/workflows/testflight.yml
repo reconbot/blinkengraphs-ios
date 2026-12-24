@@ -1,17 +1,16 @@
 name: testflight
 # Signed iOS and tvOS builds to TestFlight (ADR 0027; setup in docs/testflight.md).
-# release.yml calls this for each release; run it by hand to send any other ref.
+# release.yml calls this for each release; run it by hand only to retry one. Nothing else is sent.
 on:
   workflow_call:
     inputs:
-      ref:
+      tag:
         type: string
         required: true
   workflow_dispatch:
     inputs:
-      ref:
-        description: Branch, tag or commit to send
-        default: main
+      tag:
+        description: Release tag to send again, such as v4.9.0
         required: true
   # Archives only, so a change that breaks a device build shows before a release.
   pull_request:
@@ -26,9 +25,24 @@ permissions:
   contents: read
 
 jobs:
+  # Refuses anything but a published release: a branch, a commit, a bare tag, the rolling main-latest.
+  release:
+    if: github.event_name != 'pull_request' && vars.APPLE_TEAM_ID != ''
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          published=$(gh release view "$TAG" --json tagName,isDraft,isPrerelease \
+            --jq '(.tagName == env.TAG) and (.isDraft or .isPrerelease | not)' || true)
+          [ "$published" = true ] || { echo "::error::$TAG is not a published release; only releases go to TestFlight"; exit 1; }
+
   # Runs the repo's code and build tools, so it holds no secrets. The upload job runs none of them.
   archive:
-    if: github.event_name == 'pull_request' || vars.APPLE_TEAM_ID != ''
+    needs: release
+    if: ${{ !cancelled() && (github.event_name == 'pull_request' || needs.release.result == 'success') }}
     strategy:
       fail-fast: false
       matrix:
@@ -38,7 +52,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
-          ref: ${{ inputs.ref || github.sha }}
+          ref: ${{ inputs.tag && format('refs/tags/{0}', inputs.tag) || github.sha }}
           submodules: true
           persist-credentials: false
       - run: brew install xcodegen
@@ -122,16 +136,13 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          REF: ${{ inputs.ref }}
+          TAG: ${{ inputs.tag }}
         run: |
-          # A release's notes without the screenshots, link targets and commit hashes; else the ref.
-          if gh release view "$REF" --json body --jq .body > body.md 2>/dev/null; then
-            sed -e '/<!-- screenshots -->/,$d' body.md \
-              | sed -E -e 's/ \(\[[0-9a-f]{7}\]\([^)]*\)\)//g' -e 's/\[([^]]*)\]\([^)]*\)/\1/g' -e 's/^#+ //' \
-              | cat -s > notes.txt
-          else
-            echo "Build of $REF" > notes.txt
-          fi
+          # The release's notes without the screenshots, link targets and commit hashes.
+          gh release view "$TAG" --json body --jq .body > body.md
+          sed -e '/<!-- screenshots -->/,$d' body.md \
+            | sed -E -e 's/ \(\[[0-9a-f]{7}\]\([^)]*\)\)//g' -e 's/\[([^]]*)\]\([^)]*\)/\1/g' -e 's/^#+ //' \
+            | cat -s > notes.txt
           cat notes.txt
       # Waits for Apple to process the build, which can take most of an hour.
       - name: Upload to TestFlight
