@@ -331,7 +331,7 @@ private struct StepDetail: View {
             Text(row.step.check).font(.footnote.weight(.semibold)).foregroundStyle(palette.text)
             if !readings.isEmpty {
                 StepGraph(lines: readings.map { .init(color: $0.color, results: $0.results) }, now: dashboard.now,
-                          span: readings.map { dashboard.windowSeconds($0.probe) }.max() ?? 30)
+                          span: readings.map { dashboard.windowSeconds($0.probe) }.max() ?? 30, live: dashboard.live)
                 VStack(spacing: 5) { ForEach(readings, content: line) }
             }
             Text(detail).font(.caption).foregroundStyle(palette.textWeak)
@@ -395,44 +395,61 @@ private struct StepGraph: View {
 
     let lines: [Line]
     let now: Double
+    /// The stats window.
     let span: Double
+    let live: Bool
+    @Environment(\.graphsHeld) private var held
+    @State private var width = 0.0
+    @Environment(\.displayScale) private var displayScale
     @Environment(\.palette) private var palette
 
     var body: some View {
         let peak = lines.flatMap(\.results).compactMap(\.rttMs).max()
         let top = GraphScale.niceCeiling(max(peak ?? 0, 1) * 1.1)
-        let grid = palette.cardEdge, loss = palette.loss, width = palette.lineWidth, lines = lines, now = now, span = span
+        let grid = palette.cardEdge, loss = palette.loss, stroke = palette.lineWidth, now = now, animate = live && !held
+        // Oldest first, cut into runs at each loss.
+        let drawn = lines.map { line in
+            let results = line.results.sorted { $0.at < $1.at }
+            let runs = results.split { $0.rttMs == nil }.map { $0.map { (t: $0.at, v: $0.rttMs ?? 0) } }
+            return (color: line.color, runs: runs, lost: results.filter { $0.rttMs == nil }.map(\.at))
+        }
+        // The window drops a result the moment it is this old, which would pull the line in from the
+        // left edge each second: a live graph shows two seconds less.
+        let shown = live && span <= 60 ? span - 2 : span
+        let interval = ChartMotion.frameInterval(span: shown, pixels: width * displayScale)
         VStack(spacing: 2) {
-            Canvas { ctx, size in
-                let strip = 6.0, plot = CGRect(x: 0, y: 1, width: size.width, height: max(1, size.height - strip - 5))
-                for y in [plot.minY, plot.midY, plot.maxY] {
-                    ctx.stroke(Path { $0.move(to: CGPoint(x: 0, y: y)); $0.addLine(to: CGPoint(x: size.width, y: y)) },
-                               with: .color(grid), lineWidth: 0.5)
-                }
-                let x = { (at: Double) in size.width * (1 - min(max((now - at) / max(span, 1), 0), 1)) }
-                for line in lines {
-                    var path = Path(), run: [CGPoint] = []
-                    func end() {
-                        if run.count > 1 {
-                            path.addLines(run)
-                        } else if let p = run.first {
-                            ctx.fill(Path(ellipseIn: CGRect(x: p.x - 2, y: p.y - 2, width: 4, height: 4)), with: .color(line.color))
+            EasedScale(top: top) { top in
+                TimelineView(.animation(minimumInterval: interval, paused: !animate)) { @Sendable context in
+                    let edge = animate ? max(context.date.timeIntervalSince1970, now) : now
+                    Canvas { @Sendable ctx, size in
+                        ctx.clip(to: Path(CGRect(origin: .zero, size: size)))
+                        let strip = 6.0, plot = CGRect(x: 0, y: 1, width: size.width, height: max(1, size.height - strip - 5))
+                        for y in [plot.minY, plot.midY, plot.maxY] {
+                            ctx.stroke(Path { $0.move(to: CGPoint(x: 0, y: y)); $0.addLine(to: CGPoint(x: size.width, y: y)) },
+                                       with: .color(grid), lineWidth: 0.5)
                         }
-                        run = []
-                    }
-                    for r in line.results.sorted(by: { $0.at < $1.at }) {
-                        if let rtt = r.rttMs {
-                            run.append(CGPoint(x: x(r.at), y: plot.maxY - plot.height * min(rtt / top, 1)))
-                        } else {
-                            end()
-                            let mark = CGRect(x: min(max(x(r.at) - 1.5, 0), size.width - 3), y: size.height - strip, width: 3, height: strip)
-                            ctx.fill(Path(roundedRect: mark, cornerRadius: 1), with: .color(loss))
+                        let x = { (at: Double) in size.width * (1 - (edge - at) / max(shown, 1)) }
+                        for line in drawn {
+                            for run in line.runs {
+                                let points = ChartMotion.cut(run, at: edge - ChartMotion.hold).map {
+                                    CGPoint(x: x($0.t), y: plot.maxY - plot.height * min($0.v / top, 1))
+                                }
+                                if points.count > 1 {
+                                    ctx.stroke(Path { $0.addLines(points) }, with: .color(line.color),
+                                               style: StrokeStyle(lineWidth: stroke, lineCap: .round, lineJoin: .round))
+                                } else if let p = points.first {
+                                    ctx.fill(Path(ellipseIn: CGRect(x: p.x - 2, y: p.y - 2, width: 4, height: 4)), with: .color(line.color))
+                                }
+                            }
+                            for at in line.lost {
+                                let mark = CGRect(x: min(x(at) - 1.5, size.width - 3), y: size.height - strip, width: 3, height: strip)
+                                ctx.fill(Path(roundedRect: mark, cornerRadius: 1), with: .color(loss))
+                            }
                         }
                     }
-                    end()
-                    ctx.stroke(path, with: .color(line.color), style: StrokeStyle(lineWidth: width, lineCap: .round, lineJoin: .round))
                 }
             }
+            .onGeometryChange(for: Double.self) { $0.size.width } action: { width = $0 }
             .overlay(alignment: .topLeading) {
                 if peak != nil {
                     Text("\(Int(top)) ms").padding(.horizontal, 3).background(palette.background.opacity(0.8)).padding(.top, 2)
@@ -442,7 +459,7 @@ private struct StepGraph: View {
                 if lines.allSatisfy(\.results.isEmpty) { Text("No results yet").font(.footnote) }
             }
             HStack {
-                Text("\(Int(span)) s ago")
+                Text("\(Int(shown)) s ago")
                 Spacer()
                 Text("now")
             }

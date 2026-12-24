@@ -194,7 +194,7 @@ private struct LatencyChart: View {
         // The area under a line is filled only when it is the one line shown: several fills hide each other.
         let frame = ChartFrame(lines: lines, paused: paused, loss: worstLoss, markers: markers, yMax: yMax, span: span,
                                firstAt: series.compactMap { $0.points.first?.at }.min().map(Double.init),
-                               grid: palette.cardEdge, weak: palette.textWeak, lossColor: palette.loss,
+                               grid: palette.cardEdge, weak: palette.textWeak, card: palette.card, lossColor: palette.loss,
                                lineWidth: palette.lineWidth, dash: palette.dash("latency"), glow: palette.style.glow,
                                fill: series.count == 1 ? palette.style.fillOpacity : 0)
         MovingChart(frame: frame, now: now, animate: animate, zoom: label)
@@ -310,6 +310,8 @@ private struct ChartFrame: Sendable {
     var firstAt: Double?
     var grid: Color
     var weak: Color
+    /// What the chart is drawn on, for the gap around a line's dot.
+    var card: Color
     var lossColor: Color
     /// The Theme's Style (spec tokens/README.md, "Style").
     var lineWidth: CGFloat
@@ -339,12 +341,15 @@ private struct ChartFrame: Sendable {
         let levels = axes ? gridLevels(ctx) : []
         // As wide as the widest label: "1,500" was cut off at a fixed width.
         let leading = max(30 * Platform.textScale, 6 + (levels.map { $0.label.measure(in: size).width }.max() ?? 0))
+        // Room right of "now" for the dot at a line's end, which the edge cut in half.
+        let dot = max(2, lineWidth * (axes ? 1.4 : 1.2)), gap = axes ? 1.5 : 1, right = dot + gap
         let plot = axes
-            ? CGRect(x: leading, y: 4, width: max(1, size.width - leading), height: max(1, size.height - Self.bottom - 4))
-            : CGRect(origin: .zero, size: size).insetBy(dx: 0, dy: lineWidth)
+            ? CGRect(x: leading, y: 4, width: max(1, size.width - leading - right), height: max(1, size.height - Self.bottom - 4))
+            : CGRect(x: 0, y: dot, width: max(1, size.width - right), height: max(1, size.height - 2 * dot))
         if axes { drawGrid(&ctx, plot, levels: levels, yMax: yMax, span: span) }
         var clipped = ctx
         clipped.clip(to: Path(axes ? plot : CGRect(origin: .zero, size: size)))
+        var tips: [(at: CGPoint, color: Color)] = []
         let x = { (t: Double) in plot.maxX - CGFloat((edge - t) / span) * plot.width }
         let y = { (v: Double) in plot.maxY - CGFloat(min(v, yMax) / yMax) * plot.height }
         // Before the first point there is no data (rules/history.md, "Drawing").
@@ -393,18 +398,14 @@ private struct ChartFrame: Sendable {
         for line in lines {
             let head = edge - ChartMotion.hold
             let runs = line.runs.map { ChartMotion.cut($0, at: head) }.filter { !$0.isEmpty }
-            // The line's end can still change: drawn hollow.
+            // The line's end can still change: marked with a dot (rules/history.md, "Drawing").
             let newest = line.runs.last { ($0.first?.t ?? .infinity) <= head }
             let open = newest.map { ChartMotion.canChange($0, at: head, clock: edge, settles: line.settles) } ?? false
             let tip = open ? runs.last?.last : nil
-            if let p = tip {
-                let c = CGPoint(x: x(p.t), y: y(p.v))
-                clipped.stroke(Path(ellipseIn: CGRect(x: c.x - 2.5, y: c.y - 2.5, width: 5, height: 5)),
-                               with: .color(line.color), lineWidth: max(1, lineWidth * 0.75))
-            }
+            if let p = tip, p.t >= edge - span { tips.append((CGPoint(x: x(p.t), y: y(p.v)), line.color)) }
             for run in runs {
                 if run.count == 1, let p = run.first {
-                    // The hollow tip already marks it.
+                    // The end's dot already marks it.
                     if p.t == tip?.t { continue }
                     let c = CGPoint(x: x(p.t), y: y(p.v))
                     clipped.fill(Path(ellipseIn: CGRect(x: c.x - 2, y: c.y - 2, width: 4, height: 4)), with: .color(line.color))
@@ -433,6 +434,12 @@ private struct ChartFrame: Sendable {
                 }
                 clipped.stroke(path, with: .color(line.color), style: stroke)
             }
+        }
+        // Over every line, each in a gap of the card's color, so they stay apart where lines meet.
+        for (p, color) in tips {
+            let r = CGRect(x: p.x - dot, y: p.y - dot, width: dot * 2, height: dot * 2)
+            ctx.fill(Path(ellipseIn: r.insetBy(dx: -gap, dy: -gap)), with: .color(card))
+            ctx.fill(Path(ellipseIn: r), with: .color(color))
         }
     }
 
@@ -668,7 +675,7 @@ private struct Sparkline: View {
         let line = ChartLine(series)
         let highest = line.runs.joined().map { $0.v }.max() ?? 1
         MovingChart(frame: ChartFrame(lines: [line], yMax: GraphScale.niceCeiling(max(highest, 1) * 1.1), span: series.span,
-                                      grid: palette.cardEdge, weak: palette.textWeak, lossColor: palette.loss,
+                                      grid: palette.cardEdge, weak: palette.textWeak, card: palette.card, lossColor: palette.loss,
                                       lineWidth: palette.style.lineWidth, dash: palette.dash("latency"),
                                       // The Theme's fill, fading to nothing at the floor; 0 draws none.
                                       fill: min(1, palette.style.fillOpacity * 2), axes: false),
@@ -684,7 +691,11 @@ struct HopTraceCard: View {
     let title: String
     let rows: [HopRow]
     let names: [String: String]
+    /// Seconds between sweeps, for the graphs to slide at; nil holds them at the newest (fixed demo data).
+    var period: Double?
     @State private var reading: HopReading?
+    @State private var motion = HopMotion()
+    @Environment(\.graphsHeld) private var held
     @Environment(\.hopReadingPreview) private var preview
     @Environment(\.palette) private var palette
 
@@ -728,6 +739,16 @@ struct HopTraceCard: View {
             }
             .font(.caption)
             .monospacedDigit()
+            .onChange(of: rows.map(\.rtts), initial: true) {
+                guard let period else { return }
+                motion.update(Dictionary(rows.map { ($0.ttl, $0.rtts) }) { a, _ in a },
+                              at: Date().timeIntervalSince1970, period: period, window: window)
+            }
+            .onChange(of: held) {
+                guard let period else { return }
+                let now = Date().timeIntervalSince1970
+                if held { motion.hold(at: now) } else { motion.release(at: now, period: period) }
+            }
             Text("\(shown?.when ?? "Each graph: last \(window) rounds"), 0–\(ms(top)) ms")
                 .font(.caption2).foregroundStyle(palette.textWeak)
         }
@@ -745,7 +766,9 @@ struct HopTraceCard: View {
             }
             if row.addr != nil {
                 HopLatencyGraph(
-                    rtts: row.rtts, top: top, window: window,
+                    // Before the first update, and while reading, the table's own: a guide marks a sweep where it is.
+                    rtts: shown == nil ? motion.rtts[row.ttl] ?? row.rtts : row.rtts,
+                    motion: shown == nil && period != nil ? motion : nil, still: held, top: top, window: window,
                     color: row.loss > 0 ? palette.loss : palette.color("color.section.network"),
                     age: shown?.age
                 )
@@ -761,6 +784,9 @@ struct HopTraceCard: View {
 /// sweep sits at the same x, and the same RTT at the same height, in every row of the table.
 struct HopLatencyGraph: View {
     let rtts: [Double?]
+    /// Slides the graph as sweeps arrive; nil draws the newest at the edge.
+    var motion: HopMotion?
+    var still = false
     /// The top of the table's one scale, in ms.
     let top: Double
     /// Sweeps across the full width.
@@ -772,46 +798,83 @@ struct HopLatencyGraph: View {
 
     var body: some View {
         let style = palette.style, weak = palette.textWeak
-        Canvas { ctx, size in
-            let width = min(style.lineWidth, 1.5) * Platform.textScale
-            // Half a line in from each edge, so a peak and the newest dot aren't cut.
-            let step = (size.width - width) / Double(max(window - 1, 1))
-            let point = { (p: (sweep: Int, ms: Double)) in
-                CGPoint(
-                    x: size.width - width / 2 - Double(rtts.count - 1 - p.sweep) * step,
-                    y: size.height - width / 2 - (size.height - width) * min(p.ms / top, 1))
-            }
-            for run in HopTrace.latencyRuns(rtts) {
-                let points = run.map(point)
-                guard points.count > 1 else {
-                    let dot = CGRect(x: points[0].x - width, y: points[0].y - width, width: width * 2, height: width * 2)
-                    ctx.fill(Path(ellipseIn: dot), with: .color(color))
-                    continue
-                }
-                var line = Path()
-                line.addLines(points)
-                var area = line
-                area.addLine(to: CGPoint(x: points[points.count - 1].x, y: size.height))
-                area.addLine(to: CGPoint(x: points[0].x, y: size.height))
-                area.closeSubpath()
-                ctx.fill(area, with: .color(color.opacity(style.fillOpacity)))
-                ctx.stroke(line, with: .color(color), style: StrokeStyle(lineWidth: width, lineJoin: .round))
-            }
-            if let age, age < rtts.count {
-                let sweep = rtts.count - 1 - age
-                let x = point((sweep, 0)).x
-                var guide = Path()
-                guide.move(to: CGPoint(x: x, y: 0))
-                guide.addLine(to: CGPoint(x: x, y: size.height))
-                ctx.stroke(guide, with: .color(weak), lineWidth: 1 * Platform.textScale)
-                if let ms = rtts[sweep] {
-                    let at = point((sweep, ms)), r = 3 * Platform.textScale
-                    ctx.fill(Path(ellipseIn: CGRect(x: at.x - r, y: at.y - r, width: r * 2, height: r * 2)), with: .color(color))
+        let rtts = rtts, motion = motion, window = window, color = color, age = age, scale = Platform.textScale
+        // Half a pixel a frame at one sweep a second, on the widest phone.
+        EasedScale(top: top) { top in
+            TimelineView(.animation(minimumInterval: 1.0 / 30, paused: motion == nil || still)) { @Sendable context in
+                let lag = motion?.lag(at: max(context.date.timeIntervalSince1970, motion?.since ?? 0)) ?? 0
+                Canvas { @Sendable ctx, size in
+                    Self.draw(&ctx, size: size, rtts: rtts, lag: lag, top: top, window: window, color: color, weak: weak,
+                              lineWidth: min(style.lineWidth, 1.5) * scale, fill: style.fillOpacity, age: age, scale: scale)
                 }
             }
         }
         // The row's average, best and worst say it in numbers.
         .accessibilityHidden(true)
+    }
+
+    private nonisolated static func draw(_ ctx: inout GraphicsContext, size: CGSize, rtts: [Double?], lag: Double, top: Double,
+                                         window: Int, color: Color, weak: Color, lineWidth width: CGFloat, fill: Double,
+                                         age: Int?, scale: CGFloat) {
+        ctx.clip(to: Path(CGRect(origin: .zero, size: size)))
+        // Half a line in from each edge, so a peak and the newest dot aren't cut.
+        let step = (size.width - width) / Double(max(window - 1, 1))
+        let point = { (p: (sweep: Int, ms: Double)) in
+            CGPoint(
+                x: size.width - width / 2 - (Double(rtts.count - 1 - p.sweep) - lag) * step,
+                y: size.height - width / 2 - (size.height - width) * min(p.ms / top, 1))
+        }
+        for run in HopTrace.latencyRuns(rtts) {
+            let points = run.map(point)
+            guard points.count > 1 else {
+                let dot = CGRect(x: points[0].x - width, y: points[0].y - width, width: width * 2, height: width * 2)
+                ctx.fill(Path(ellipseIn: dot), with: .color(color))
+                continue
+            }
+            var line = Path()
+            line.addLines(points)
+            var area = line
+            area.addLine(to: CGPoint(x: points[points.count - 1].x, y: size.height))
+            area.addLine(to: CGPoint(x: points[0].x, y: size.height))
+            area.closeSubpath()
+            ctx.fill(area, with: .color(color.opacity(fill)))
+            ctx.stroke(line, with: .color(color), style: StrokeStyle(lineWidth: width, lineJoin: .round))
+        }
+        if let age, age < rtts.count {
+            let sweep = rtts.count - 1 - age
+            let x = point((sweep, 0)).x
+            var guide = Path()
+            guide.move(to: CGPoint(x: x, y: 0))
+            guide.addLine(to: CGPoint(x: x, y: size.height))
+            ctx.stroke(guide, with: .color(weak), lineWidth: 1 * scale)
+            if let ms = rtts[sweep] {
+                let at = point((sweep, ms)), r = 3 * scale
+                ctx.fill(Path(ellipseIn: CGRect(x: at.x - r, y: at.y - r, width: r * 2, height: r * 2)), with: .color(color))
+            }
+        }
+    }
+}
+
+/// Draws a graph with its scale's top easing to a new value, where it snapped (ADR 0030).
+struct EasedScale<Content: View>: View {
+    let top: Double
+    @ViewBuilder let content: (Double) -> Content
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        Eased(top: top, content: content).animation(reduceMotion ? nil : .smooth(duration: 0.4), value: top)
+    }
+
+    private struct Eased: View, Animatable {
+        var top: Double
+        let content: (Double) -> Content
+
+        nonisolated var animatableData: Double {
+            get { top }
+            set { top = newValue }
+        }
+
+        var body: some View { content(top) }
     }
 }
 
@@ -933,6 +996,8 @@ private struct SidewaysDrag: UIGestureRecognizerRepresentable {
 #endif
 
 extension EnvironmentValues {
+    /// The screen is scrolling: graphs hold still under the finger.
+    @Entry var graphsHeld = false
     /// Screenshots only: read this many sweeps back, since CI has no finger.
     @Entry var hopReadingPreview: Int?
 }

@@ -43,6 +43,12 @@ struct Dashboard: Sendable {
         return schedule.first { $0.probe == probe }?.windowSeconds(recent: recent) ?? recent
     }
 
+    /// Seconds between a Probe's Rounds; nil for demo data, which doesn't move.
+    func period(_ probe: Probe) -> Double? {
+        guard live else { return nil }
+        return schedule.first { $0.probe == probe }.map { Double($0.intervalMs) / 1000 }
+    }
+
     /// The first graphed Probe past the Gateway: what "internet" means in the Networks strip
     /// and in Compare.
     var primary: ProbeLayout.Entry? { layout.graphed.first { !$0.probe.isGateway } }
