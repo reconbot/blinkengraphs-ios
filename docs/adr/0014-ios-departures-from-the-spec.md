@@ -13,6 +13,7 @@ Spec [ADR 0002](https://github.com/reconbot/blinkengraphs/blob/main/docs/adr/000
 | A Hop Trace uses ICMP: `proto=tcp:<port>` is refused | `probe.md` Parameters: `proto` | none | no unprivileged way to read the ICMP errors of a TCP SYN |
 | The latency graph draws one line per graphed Probe, in Section colors by slot, and fills under a line only when it is the one line shown | `tokens/README.md` The latency graph: drawn in `section.latency`; Style `fill-opacity` | none | the gping-style chart predates Themes; several fills hide each other |
 | Corner radius is the Theme's times 3, capped at 28 pt; graph lines are a third wider | `tokens/README.md` Style: lengths in points | none | the tokens are sized for the desktop Panel's small cards |
+| A line's newest point is drawn like the rest, though it can still change | `history.md` Drawing: a provisional point is marked as such | none | the owner found every mark tried on a moving line odd: a hollow ring, a dot with a gap, a solid dot ([ADR 0032](0032-graphs-stay-live-under-a-scroll.md)) |
 
 Considered and declined: drawing any bucket with measured time instead of the spec's half-Paused rule. The owner kept the spec's rule, so 7d and All show a short session as Paused.
 

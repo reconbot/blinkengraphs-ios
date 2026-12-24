@@ -30,8 +30,6 @@ struct Series: Identifiable {
     var span: Double
     /// The range, by name: `span` of All grows with the clock.
     var zoom: String
-    /// Seconds after a bucket ends before its point is closed (spec rules/history.md, "Provisional").
-    var g: Int
     var id: String { label }
 
     /// A point's time against `now`: negative seconds, sliding left as time passes.
@@ -81,7 +79,7 @@ struct Series: Identifiable {
             guard keep || points.contains(where: { $0.state != .paused }) else { return nil }
             let summary = Graph.summary(range, now: now, source: source, aggregate: aggregate)
             return Series(probe: probe, color: color, label: label, link: link, points: points,
-                          now: d.now, span: span, zoom: range.rawValue, g: history.g, summary: summary.value, aggregate: aggregate, 
+                          now: d.now, span: span, zoom: range.rawValue, summary: summary.value, aggregate: aggregate, 
                           loss: summary.value == nil && summary.loss == 0 ? nil : summary.loss)
         }
         if compare {
@@ -122,8 +120,6 @@ struct LatencyCard: View {
     let dashboard: Dashboard
     let series: [Series]
     @Binding var range: GraphRange
-    /// Off while scrolling: the chart holds still under the finger.
-    let animate: Bool
     /// The Link charted when not comparing.
     var link: BlinkengraphsCore.Link? = nil
     var compare: Binding<Bool>? = nil
@@ -148,7 +144,7 @@ struct LatencyCard: View {
                 .sensoryFeedback(.selection, trigger: compare.wrappedValue)
             }
             LatencyChart(series: shown, now: dashboard.now, span: Series.span(dashboard, range: range),
-                         label: range.rawValue, animate: animate && dashboard.live,
+                         label: range.rawValue, animate: dashboard.live,
                          markers: Series.routeChanges(dashboard, range: range))
                 .frame(height: chartHeight)
                 .overlay {
@@ -286,13 +282,10 @@ private struct ScaledChart: View, Animatable {
 private struct ChartLine: Sendable {
     var color: Color
     var runs: [[(t: Double, v: Double)]]
-    /// How long after its bucket's start a point can still change.
-    var settles: Double
 
     init(_ s: Series) {
         color = s.color
         runs = s.runs(provisional: true)
-        settles = Double((s.points.last?.width ?? 0) + s.g)
     }
 }
 
@@ -339,15 +332,12 @@ private struct ChartFrame: Sendable {
         let levels = axes ? gridLevels(ctx) : []
         // As wide as the widest label: "1,500" was cut off at a fixed width.
         let leading = max(30 * Platform.textScale, 6 + (levels.map { $0.label.measure(in: size).width }.max() ?? 0))
-        // Room right of "now" for the dot at a line's end, which the edge cut in half.
-        let dot = max(2, lineWidth * (axes ? 1.4 : 1.2))
         let plot = axes
-            ? CGRect(x: leading, y: 4, width: max(1, size.width - leading - dot), height: max(1, size.height - Self.bottom - 4))
-            : CGRect(x: 0, y: dot, width: max(1, size.width - dot), height: max(1, size.height - 2 * dot))
+            ? CGRect(x: leading, y: 4, width: max(1, size.width - leading), height: max(1, size.height - Self.bottom - 4))
+            : CGRect(origin: .zero, size: size).insetBy(dx: 0, dy: lineWidth)
         if axes { drawGrid(&ctx, plot, levels: levels, yMax: yMax, span: span) }
         var clipped = ctx
         clipped.clip(to: Path(axes ? plot : CGRect(origin: .zero, size: size)))
-        var tips: [(at: CGPoint, color: Color)] = []
         let x = { (t: Double) in plot.maxX - CGFloat((edge - t) / span) * plot.width }
         let y = { (v: Double) in plot.maxY - CGFloat(min(v, yMax) / yMax) * plot.height }
         // Before the first point there is no data (rules/history.md, "Drawing").
@@ -394,17 +384,10 @@ private struct ChartFrame: Sendable {
             clipped.fill(Path(r), with: .color(lossColor.opacity(0.25 + 0.75 * min(1, l * 2.5))))
         }
         for line in lines {
-            let head = edge - ChartMotion.hold
-            let runs = line.runs.map { ChartMotion.cut($0, at: head) }.filter { !$0.isEmpty }
-            // The line's end can still change: marked with a dot (rules/history.md, "Drawing").
-            let newest = line.runs.last { ($0.first?.t ?? .infinity) <= head }
-            let open = newest.map { ChartMotion.canChange($0, at: head, clock: edge, settles: line.settles) } ?? false
-            let tip = open ? runs.last?.last : nil
-            if let p = tip, p.t >= edge - span { tips.append((CGPoint(x: x(p.t), y: y(p.v)), line.color)) }
+            // The end can still change, and isn't marked (ADR 0014).
+            let runs = line.runs.map { ChartMotion.cut($0, at: edge - ChartMotion.hold) }.filter { !$0.isEmpty }
             for run in runs {
                 if run.count == 1, let p = run.first {
-                    // The end's dot already marks it.
-                    if p.t == tip?.t { continue }
                     let c = CGPoint(x: x(p.t), y: y(p.v))
                     clipped.fill(Path(ellipseIn: CGRect(x: c.x - 2, y: c.y - 2, width: 4, height: 4)), with: .color(line.color))
                     continue
@@ -432,10 +415,6 @@ private struct ChartFrame: Sendable {
                 }
                 clipped.stroke(path, with: .color(line.color), style: stroke)
             }
-        }
-        // Over every line, so none runs through another's dot.
-        for (p, color) in tips {
-            ctx.fill(Path(ellipseIn: CGRect(x: p.x - dot, y: p.y - dot, width: dot * 2, height: dot * 2)), with: .color(color))
         }
     }
 
@@ -551,8 +530,6 @@ struct ProbeGrid: View {
     let series: [Series]
     /// A card's narrowest width; Apple TV's larger type needs wider cards.
     var minimum: CGFloat = 165
-    /// Off while scrolling, as for the Latency chart.
-    var animate = true
 
     /// Probes that have reported or said why they sent nothing, grouped by label in layout order.
     static func groups(_ d: Dashboard) -> [Group] {
@@ -569,7 +546,7 @@ struct ProbeGrid: View {
             ForEach(Self.groups(dashboard)) { group in
                 ProbeCard(entries: group.entries, dashboard: dashboard,
                           series: series.first { s in group.entries.contains { $0.probe == s.probe } },
-                          animate: animate && dashboard.live)
+                          animate: dashboard.live)
             }
         }
     }
@@ -691,7 +668,6 @@ struct HopTraceCard: View {
     var period: Double?
     @State private var reading: HopReading?
     @State private var motion = HopMotion()
-    @Environment(\.graphsHeld) private var held
     @Environment(\.hopReadingPreview) private var preview
     @Environment(\.palette) private var palette
 
@@ -740,11 +716,6 @@ struct HopTraceCard: View {
                 motion.update(Dictionary(rows.map { ($0.ttl, $0.rtts) }) { a, _ in a },
                               at: Date().timeIntervalSince1970, period: period, window: window)
             }
-            .onChange(of: held) {
-                guard let period else { return }
-                let now = Date().timeIntervalSince1970
-                if held { motion.hold(at: now) } else { motion.release(at: now, period: period) }
-            }
             Text("\(shown?.when ?? "Each graph: last \(window) rounds"), 0–\(ms(top)) ms")
                 .font(.caption2).foregroundStyle(palette.textWeak)
         }
@@ -764,7 +735,7 @@ struct HopTraceCard: View {
                 HopLatencyGraph(
                     // Before the first update, and while reading, the table's own: a guide marks a sweep where it is.
                     rtts: shown == nil ? motion.rtts[row.ttl] ?? row.rtts : row.rtts,
-                    motion: shown == nil && period != nil ? motion : nil, still: held, top: top, window: window,
+                    motion: shown == nil && period != nil ? motion : nil, top: top, window: window,
                     color: row.loss > 0 ? palette.loss : palette.color("color.section.network"),
                     age: shown?.age
                 )
@@ -782,7 +753,6 @@ struct HopLatencyGraph: View {
     let rtts: [Double?]
     /// Slides the graph as sweeps arrive; nil draws the newest at the edge.
     var motion: HopMotion?
-    var still = false
     /// The top of the table's one scale, in ms.
     let top: Double
     /// Sweeps across the full width.
@@ -797,7 +767,7 @@ struct HopLatencyGraph: View {
         let rtts = rtts, motion = motion, window = window, color = color, age = age, scale = Platform.textScale
         // Half a pixel a frame at one sweep a second, on the widest phone.
         EasedScale(top: top) { top in
-            TimelineView(.animation(minimumInterval: 1.0 / 30, paused: motion == nil || still)) { @Sendable context in
+            TimelineView(.animation(minimumInterval: 1.0 / 30, paused: motion == nil)) { @Sendable context in
                 let lag = motion?.lag(at: max(context.date.timeIntervalSince1970, motion?.since ?? 0)) ?? 0
                 Canvas { @Sendable ctx, size in
                     Self.draw(&ctx, size: size, rtts: rtts, lag: lag, top: top, window: window, color: color, weak: weak,
@@ -992,8 +962,6 @@ private struct SidewaysDrag: UIGestureRecognizerRepresentable {
 #endif
 
 extension EnvironmentValues {
-    /// The screen is scrolling: graphs hold still under the finger.
-    @Entry var graphsHeld = false
     /// Screenshots only: read this many sweeps back, since CI has no finger.
     @Entry var hopReadingPreview: Int?
 }

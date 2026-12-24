@@ -1,6 +1,6 @@
 # 30. The graphs load without jumps
 
-**Status:** accepted
+**Status:** accepted; the line's end has no mark since [ADR 0032](0032-graphs-stay-live-under-a-scroll.md)
 
 A screen recording from launch showed what [ADR 0029](0029-the-latency-chart-moves-by-the-pixel.md) left: about 2.5 s in, the Path card appeared and pushed the Latency chart down; the scale snapped four times in the first minute; a new range replaced the chart in one frame; and the Probe cards' graphs stepped once a second. A solid Paused band covered most of the chart for its first minute.
 
