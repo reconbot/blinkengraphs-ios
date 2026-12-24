@@ -107,6 +107,10 @@ jobs:
 
   screenshots:
     needs: [release-please, publish]
+    # A called workflow can't be granted more than its caller has; asking for more fails the whole run at startup.
+    permissions:
+      contents: write
+      actions: read
     if: ${{ !cancelled() && needs.publish.result == 'success' && (needs.release-please.outputs.created == 'true' || inputs.tag) }}
     uses: ./.github/workflows/release-screenshots.yml
     with:
