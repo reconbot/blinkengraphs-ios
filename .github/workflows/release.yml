@@ -33,6 +33,12 @@ jobs:
         id: rp
 
   build:
+    needs: release-please
+    # A docs, ci or test commit ships the same app, so main-latest stays as it is (docs/adr/0028).
+    if: >-
+      ${{ !cancelled() && (github.event_name == 'workflow_dispatch' || needs.release-please.outputs.created == 'true'
+      || !(startsWith(github.event.head_commit.message, 'docs') || startsWith(github.event.head_commit.message, 'ci')
+      || startsWith(github.event.head_commit.message, 'test'))) }}
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -54,6 +60,7 @@ jobs:
         with:
           name: dist
           path: dist/
+          retention-days: 3
 
   publish:
     needs: [release-please, build]

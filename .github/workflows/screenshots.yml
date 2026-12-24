@@ -4,19 +4,30 @@ name: Screenshots
 # Published to the ci-screenshots branch under the commit's SHA (and `main/` for main), and
 # posted on the pull request, as blinkengraphs-win does.
 on:
+  # Opt-in: these are the most expensive runs a pull request can start. The `screenshots`
+  # label renders it, then every later push until the label comes off (docs/adr/0028).
   pull_request:
+    types: [opened, synchronize, reopened, labeled]
+    paths: ['**', '!**/*.md', '!docs/**', '!.github/**', .github/workflows/screenshots.yml]
   push:
     branches: [main]
+    paths: ['**', '!**/*.md', '!docs/**', '!.github/**', .github/workflows/screenshots.yml]
   workflow_dispatch:
 
 # A newer push supersedes a PR's run. On main every commit's run finishes: a release's notes wait
 # for its commit's screenshots, and cancelling them left v1.0.0 without any.
 concurrency:
-  group: screenshots-${{ github.ref }}-${{ github.event_name == 'pull_request' && 'pr' || github.sha }}
+  group: screenshots-${{ github.ref }}-${{ github.event_name == 'pull_request' && 'pr' || github.sha }}${{ github.event.action == 'labeled' && github.event.label.name != 'screenshots' && '-other-label' || '' }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   render:
+    if: >-
+      ${{ github.event_name == 'pull_request'
+      && contains(github.event.pull_request.labels.*.name, 'screenshots')
+      && (github.event.action != 'labeled' || github.event.label.name == 'screenshots')
+      || github.event_name == 'push' && !startsWith(github.event.head_commit.message, 'chore(main): release ')
+      || github.event_name == 'workflow_dispatch' }}
     runs-on: macos-latest
     # A boot that never finishes must not hold a runner for GitHub's 6-hour default.
     timeout-minutes: 25
@@ -138,9 +149,15 @@ jobs:
         with:
           name: screenshots
           path: out/
-          retention-days: 14
+          retention-days: 7
 
   render-tv:
+    if: >-
+      ${{ github.event_name == 'pull_request'
+      && contains(github.event.pull_request.labels.*.name, 'screenshots')
+      && (github.event.action != 'labeled' || github.event.label.name == 'screenshots')
+      || github.event_name == 'push' && !startsWith(github.event.head_commit.message, 'chore(main): release ')
+      || github.event_name == 'workflow_dispatch' }}
     runs-on: macos-latest
     timeout-minutes: 25
     steps:
@@ -185,11 +202,11 @@ jobs:
         with:
           name: screenshots-tv
           path: out/
-          retention-days: 14
+          retention-days: 7
 
   publish:
     needs: [render, render-tv]
-    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     permissions:
       contents: write
