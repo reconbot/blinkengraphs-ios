@@ -1,6 +1,6 @@
-// io.github.reconbot.blinkengraphs is the App Store Connect record's bundle ID (ADR 0027).
+// net.rbrtr.blinkengraphs is the App Store Connect record's bundle ID (ADR 0027).
 // To sign with your own team, copy Local.xcconfig.example to Local.xcconfig (git-ignored)
 // and set your team and a bundle ID prefix you own.
-BUNDLE_ID_PREFIX = io.github.reconbot
+BUNDLE_ID_PREFIX = net.rbrtr
 CODE_SIGN_STYLE = Automatic
 #include? "Local.xcconfig"

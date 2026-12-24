@@ -10,4 +10,4 @@ With a paid developer account the app can go to TestFlight, as ADR 0003 planned.
 - **An unsigned archive drops entitlements.** The app has none. The first capability that adds one has to change the archive step.
 - **Build numbers are the UTC date, hour and minute** (`261223.21.58`), so they rise whichever workflow ran.
 - **fastlane only uploads.** It waits for processing, sets the test notes and submits to an external group; the runner image includes it.
-- **The bundle ID is `io.github.reconbot.blinkengraphs`**, the prefix the Mac app uses. Apple fixes it at the first upload. A copy installed under another bundle ID is a separate app with its own History.
+- **The bundle ID is `net.rbrtr.blinkengraphs`**; the Mac app keeps `io.github.reconbot`. Apple fixes it at the first upload. A copy installed under another bundle ID is a separate app with its own History.
