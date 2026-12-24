@@ -194,7 +194,7 @@ private struct LatencyChart: View {
         // The area under a line is filled only when it is the one line shown: several fills hide each other.
         let frame = ChartFrame(lines: lines, paused: paused, loss: worstLoss, markers: markers, yMax: yMax, span: span,
                                firstAt: series.compactMap { $0.points.first?.at }.min().map(Double.init),
-                               grid: palette.cardEdge, weak: palette.textWeak, card: palette.card, lossColor: palette.loss,
+                               grid: palette.cardEdge, weak: palette.textWeak, lossColor: palette.loss,
                                lineWidth: palette.lineWidth, dash: palette.dash("latency"), glow: palette.style.glow,
                                fill: series.count == 1 ? palette.style.fillOpacity : 0)
         MovingChart(frame: frame, now: now, animate: animate, zoom: label)
@@ -310,8 +310,6 @@ private struct ChartFrame: Sendable {
     var firstAt: Double?
     var grid: Color
     var weak: Color
-    /// What the chart is drawn on, for the gap around a line's dot.
-    var card: Color
     var lossColor: Color
     /// The Theme's Style (spec tokens/README.md, "Style").
     var lineWidth: CGFloat
@@ -342,10 +340,10 @@ private struct ChartFrame: Sendable {
         // As wide as the widest label: "1,500" was cut off at a fixed width.
         let leading = max(30 * Platform.textScale, 6 + (levels.map { $0.label.measure(in: size).width }.max() ?? 0))
         // Room right of "now" for the dot at a line's end, which the edge cut in half.
-        let dot = max(2, lineWidth * (axes ? 1.4 : 1.2)), gap = axes ? 1.5 : 1, right = dot + gap
+        let dot = max(2, lineWidth * (axes ? 1.4 : 1.2))
         let plot = axes
-            ? CGRect(x: leading, y: 4, width: max(1, size.width - leading - right), height: max(1, size.height - Self.bottom - 4))
-            : CGRect(x: 0, y: dot, width: max(1, size.width - right), height: max(1, size.height - 2 * dot))
+            ? CGRect(x: leading, y: 4, width: max(1, size.width - leading - dot), height: max(1, size.height - Self.bottom - 4))
+            : CGRect(x: 0, y: dot, width: max(1, size.width - dot), height: max(1, size.height - 2 * dot))
         if axes { drawGrid(&ctx, plot, levels: levels, yMax: yMax, span: span) }
         var clipped = ctx
         clipped.clip(to: Path(axes ? plot : CGRect(origin: .zero, size: size)))
@@ -435,11 +433,9 @@ private struct ChartFrame: Sendable {
                 clipped.stroke(path, with: .color(line.color), style: stroke)
             }
         }
-        // Over every line, each in a gap of the card's color, so they stay apart where lines meet.
+        // Over every line, so none runs through another's dot.
         for (p, color) in tips {
-            let r = CGRect(x: p.x - dot, y: p.y - dot, width: dot * 2, height: dot * 2)
-            ctx.fill(Path(ellipseIn: r.insetBy(dx: -gap, dy: -gap)), with: .color(card))
-            ctx.fill(Path(ellipseIn: r), with: .color(color))
+            ctx.fill(Path(ellipseIn: CGRect(x: p.x - dot, y: p.y - dot, width: dot * 2, height: dot * 2)), with: .color(color))
         }
     }
 
@@ -675,7 +671,7 @@ private struct Sparkline: View {
         let line = ChartLine(series)
         let highest = line.runs.joined().map { $0.v }.max() ?? 1
         MovingChart(frame: ChartFrame(lines: [line], yMax: GraphScale.niceCeiling(max(highest, 1) * 1.1), span: series.span,
-                                      grid: palette.cardEdge, weak: palette.textWeak, card: palette.card, lossColor: palette.loss,
+                                      grid: palette.cardEdge, weak: palette.textWeak, lossColor: palette.loss,
                                       lineWidth: palette.style.lineWidth, dash: palette.dash("latency"),
                                       // The Theme's fill, fading to nothing at the floor; 0 draws none.
                                       fill: min(1, palette.style.fillOpacity * 2), axes: false),
