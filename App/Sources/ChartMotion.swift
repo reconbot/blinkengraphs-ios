@@ -14,6 +14,15 @@ enum ChartMotion {
         pixels > 0 ? max(1.0 / 60, span / (pixels * 2)) : 1.0 / 30
     }
 
+    /// Whether the line's end at `head` can still move: it leans on the next point, or on the run's
+    /// last one, which is provisional for `settles` seconds from its bucket's start (spec
+    /// rules/history.md, "Provisional"). Judged by the clock, not by the points' own flags: those
+    /// are up to a refresh old, and the mark would blink every second.
+    static func canChange(_ run: [(t: Double, v: Double)], at head: Double, clock: Double, settles: Double) -> Bool {
+        guard let leansOn = run.first(where: { $0.t > head }) ?? run.last else { return false }
+        return clock.rounded(.down) < leansOn.t + settles
+    }
+
     /// `run` up to `head`, ending on the line between the points either side of it.
     static func cut(_ run: [(t: Double, v: Double)], at head: Double) -> [(t: Double, v: Double)] {
         guard let next = run.firstIndex(where: { $0.t > head }) else { return run }

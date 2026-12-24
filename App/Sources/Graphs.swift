@@ -30,6 +30,8 @@ struct Series: Identifiable {
     var span: Double
     /// The range, by name: `span` of All grows with the clock.
     var zoom: String
+    /// Seconds after a bucket ends before its point is closed (spec rules/history.md, "Provisional").
+    var g: Int
     var id: String { label }
 
     /// A point's time against `now`: negative seconds, sliding left as time passes.
@@ -79,7 +81,7 @@ struct Series: Identifiable {
             guard keep || points.contains(where: { $0.state != .paused }) else { return nil }
             let summary = Graph.summary(range, now: now, source: source, aggregate: aggregate)
             return Series(probe: probe, color: color, label: label, link: link, points: points,
-                          now: d.now, span: span, zoom: range.rawValue, summary: summary.value, aggregate: aggregate, 
+                          now: d.now, span: span, zoom: range.rawValue, g: history.g, summary: summary.value, aggregate: aggregate, 
                           loss: summary.value == nil && summary.loss == 0 ? nil : summary.loss)
         }
         if compare {
@@ -284,13 +286,13 @@ private struct ScaledChart: View, Animatable {
 private struct ChartLine: Sendable {
     var color: Color
     var runs: [[(t: Double, v: Double)]]
-    /// The first point that can still change.
-    var provisionalFrom: Double?
+    /// How long after its bucket's start a point can still change.
+    var settles: Double
 
     init(_ s: Series) {
         color = s.color
         runs = s.runs(provisional: true)
-        provisionalFrom = s.points.first { $0.provisional && $0.state == .value }.map { Double($0.at) }
+        settles = Double((s.points.last?.width ?? 0) + s.g)
     }
 }
 
@@ -389,9 +391,12 @@ private struct ChartFrame: Sendable {
             clipped.fill(Path(r), with: .color(lossColor.opacity(0.25 + 0.75 * min(1, l * 2.5))))
         }
         for line in lines {
-            let runs = line.runs.map { ChartMotion.cut($0, at: edge - ChartMotion.hold) }.filter { !$0.isEmpty }
+            let head = edge - ChartMotion.hold
+            let runs = line.runs.map { ChartMotion.cut($0, at: head) }.filter { !$0.isEmpty }
             // The line's end can still change: drawn hollow.
-            let tip = line.provisionalFrom.flatMap { from in runs.last?.last.flatMap { $0.t >= from ? $0 : nil } }
+            let newest = line.runs.last { ($0.first?.t ?? .infinity) <= head }
+            let open = newest.map { ChartMotion.canChange($0, at: head, clock: edge, settles: line.settles) } ?? false
+            let tip = open ? runs.last?.last : nil
             if let p = tip {
                 let c = CGPoint(x: x(p.t), y: y(p.v))
                 clipped.stroke(Path(ellipseIn: CGRect(x: c.x - 2.5, y: c.y - 2.5, width: 5, height: 5)),
