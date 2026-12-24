@@ -1,5 +1,13 @@
 # Changelog
 
+## [4.9.1](https://github.com/reconbot/blinkengraphs-ios/compare/v4.9.0...v4.9.1) (2026-12-24)
+
+
+### Bug Fixes
+
+* the graphs load without jumps, and Paused is quiet ([#95](https://github.com/reconbot/blinkengraphs-ios/issues/95)) ([174294e](https://github.com/reconbot/blinkengraphs-ios/commit/174294e637b0eaee8efffa0f823ddff1d932a4f9))
+* the Latency chart scrolls smoothly ([#93](https://github.com/reconbot/blinkengraphs-ios/issues/93)) ([b7c0e32](https://github.com/reconbot/blinkengraphs-ios/commit/b7c0e3209d5c329ac6ae45b84d9a77e01688dd90))
+
 ## [4.9.0](https://github.com/reconbot/blinkengraphs-ios/compare/v4.8.0...v4.9.0) (2026-12-24)
 
 
