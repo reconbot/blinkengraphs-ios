@@ -51,7 +51,7 @@ struct DashboardView: View {
                         if PathCard.shows(line, on: dashboard) {
                             PathCard(line: line, link: dashboard.path.satisfied ? dashboard.path.link.kindName : nil)
                         }
-                        LatencyCard(dashboard: dashboard, series: chart, range: $range, animate: true,
+                        LatencyCard(dashboard: dashboard, series: chart, range: $range,
                                     link: shownLink ?? dashboard.path.link, compare: $compare, chartHeight: 380)
                     }
                     .frame(maxWidth: .infinity)

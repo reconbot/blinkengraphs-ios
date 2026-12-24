@@ -17,7 +17,7 @@ struct HopMotion: Sendable {
     /// How far back the graphs were, in sweeps, at `since`.
     private var behind = 0.0
     private(set) var since = 0.0
-    /// Sweeps a second while catching up; 0 holds the graphs still.
+    /// Sweeps a second while catching up.
     private var speed = 0.0
 
     /// Sweeps the graphs trail the newest one by, at `t`.
@@ -41,19 +41,6 @@ struct HopMotion: Sendable {
             rtts[ttl] = Array((old + row.suffix(added)).suffix(window + Self.spare))
         }
         behind = min(lag(at: t) + Double(added), Double(Self.spare) - 1)
-        since = t
-        speed = behind / (Self.lead * max(period, 0.1))
-    }
-
-    /// Stops the graphs where they are, under a scrolling finger.
-    mutating func hold(at t: Double) {
-        behind = lag(at: t)
-        since = t
-        speed = 0
-    }
-
-    /// Sets them moving again.
-    mutating func release(at t: Double, period: Double) {
         since = t
         speed = behind / (Self.lead * max(period, 0.1))
     }

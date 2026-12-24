@@ -25,16 +25,12 @@ struct DashboardView: View {
     @State private var diagnosticsCleared = 0
     @AppStorage(Aggregate.storageKey) private var aggregate = SpecResources.defaults.graphAggregate
     @AppStorage(ProbeConfigSetting.key) private var probeConfig = ""
-    /// The screen as it was when a scroll began. Redrawing every second under a moving finger
-    /// made scrolling jitter, so updates wait until the scroll ends.
-    @State private var frozen: Dashboard?
     /// The Link the chart shows; nil follows the default route.
     @State private var chartLink: BlinkengraphsCore.Link?
     /// The chart shows the first internet Probe on every Link instead (ADR 0014).
     @State private var compare = false
 
     var body: some View {
-        let dashboard = frozen ?? self.dashboard
         // Once per refresh. The Probe cards always show the default-route Link, like the Verdict.
         let series = Series.all(dashboard, range: range, palette: palette, aggregate: aggregate)
         let shownLink = chartLink.flatMap { l in dashboard.links.contains { $0.link == l } ? l : nil }
@@ -59,9 +55,9 @@ struct DashboardView: View {
                                 compare = false
                             }
                         }
-                        LatencyCard(dashboard: dashboard, series: chart, range: $range, animate: frozen == nil,
+                        LatencyCard(dashboard: dashboard, series: chart, range: $range,
                                     link: shownLink ?? dashboard.path.link, compare: $compare)
-                        ProbeGrid(dashboard: dashboard, series: series, animate: frozen == nil)
+                        ProbeGrid(dashboard: dashboard, series: series)
                         if !dashboard.publicFamilies.isEmpty {
                             PublicAddressCard(readings: dashboard.publicAddress, families: dashboard.publicFamilies,
                                               blocked: dashboard.publicAddressBlocked)
@@ -76,11 +72,7 @@ struct DashboardView: View {
                     .padding(.bottom, 24)
                 }
                 // `-anchor bottom` opens scrolled to the end, so screenshots can reach the Hop Traces.
-                .environment(\.graphsHeld, frozen != nil)
                 .defaultScrollAnchor(anchorBottom ? .bottom : .top)
-                .onScrollPhaseChange { _, phase in
-                    frozen = phase.isScrolling ? (frozen ?? still) : nil
-                }
                 .background(palette.background.ignoresSafeArea())
                 .toolbar {
                     ToolbarItem(placement: .principal) { Wordmark(severity: dashboard.severity) }
@@ -96,14 +88,6 @@ struct DashboardView: View {
         }
         .tint(palette.color("color.section.network"))
         .sensoryFeedback(trigger: dashboard.severity ?? .ok) { old, new in new < old ? .warning : nil }
-    }
-
-    /// The screen as it is this instant: the last refresh is up to a second old, and the chart,
-    /// which runs on the clock, would jump back to it.
-    private var still: Dashboard {
-        var still = dashboard
-        if still.live { still.now = max(still.now, Date().timeIntervalSince1970) }
-        return still
     }
 
     private var reportMenu: some View {

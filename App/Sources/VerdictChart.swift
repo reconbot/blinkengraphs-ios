@@ -398,7 +398,6 @@ private struct StepGraph: View {
     /// The stats window.
     let span: Double
     let live: Bool
-    @Environment(\.graphsHeld) private var held
     @State private var width = 0.0
     @Environment(\.displayScale) private var displayScale
     @Environment(\.palette) private var palette
@@ -406,7 +405,7 @@ private struct StepGraph: View {
     var body: some View {
         let peak = lines.flatMap(\.results).compactMap(\.rttMs).max()
         let top = GraphScale.niceCeiling(max(peak ?? 0, 1) * 1.1)
-        let grid = palette.cardEdge, loss = palette.loss, stroke = palette.lineWidth, now = now, animate = live && !held
+        let grid = palette.cardEdge, loss = palette.loss, stroke = palette.lineWidth, now = now, animate = live
         // Oldest first, cut into runs at each loss.
         let drawn = lines.map { line in
             let results = line.results.sorted { $0.at < $1.at }

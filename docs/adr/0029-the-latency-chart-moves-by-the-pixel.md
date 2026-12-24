@@ -1,6 +1,6 @@
 # 29. The Latency chart moves by the pixel
 
-**Status:** accepted
+**Status:** accepted; [ADR 0032](0032-graphs-stay-live-under-a-scroll.md) replaces the hollow end and the hold during a scroll
 
 A 60 fps screen recording from an iPhone showed the 1m chart stuttering. The frame interval was `span / 600`, 10 frames a second, so the line stood still for six screen frames and then stepped 1.6 pixels. At the right edge, the newest reading was a dot apart from the line, and both jumped a second's width at every refresh.
 
