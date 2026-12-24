@@ -1,5 +1,17 @@
 # Changelog
 
+## [4.9.0](https://github.com/reconbot/blinkengraphs-ios/compare/v4.8.0...v4.9.0) (2026-12-24)
+
+
+### Features
+
+* releases go to TestFlight for iPhone, iPad and Apple TV ([#86](https://github.com/reconbot/blinkengraphs-ios/issues/86)) ([19fe80e](https://github.com/reconbot/blinkengraphs-ios/commit/19fe80e718723f53657b056856a2a7f5c55d8f43))
+
+
+### Bug Fixes
+
+* the bundle ID is net.rbrtr.blinkengraphs ([#91](https://github.com/reconbot/blinkengraphs-ios/issues/91)) ([fe8444b](https://github.com/reconbot/blinkengraphs-ios/commit/fe8444bba46f6cd496ee3983f749052e14dab28f))
+
 ## [4.8.0](https://github.com/reconbot/blinkengraphs-ios/compare/v4.7.0...v4.8.0) (2026-12-23)
 
 
