@@ -20,6 +20,7 @@ concurrency:
 
 permissions:
   contents: write
+  actions: read
 
 jobs:
   notes:
@@ -31,13 +32,29 @@ jobs:
           GH_REPO: ${{ github.repository }}
           TAG: ${{ inputs.tag }}
         run: |
-          sha=$(gh api "repos/$GH_REPO/commits/$TAG" --jq .sha)
-          # The screenshots workflow renders the same commit in parallel; give it 15 minutes.
+          # screenshots.yml skips commits that can't change a picture (docs/adr/0028), so a release
+          # shows its nearest ancestor that has them, waiting up to 15 minutes for one still rendering.
+          commits=$(gh api "repos/$GH_REPO/commits?sha=$TAG&per_page=30" --jq '.[].sha')
+          sha=
           for _ in $(seq 90); do
-            gh api "repos/$GH_REPO/contents/$sha?ref=ci-screenshots" --silent 2>/dev/null && break
-            sleep 10
+            for c in $commits; do
+              gh api "repos/$GH_REPO/contents/$c?ref=ci-screenshots" \
+                --jq '[.[].name | select(endswith(".png"))]' > names.json 2>/dev/null || echo '[]' > names.json
+              if jq -e 'any(startswith("isp-loss-"))' names.json >/dev/null; then sha=$c; break 2; fi
+              # An API error reads as still rendering, so it can't pass off an older commit's pictures.
+              state=$(gh api "repos/$GH_REPO/actions/workflows/screenshots.yml/runs?head_sha=$c&event=push" \
+                --jq '[.workflow_runs[] | if .status == "completed" then .conclusion else "running" end] | join(" ")') || state=running
+              case "$state" in
+                *running*) sleep 10; continue 2 ;;
+                *failure*|*cancelled*|*timed_out*) echo "::warning::the screenshots run for $c ended in $state; looking further back" ;;
+              esac
+            done
+            break
           done
-          gh api "repos/$GH_REPO/contents/$sha?ref=ci-screenshots" --jq '[.[].name | select(endswith(".png"))]' > names.json
+          if [ -z "$sha" ]; then
+            echo "::error::no screenshots on ci-screenshots for $TAG's last 30 commits"
+            exit 1
+          fi
           gh release view "$TAG" --json body --jq .body > body.md
           # The scenarios in dark and light, then the longer ranges; a re-run replaces the section.
           python3 - "$sha" > notes.md <<'PY'

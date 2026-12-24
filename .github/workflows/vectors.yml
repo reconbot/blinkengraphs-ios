@@ -1,0 +1,28 @@
+name: Spec vectors
+
+# The kit's own CI runs its tests on every kit change. Here they check only this app's two pins,
+# kit and spec, so they run when a pin moves (docs/adr/0028).
+on:
+  pull_request:
+    paths: [spec, project.yml, scripts/kit-vectors.sh, .github/workflows/vectors.yml]
+  push:
+    branches: [main]
+    paths: [spec, project.yml, scripts/kit-vectors.sh, .github/workflows/vectors.yml]
+  workflow_dispatch:
+
+concurrency:
+  group: vectors-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  vectors-linux:
+    name: Spec vectors (Linux)
+    # A release commit changes only the version in project.yml.
+    if: "${{ !(github.event_name == 'push' && startsWith(github.event.head_commit.message, 'chore(main): release ')) }}"
+    runs-on: ubuntu-latest
+    container: swift:6.4.3-noble
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          submodules: true
+      - run: scripts/kit-vectors.sh

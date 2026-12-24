@@ -30,6 +30,8 @@ Commits follow Conventional Commits. Commits, PRs and comments stay free of sess
 
 Never force-push `main` once the repo has a release.
 
+A PR that changes what the app draws gets the `screenshots` label; CI renders a PR only then (ADR 0028). Batch commits into one push: each push builds.
+
 Release PRs (release-please) merge only after the owner has reviewed them and said so. Feature PRs merge when tests pass.
 
 TestFlight: each release uploads the iOS and tvOS builds (`testflight.yml`, ADR 0027); setup and failures are in `docs/testflight.md`.
