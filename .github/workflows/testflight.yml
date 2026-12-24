@@ -81,7 +81,7 @@ jobs:
           - { platform: tvOS, fastlane: appletvos }
     runs-on: macos-latest
     timeout-minutes: 90
-    environment: testflight
+    environment: publish
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
@@ -94,7 +94,7 @@ jobs:
           KEY_P8: ${{ secrets.ASC_KEY_P8 }}
         run: |
           for name in KEY_ID ISSUER_ID KEY_P8; do
-            [ -n "${!name}" ] || { echo "::error::Secret ASC_$name is not set in the testflight environment (docs/testflight.md)"; exit 1; }
+            [ -n "${!name}" ] || { echo "::error::Secret ASC_$name is not set in the publish environment (docs/testflight.md)"; exit 1; }
           done
           umask 077
           printf '%s\n' "$KEY_P8" > "$RUNNER_TEMP/key.p8"
