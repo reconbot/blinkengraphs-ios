@@ -67,7 +67,8 @@ struct DashboardView: View {
                                               blocked: dashboard.publicAddressBlocked)
                         }
                         ForEach(dashboard.layout.traced.filter { dashboard.hops[$0.probe] != nil }) { entry in
-                            HopTraceCard(title: entry.name, rows: dashboard.hops[entry.probe] ?? [], names: dashboard.hopNames)
+                            HopTraceCard(title: entry.name, rows: dashboard.hops[entry.probe] ?? [], names: dashboard.hopNames,
+                                         period: dashboard.period(entry.probe))
                         }
                         Footer()
                     }
@@ -75,6 +76,7 @@ struct DashboardView: View {
                     .padding(.bottom, 24)
                 }
                 // `-anchor bottom` opens scrolled to the end, so screenshots can reach the Hop Traces.
+                .environment(\.graphsHeld, frozen != nil)
                 .defaultScrollAnchor(anchorBottom ? .bottom : .top)
                 .onScrollPhaseChange { _, phase in
                     frozen = phase.isScrolling ? (frozen ?? still) : nil

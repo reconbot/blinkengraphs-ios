@@ -73,7 +73,8 @@ struct DashboardView: View {
                 ProbeGrid(dashboard: dashboard, series: series, minimum: 380)
                     .focusRing()
                 ForEach(dashboard.layout.traced.filter { dashboard.hops[$0.probe] != nil }) { entry in
-                    HopTraceCard(title: entry.name, rows: dashboard.hops[entry.probe] ?? [], names: dashboard.hopNames)
+                    HopTraceCard(title: entry.name, rows: dashboard.hops[entry.probe] ?? [], names: dashboard.hopNames,
+                                         period: dashboard.period(entry.probe))
                         .focusRing()
                 }
                 Footer()
