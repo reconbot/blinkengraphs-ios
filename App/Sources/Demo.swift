@@ -30,7 +30,8 @@ enum Demo: String, CaseIterable {
     }
 
     @MainActor
-    func dashboard(defaults: Defaults = SpecResources.defaults, now: Double = 1_800_000_000) -> Dashboard {
+    /// `resumed`: seconds since the app came back from a Pause of a few minutes; nil without one.
+    func dashboard(defaults: Defaults = SpecResources.defaults, now: Double = 1_800_000_000, resumed: Double? = nil) -> Dashboard {
         var rng = SplitMix64(seed: rawValue.seed)
         var d = Dashboard(path: path, now: now)
         // Raw for the range shown; the screenshot of 1h needs an hour, the others 15 minutes.
@@ -67,6 +68,11 @@ enum Demo: String, CaseIterable {
         UserDefaults.standard.set(withCellular, forKey: Monitor.measureCellularKey)
         var t = start + 0.2, tick = 0
         while t <= end {
+            if let resumed, t > now - 300, t < now - resumed {
+                m.pause(at: t)
+                t += 300 - resumed
+                m.resume(at: t)
+            }
             // Each Probe on its own interval: the Captive-portal member once a minute.
             for s in timed where tick % max(1, s.intervalMs / 1000) == 0 {
                 if let outcome = outcome(s, at: t, rng: &rng) {

@@ -49,7 +49,8 @@ struct DashboardView: View {
                         VerdictBanner(dashboard: dashboard, signIn: ProbeConfigSetting.signInURL(probeConfig),
                                       reveal: { scroll.scrollTo(VerdictChart.detailID, anchor: .bottom) })
                         ConnectionChips(path: dashboard.path)
-                        if let line = PathLine(layout: dashboard.layout, stats: dashboard.stats, hops: dashboard.hops) {
+                        let line = PathLine(layout: dashboard.layout, stats: dashboard.stats, hops: dashboard.hops)
+                        if PathCard.shows(line, on: dashboard) {
                             PathCard(line: line, link: dashboard.path.satisfied ? dashboard.path.link.kindName : nil)
                         }
                         NetworksCard(dashboard: dashboard, selected: shownLink ?? dashboard.path.link, compare: compare) { link in
@@ -60,7 +61,7 @@ struct DashboardView: View {
                         }
                         LatencyCard(dashboard: dashboard, series: chart, range: $range, animate: frozen == nil,
                                     link: shownLink ?? dashboard.path.link, compare: $compare)
-                        ProbeGrid(dashboard: dashboard, series: series)
+                        ProbeGrid(dashboard: dashboard, series: series, animate: frozen == nil)
                         if !dashboard.publicFamilies.isEmpty {
                             PublicAddressCard(readings: dashboard.publicAddress, families: dashboard.publicFamilies,
                                               blocked: dashboard.publicAddressBlocked)

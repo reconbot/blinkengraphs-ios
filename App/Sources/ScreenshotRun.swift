@@ -36,6 +36,8 @@ final class ScreenshotRun {
         var chart: VerdictChartPreview?
         /// The Hop Traces read this many sweeps back.
         var hopsRead: Int?
+        /// Seconds since a Pause ended, so the chart shows its band.
+        var resumed: Double?
     }
 
     static var requested: Bool { UserDefaults.standard.bool(forKey: "capture") }
@@ -95,6 +97,9 @@ final class ScreenshotRun {
                                     ("windows-95", false, .wifi), ("gruvbox", false, .ispLoss)] {
             out.append(Shot(name: "theme-\(theme)", demo: demo, dark: dark, bottom: false, range: .fifteenMinutes, theme: theme))
         }
+        out.append(Shot(name: "paused-synthwave-84", demo: .wifi, dark: true, bottom: false, range: .oneMinute,
+                        theme: "synthwave-84", resumed: 35))
+        out.append(Shot(name: "paused-light", demo: .wifi, dark: false, bottom: false, range: .oneMinute, resumed: 35))
         #if os(tvOS)
         // Last, so no later shot catches the cover's dismissal.
         for dark in [true, false] {
@@ -123,7 +128,7 @@ final class ScreenshotRun {
             for key in [ThemeStore.lightKey, ThemeStore.darkKey] {
                 UserDefaults.standard.set(shot.theme ?? Theme.builtIn, forKey: key)
             }
-            dashboard = shot.demo.dashboard()
+            dashboard = shot.demo.dashboard(resumed: shot.resumed)
             window?.overrideUserInterfaceStyle = shot.dark ? .dark : .light
             let presents = switch shot.screen {
             case .settingsPresented, .themeList: true
