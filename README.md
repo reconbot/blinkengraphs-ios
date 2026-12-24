@@ -101,7 +101,7 @@ A Linux command line is planned.
 
 The vocabulary, Verdict rules, test vectors and design tokens come from the [spec](https://github.com/reconbot/blinkengraphs). The rules code is [blinkengraphs-kit](https://github.com/reconbot/blinkengraphs-kit), shared with the Mac app; CI runs the spec's vectors against it.
 
-Needs Xcode 16 or later and [XcodeGen](https://github.com/yonaskolb/XcodeGen).
+Needs Xcode 26 or later (CI and releases use Xcode 27, [ADR 0033](docs/adr/0033-build-with-xcode-27.md)) and [XcodeGen](https://github.com/yonaskolb/XcodeGen).
 
 ```bash
 git clone --recurse-submodules https://github.com/reconbot/blinkengraphs-ios
