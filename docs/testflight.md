@@ -10,7 +10,7 @@ The Account Holder does these in order.
 2. **App record.** In [App Store Connect](https://appstoreconnect.apple.com/apps), accept any agreement waiting in Business, then + → New App. Tick **iOS and tvOS**, pick that bundle ID, and use any SKU, such as `blinkengraphs`.
 3. **Internal testers.** In the app's TestFlight tab, add an Internal Testing group with **Enable automatic distribution** on, and add yourself.
 4. **API key.** In [Users and Access → Integrations](https://appstoreconnect.apple.com/access/integrations/api), generate a Team Key with the **Admin** role, which cloud signing needs. Download the `.p8`: Apple offers it once. Note the Key ID and the Issuer ID.
-5. **GitHub environment.** In [Settings → Environments](https://github.com/reconbot/blinkengraphs-ios/settings/environments), create `testflight`. Under Deployment branches and tags choose Selected branches and tags, and add `main`. Then add its secrets:
+5. **GitHub environment.** In [Settings → Environments](https://github.com/reconbot/blinkengraphs-ios/settings/environments), create `publish`. Under Deployment branches and tags choose Selected branches and tags, and add `main`. Then add its secrets:
 
    | Secret | Value |
    |---|---|
