@@ -1,5 +1,4 @@
 import BlinkengraphsCore
-import Charts
 import SwiftUI
 
 extension GraphRange {
@@ -29,6 +28,10 @@ struct Series: Identifiable {
     /// The graphs' right edge, which moves every refresh; buckets don't.
     var now: Double
     var span: Double
+    /// The range, by name: `span` of All grows with the clock.
+    var zoom: String
+    /// Seconds after a bucket ends before its point is closed (spec rules/history.md, "Provisional").
+    var g: Int
     var id: String { label }
 
     /// A point's time against `now`: negative seconds, sliding left as time passes.
@@ -78,7 +81,7 @@ struct Series: Identifiable {
             guard keep || points.contains(where: { $0.state != .paused }) else { return nil }
             let summary = Graph.summary(range, now: now, source: source, aggregate: aggregate)
             return Series(probe: probe, color: color, label: label, link: link, points: points,
-                          now: d.now, span: span, summary: summary.value, aggregate: aggregate, 
+                          now: d.now, span: span, zoom: range.rawValue, g: history.g, summary: summary.value, aggregate: aggregate, 
                           loss: summary.value == nil && summary.loss == 0 ? nil : summary.loss)
         }
         if compare {
@@ -185,8 +188,6 @@ private struct LatencyChart: View {
     let animate: Bool
     /// Where the default-route Link changed (spec rules/history.md, "Graph ranges").
     var markers: [RouteMarker] = []
-    @State private var width = 0.0
-    @Environment(\.displayScale) private var displayScale
     @Environment(\.palette) private var palette
 
     var body: some View {
@@ -196,26 +197,12 @@ private struct LatencyChart: View {
                                grid: palette.cardEdge, weak: palette.textWeak, lossColor: palette.loss,
                                lineWidth: palette.lineWidth, dash: palette.dash("latency"), glow: palette.style.glow,
                                fill: series.count == 1 ? palette.style.fillOpacity : 0)
-        let now = now, animate = animate
-        let interval = ChartMotion.frameInterval(span: span, pixels: width * displayScale)
-        // SwiftUI may run this TimelineView and its Canvas on its async-render thread rather than the
-        // main actor, so both closures are @Sendable and read only `frame`; main-actor closures trap there.
-        TimelineView(.animation(minimumInterval: interval, paused: !animate)) { @Sendable context in
-            // Live data is stamped with the clock, so it never runs ahead of the edge.
-            let edge = animate ? max(context.date.timeIntervalSince1970, now) : now
-            Canvas { @Sendable ctx, size in frame.draw(&ctx, size: size, edge: edge) }
-        }
-        .onGeometryChange(for: Double.self) { $0.size.width } action: { width = $0 }
+        MovingChart(frame: frame, now: now, animate: animate, zoom: label)
         .accessibilityElement()
         .accessibilityLabel("Latency over \(label == "All" ? "all history" : "the last \(label)")")
     }
 
-    private var lines: [ChartLine] {
-        series.map { s in
-            ChartLine(color: s.color, runs: s.runs(provisional: true),
-                      provisionalFrom: s.points.first { $0.provisional && $0.state == .value }.map { Double($0.at) })
-        }
-    }
+    private var lines: [ChartLine] { series.map(ChartLine.init) }
 
     private var paused: [(start: Double, width: Double)] {
         Set(series.flatMap { $0.points.filter { $0.state == .paused }.map { [$0.at, $0.width] } })
@@ -242,22 +229,81 @@ private struct LatencyChart: View {
     }
 }
 
-/// One Probe's line, as LatencyChart draws it.
+/// Draws a ChartFrame against the clock. A new range zooms to its span and a new scale eases to
+/// its top, where both used to snap (ADR 0030).
+private struct MovingChart: View {
+    let frame: ChartFrame
+    /// When the data was taken.
+    let now: Double
+    let animate: Bool
+    /// The range shown: a new one zooms. Not the span, which for All grows every second.
+    let zoom: String
+    @State private var width = 0.0
+    @Environment(\.displayScale) private var displayScale
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private struct Target: Equatable {
+        var zoom: String
+        var yMax: Double
+    }
+
+    var body: some View {
+        ScaledChart(frame: frame, now: now, animate: animate,
+                    interval: ChartMotion.frameInterval(span: frame.span, pixels: width * displayScale),
+                    yMax: frame.yMax, logSpan: log(frame.span))
+            .animation(reduceMotion ? nil : .smooth(duration: 0.4), value: Target(zoom: zoom, yMax: frame.yMax))
+            .onGeometryChange(for: Double.self) { $0.size.width } action: { width = $0 }
+    }
+}
+
+/// The part SwiftUI interpolates: the scale's top, and the span by ratio, so 1m to 7d zooms evenly.
+private struct ScaledChart: View, Animatable {
+    let frame: ChartFrame
+    let now: Double
+    let animate: Bool
+    let interval: Double
+    var yMax: Double
+    var logSpan: Double
+
+    nonisolated var animatableData: AnimatablePair<Double, Double> {
+        get { AnimatablePair(yMax, logSpan) }
+        set { yMax = newValue.first; logSpan = newValue.second }
+    }
+
+    var body: some View {
+        let frame = frame, now = now, animate = animate, view = (yMax: yMax, span: exp(logSpan))
+        // SwiftUI may run this TimelineView and its Canvas on its async-render thread rather than the
+        // main actor, so both closures are @Sendable and read only values; main-actor closures trap there.
+        TimelineView(.animation(minimumInterval: interval, paused: !animate)) { @Sendable context in
+            // Live data is stamped with the clock, so it never runs ahead of the edge.
+            let edge = animate ? max(context.date.timeIntervalSince1970, now) : now
+            Canvas { @Sendable ctx, size in frame.draw(&ctx, size: size, edge: edge, yMax: view.yMax, span: view.span) }
+        }
+    }
+}
+
+/// One Probe's line, as a ChartFrame draws it.
 private struct ChartLine: Sendable {
     var color: Color
     var runs: [[(t: Double, v: Double)]]
-    /// The first point that can still change.
-    var provisionalFrom: Double?
+    /// How long after its bucket's start a point can still change.
+    var settles: Double
+
+    init(_ s: Series) {
+        color = s.color
+        runs = s.runs(provisional: true)
+        settles = Double((s.points.last?.width ?? 0) + s.g)
+    }
 }
 
-/// Everything LatencyChart draws, computed on the main actor, so drawing needs nothing else and
+/// Everything a chart draws, computed on the main actor, so drawing needs nothing else and
 /// can run on whichever thread SwiftUI renders the Canvas.
 private struct ChartFrame: Sendable {
     var lines: [ChartLine]
-    var paused: [(start: Double, width: Double)]
-    var loss: [(start: Double, width: Double, loss: Double)]
+    var paused: [(start: Double, width: Double)] = []
+    var loss: [(start: Double, width: Double, loss: Double)] = []
     /// Where the default-route Link changed (spec rules/history.md, "Graph ranges").
-    var markers: [RouteMarker]
+    var markers: [RouteMarker] = []
     var yMax: Double
     var span: Double
     /// The first point; before it there is no data (rules/history.md, "Drawing").
@@ -268,8 +314,10 @@ private struct ChartFrame: Sendable {
     /// The Theme's Style (spec tokens/README.md, "Style").
     var lineWidth: CGFloat
     var dash: [CGFloat]
-    var glow: Double
+    var glow = 0.0
     var fill: Double
+    /// Off for a Probe card's small graph: no scale, and a fill that fades out at the floor.
+    var axes = true
 
     static let bottom = 18 * Platform.textScale
 
@@ -286,25 +334,34 @@ private struct ChartFrame: Sendable {
         return bands
     }
 
-    func draw(_ ctx: inout GraphicsContext, size: CGSize, edge: Double) {
-        let levels = gridLevels(ctx)
+    /// `yMax` and `span` are the frame's own, or on the way there from the ones before.
+    func draw(_ ctx: inout GraphicsContext, size: CGSize, edge: Double, yMax: Double, span: Double) {
+        let levels = axes ? gridLevels(ctx) : []
         // As wide as the widest label: "1,500" was cut off at a fixed width.
         let leading = max(30 * Platform.textScale, 6 + (levels.map { $0.label.measure(in: size).width }.max() ?? 0))
-        let plot = CGRect(x: leading, y: 4, width: max(1, size.width - leading), height: max(1, size.height - Self.bottom - 4))
-        drawGrid(&ctx, plot, levels: levels)
+        let plot = axes
+            ? CGRect(x: leading, y: 4, width: max(1, size.width - leading), height: max(1, size.height - Self.bottom - 4))
+            : CGRect(origin: .zero, size: size).insetBy(dx: 0, dy: lineWidth)
+        if axes { drawGrid(&ctx, plot, levels: levels, yMax: yMax, span: span) }
         var clipped = ctx
-        clipped.clip(to: Path(plot))
+        clipped.clip(to: Path(axes ? plot : CGRect(origin: .zero, size: size)))
         let x = { (t: Double) in plot.maxX - CGFloat((edge - t) / span) * plot.width }
         let y = { (v: Double) in plot.maxY - CGFloat(min(v, yMax) / yMax) * plot.height }
         // Before the first point there is no data (rules/history.md, "Drawing").
-        if let first = firstAt, first > edge - span {
-            clipped.fill(Path(CGRect(x: plot.minX, y: plot.minY, width: x(first) - plot.minX, height: plot.height)),
-                         with: .color(grid.opacity(0.35)))
+        // Counted from the range's own start, so a zoom doesn't shade what it is leaving.
+        if let first = firstAt, first > edge - self.span {
+            let start = max(plot.minX, x(edge - self.span))
+            clipped.fill(Path(CGRect(x: start, y: plot.minY, width: max(0, x(first) - start), height: plot.height)),
+                         with: .color(weak.opacity(0.04)))
         }
-        // Paused: not measuring, never loss. A Pause is machine-wide, so every line shares it.
+        // Paused: not measuring, never loss. A Pause is machine-wide, so every line shares it. A faint
+        // wash between thin edges: after a launch it covers most of the chart (ADR 0030).
         for (start, width) in Self.merged(paused) {
             let band = CGRect(x: x(start), y: plot.minY, width: max(1, x(start + width) - x(start)), height: plot.height)
-            clipped.fill(Path(band), with: .color(grid.opacity(0.7)))
+            clipped.fill(Path(band), with: .color(weak.opacity(0.08)))
+            for side in [band.minX, band.maxX] where side > plot.minX + 1 && side < plot.maxX - 1 {
+                clipped.fill(Path(CGRect(x: side - 0.5, y: plot.minY, width: 1, height: plot.height)), with: .color(weak.opacity(0.3)))
+            }
             // Named, so a band isn't read as loss: the app wasn't measuring then (rules/history.md, "Pauses").
             let shown = band.intersection(plot)
             if shown.width >= 48 {
@@ -334,9 +391,12 @@ private struct ChartFrame: Sendable {
             clipped.fill(Path(r), with: .color(lossColor.opacity(0.25 + 0.75 * min(1, l * 2.5))))
         }
         for line in lines {
-            let runs = line.runs.map { ChartMotion.cut($0, at: edge - ChartMotion.hold) }.filter { !$0.isEmpty }
+            let head = edge - ChartMotion.hold
+            let runs = line.runs.map { ChartMotion.cut($0, at: head) }.filter { !$0.isEmpty }
             // The line's end can still change: drawn hollow.
-            let tip = line.provisionalFrom.flatMap { from in runs.last?.last.flatMap { $0.t >= from ? $0 : nil } }
+            let newest = line.runs.last { ($0.first?.t ?? .infinity) <= head }
+            let open = newest.map { ChartMotion.canChange($0, at: head, clock: edge, settles: line.settles) } ?? false
+            let tip = open ? runs.last?.last : nil
             if let p = tip {
                 let c = CGPoint(x: x(p.t), y: y(p.v))
                 clipped.stroke(Path(ellipseIn: CGRect(x: c.x - 2.5, y: c.y - 2.5, width: 5, height: 5)),
@@ -361,7 +421,9 @@ private struct ChartFrame: Sendable {
                     area.addLine(to: CGPoint(x: x(last.t), y: plot.maxY))
                     area.addLine(to: CGPoint(x: x(first.t), y: plot.maxY))
                     area.closeSubpath()
-                    clipped.fill(area, with: .color(line.color.opacity(fill)))
+                    clipped.fill(area, with: axes ? .color(line.color.opacity(fill)) : .linearGradient(
+                        Gradient(colors: [line.color.opacity(fill), line.color.opacity(0)]),
+                        startPoint: CGPoint(x: 0, y: plot.minY), endPoint: CGPoint(x: 0, y: plot.maxY)))
                 }
                 if glow > 0 {
                     // A halo in the line's own color.
@@ -383,22 +445,26 @@ private struct ChartFrame: Sendable {
     }
 
     /// Fixed gridlines: ages are measured back from the edge, so they hold still as data scrolls.
-    private func drawGrid(_ ctx: inout GraphicsContext, _ plot: CGRect, levels: [(value: Double, label: GraphicsContext.ResolvedText)]) {
+    /// The ages fade while a zoom is far from its range, where they would crowd together.
+    private func drawGrid(_ ctx: inout GraphicsContext, _ plot: CGRect,
+                          levels: [(value: Double, label: GraphicsContext.ResolvedText)], yMax: Double, span: Double) {
         let shading = GraphicsContext.Shading.color(grid)
-        for (v, label) in levels {
+        for (v, label) in levels where v <= yMax * 1.001 {
             let y = plot.maxY - CGFloat(v / yMax) * plot.height
             ctx.stroke(Path { $0.move(to: CGPoint(x: plot.minX, y: y)); $0.addLine(to: CGPoint(x: plot.maxX, y: y)) },
                        with: shading, lineWidth: 0.5)
             ctx.draw(label, at: CGPoint(x: plot.minX - 4, y: y), anchor: .trailing)
         }
-        let ageStep = GraphRange.axisStep(span: span)
+        var ages = ctx
+        ages.opacity = max(0, 1 - 2 * abs(log(span / self.span)))
+        let ageStep = GraphRange.axisStep(span: self.span)
         var age = 0.0
-        while age <= span + 0.001 {
+        while age <= self.span + 0.001 {
             let x = plot.maxX - CGFloat(age / span) * plot.width
-            ctx.stroke(Path { $0.move(to: CGPoint(x: x, y: plot.minY)); $0.addLine(to: CGPoint(x: x, y: plot.maxY)) },
+            ages.stroke(Path { $0.move(to: CGPoint(x: x, y: plot.minY)); $0.addLine(to: CGPoint(x: x, y: plot.maxY)) },
                        with: shading, style: StrokeStyle(lineWidth: 0.5, dash: [2, 3]))
-            ctx.draw(Text(axisLabel(-age)).font(.caption2).foregroundStyle(weak),
-                     at: CGPoint(x: x, y: plot.maxY + 3), anchor: age == 0 ? .topTrailing : age >= span - 0.001 ? .topLeading : .top)
+            ages.draw(Text(axisLabel(-age)).font(.caption2).foregroundStyle(weak),
+                     at: CGPoint(x: x, y: plot.maxY + 3), anchor: age == 0 ? .topTrailing : age >= self.span - 0.001 ? .topLeading : .top)
             age += ageStep
         }
     }
@@ -482,6 +548,8 @@ struct ProbeGrid: View {
     let series: [Series]
     /// A card's narrowest width; Apple TV's larger type needs wider cards.
     var minimum: CGFloat = 165
+    /// Off while scrolling, as for the Latency chart.
+    var animate = true
 
     /// Probes that have reported or said why they sent nothing, grouped by label in layout order.
     static func groups(_ d: Dashboard) -> [Group] {
@@ -497,7 +565,8 @@ struct ProbeGrid: View {
         LazyVGrid(columns: [GridItem(.adaptive(minimum: minimum), spacing: 12)], spacing: 12) {
             ForEach(Self.groups(dashboard)) { group in
                 ProbeCard(entries: group.entries, dashboard: dashboard,
-                          series: series.first { s in group.entries.contains { $0.probe == s.probe } })
+                          series: series.first { s in group.entries.contains { $0.probe == s.probe } },
+                          animate: animate && dashboard.live)
             }
         }
     }
@@ -508,12 +577,14 @@ private struct ProbeCard: View {
     let entries: [ProbeLayout.Entry]
     let dashboard: Dashboard
     let series: Series?
+    let animate: Bool
     @Environment(\.palette) private var palette
 
-    init(entries: [ProbeLayout.Entry], dashboard: Dashboard, series: Series?) {
+    init(entries: [ProbeLayout.Entry], dashboard: Dashboard, series: Series?, animate: Bool) {
         self.entries = entries
         self.dashboard = dashboard
         self.series = series
+        self.animate = animate
     }
 
     var body: some View {
@@ -546,7 +617,7 @@ private struct ProbeCard: View {
             if entries[0].probe.isGateway, let gw = dashboard.path.gateway {
                 Text(gw).font(.caption).foregroundStyle(palette.textWeak).lineLimit(1).padding(.top, -8)
             }
-            if let series { Sparkline(series: series).frame(height: 34) }
+            if let series { Sparkline(series: series, animate: animate).frame(height: 34) }
             VStack(spacing: 4) {
                 ForEach(entries) { entry in
                     HStack {
@@ -589,45 +660,20 @@ private struct ProbeCard: View {
 /// The card's small graph. It breaks where the Latency chart does, so an outage is a gap in
 /// both; one unbroken line across lost Rounds read as a network that stayed up.
 private struct Sparkline: View {
-    struct Dot: Identifiable {
-        var run: Int
-        var t: Double
-        var v: Double
-        var id: Double { t }
-    }
-
     let series: Series
+    let animate: Bool
     @Environment(\.palette) private var palette
 
     var body: some View {
-        // The Theme's fill, fading to nothing at the floor; 0 draws none.
-        let fill = min(1, palette.style.fillOpacity * 2)
-        let runs = series.runs()
-        let dots = runs.enumerated().flatMap { i, run in run.map { Dot(run: i, t: $0.t - series.now, v: $0.v) } }
-        let top = GraphScale.niceCeiling(max(dots.map(\.v).max() ?? 1, 1) * 1.1)
-        Chart(dots) { p in
-            if runs[p.run].count == 1 {
-                PointMark(x: .value("t", p.t), y: .value("ms", p.v))
-                    .foregroundStyle(series.color).symbolSize(16)
-            } else {
-                AreaMark(x: .value("t", p.t), y: .value("ms", p.v), series: .value("run", p.run), stacking: .unstacked)
-                    .foregroundStyle(LinearGradient(colors: [series.color.opacity(fill), series.color.opacity(0)],
-                                                    startPoint: .top, endPoint: .bottom))
-                    .interpolationMethod(.monotone)
-                LineMark(x: .value("t", p.t), y: .value("ms", p.v), series: .value("run", p.run))
-                    .foregroundStyle(series.color)
-                    .lineStyle(StrokeStyle(lineWidth: palette.style.lineWidth, dash: palette.dash("latency")))
-                    .interpolationMethod(.monotone)
-            }
-        }
-        .chartXScale(domain: -series.span...0)
-        .chartPlotStyle { $0.clipped() }
-        // No scroll animation: six sparklines gliding every second cost more than they showed.
-        .chartYScale(domain: 0...top)
-        .chartXAxis(.hidden)
-        .chartYAxis(.hidden)
-        .chartLegend(.hidden)
-        .accessibilityHidden(true)
+        let line = ChartLine(series)
+        let highest = line.runs.joined().map { $0.v }.max() ?? 1
+        MovingChart(frame: ChartFrame(lines: [line], yMax: GraphScale.niceCeiling(max(highest, 1) * 1.1), span: series.span,
+                                      grid: palette.cardEdge, weak: palette.textWeak, lossColor: palette.loss,
+                                      lineWidth: palette.style.lineWidth, dash: palette.dash("latency"),
+                                      // The Theme's fill, fading to nothing at the floor; 0 draws none.
+                                      fill: min(1, palette.style.fillOpacity * 2), axes: false),
+                    now: series.now, animate: animate, zoom: series.zoom)
+            .accessibilityHidden(true)
     }
 }
 

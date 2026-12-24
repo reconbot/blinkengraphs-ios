@@ -47,7 +47,8 @@ struct DashboardView: View {
                     VStack(alignment: .leading, spacing: 20) {
                         VerdictBanner(dashboard: dashboard, signIn: nil)
                         ConnectionChips(path: dashboard.path)
-                        if let line = PathLine(layout: dashboard.layout, stats: dashboard.stats, hops: dashboard.hops) {
+                        let line = PathLine(layout: dashboard.layout, stats: dashboard.stats, hops: dashboard.hops)
+                        if PathCard.shows(line, on: dashboard) {
                             PathCard(line: line, link: dashboard.path.satisfied ? dashboard.path.link.kindName : nil)
                         }
                         LatencyCard(dashboard: dashboard, series: chart, range: $range, animate: true,

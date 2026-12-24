@@ -114,6 +114,7 @@ jobs:
           out += ["</table>", "", "<table><tr>"]
           for name, caption in [("range-1h-isp-loss-dark", "1h, ISP loss"), ("range-24h-isp-loss-dark", "24h, ISP loss"),
                                 ("range-7d-wifi-light", "7d, Wi-Fi"),
+                                ("paused-light", "1m, after a Pause"), ("paused-synthwave-84", "The same, SynthWave '84"),
                                 ("hops-read-wifi-dark", "Hop Traces, one round read")]:
               out.append(f'<td align="center"><img src="{name}.png" width="180"><br><sub>{caption}</sub></td>')
           out += ["</tr></table>", "", "### How the Verdict was reached", "", "<table>"]
