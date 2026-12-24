@@ -1,5 +1,13 @@
 # Changelog
 
+## [4.9.2](https://github.com/reconbot/blinkengraphs-ios/compare/v4.9.1...v4.9.2) (2026-12-24)
+
+
+### Bug Fixes
+
+* every graph scrolls, and a line ends in a solid dot ([#96](https://github.com/reconbot/blinkengraphs-ios/issues/96)) ([7e5e947](https://github.com/reconbot/blinkengraphs-ios/commit/7e5e947d798588ce53e8200a40f6e36328b4e4eb))
+* graphs stay live under a scroll, and lines end without a dot ([#98](https://github.com/reconbot/blinkengraphs-ios/issues/98)) ([3d89386](https://github.com/reconbot/blinkengraphs-ios/commit/3d89386f4e88e37240ec2f312171455fc51c7fe1))
+
 ## [4.9.1](https://github.com/reconbot/blinkengraphs-ios/compare/v4.9.0...v4.9.1) (2026-12-24)
 
 
