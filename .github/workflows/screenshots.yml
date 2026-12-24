@@ -28,7 +28,7 @@ jobs:
       && (github.event.action != 'labeled' || github.event.label.name == 'screenshots')
       || github.event_name == 'push' && !startsWith(github.event.head_commit.message, 'chore(main): release ')
       || github.event_name == 'workflow_dispatch' }}
-    runs-on: macos-latest
+    runs-on: xcode-27
     # A boot that never finishes must not hold a runner for GitHub's 6-hour default.
     timeout-minutes: 25
     steps:
@@ -159,7 +159,7 @@ jobs:
       && (github.event.action != 'labeled' || github.event.label.name == 'screenshots')
       || github.event_name == 'push' && !startsWith(github.event.head_commit.message, 'chore(main): release ')
       || github.event_name == 'workflow_dispatch' }}
-    runs-on: macos-latest
+    runs-on: xcode-27
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7

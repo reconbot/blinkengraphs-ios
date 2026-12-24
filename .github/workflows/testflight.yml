@@ -47,7 +47,7 @@ jobs:
       fail-fast: false
       matrix:
         platform: [iOS, tvOS]
-    runs-on: macos-latest
+    runs-on: xcode-27
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -93,7 +93,7 @@ jobs:
         include:
           - { platform: iOS, fastlane: ios }
           - { platform: tvOS, fastlane: appletvos }
-    runs-on: macos-latest
+    runs-on: xcode-27
     timeout-minutes: 90
     environment: publish
     steps:

@@ -5,7 +5,7 @@ on: workflow_dispatch
 
 jobs:
   probe:
-    runs-on: macos-latest
+    runs-on: xcode-27
     steps:
       - uses: actions/checkout@v5
       - name: Host tools
