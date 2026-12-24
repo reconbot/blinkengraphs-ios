@@ -34,21 +34,20 @@ struct Series: Identifiable {
     /// A point's time against `now`: negative seconds, sliding left as time passes.
     func x(_ p: GraphPoint) -> Double { Double(p.at) - now }
 
-    /// The closed points as runs (rules/history.md, "Drawing"): a run breaks at a bucket with no
-    /// point, a Paused one, and one whose results were all lost, so an outage is a gap in every
-    /// graph of this series. The provisional edge, which can still change, is apart.
-    var runs: (closed: [[(t: Double, v: Double)]], provisional: (t: Double, v: Double)?) {
+    /// The points as runs (rules/history.md, "Drawing"): a run breaks at a bucket with no point, a
+    /// Paused one, and one whose results were all lost, so an outage is a gap in every graph of
+    /// this series. Provisional points, which can still change, are left out unless asked for.
+    func runs(provisional: Bool = false) -> [[(t: Double, v: Double)]] {
         var runs: [[(t: Double, v: Double)]] = [], run: [(t: Double, v: Double)] = []
-        var provisional: (t: Double, v: Double)?
         var end = Int.min
-        for p in points {
-            if p.at > end || p.state != .value || p.provisional, !run.isEmpty { runs.append(run); run = [] }
+        for p in points where provisional || !p.provisional {
+            if p.at > end || p.state != .value, !run.isEmpty { runs.append(run); run = [] }
             end = p.at + p.width
             guard p.state == .value, let v = p.value else { continue }
-            if p.provisional { provisional = (Double(p.at), v) } else { run.append((Double(p.at), v)) }
+            run.append((Double(p.at), v))
         }
         if !run.isEmpty { runs.append(run) }
-        return (runs, provisional)
+        return runs
     }
 
     /// Over the whole range, for the legend, in the chosen aggregate.
@@ -186,6 +185,8 @@ private struct LatencyChart: View {
     let animate: Bool
     /// Where the default-route Link changed (spec rules/history.md, "Graph ranges").
     var markers: [RouteMarker] = []
+    @State private var width = 0.0
+    @Environment(\.displayScale) private var displayScale
     @Environment(\.palette) private var palette
 
     var body: some View {
@@ -196,22 +197,23 @@ private struct LatencyChart: View {
                                lineWidth: palette.lineWidth, dash: palette.dash("latency"), glow: palette.style.glow,
                                fill: series.count == 1 ? palette.style.fillOpacity : 0)
         let now = now, animate = animate
-        // About a pixel of movement per frame: 30 fps for 1m, rarely for 7d. SwiftUI may run this
-        // TimelineView and its Canvas on its async-render thread rather than the main actor, so
-        // both closures are @Sendable and read only `frame`; main-actor closures trap there.
-        TimelineView(.animation(minimumInterval: max(1.0 / 30, span / 600), paused: !animate)) { @Sendable context in
+        let interval = ChartMotion.frameInterval(span: span, pixels: width * displayScale)
+        // SwiftUI may run this TimelineView and its Canvas on its async-render thread rather than the
+        // main actor, so both closures are @Sendable and read only `frame`; main-actor closures trap there.
+        TimelineView(.animation(minimumInterval: interval, paused: !animate)) { @Sendable context in
             // Live data is stamped with the clock, so it never runs ahead of the edge.
             let edge = animate ? max(context.date.timeIntervalSince1970, now) : now
             Canvas { @Sendable ctx, size in frame.draw(&ctx, size: size, edge: edge) }
         }
+        .onGeometryChange(for: Double.self) { $0.size.width } action: { width = $0 }
         .accessibilityElement()
         .accessibilityLabel("Latency over \(label == "All" ? "all history" : "the last \(label)")")
     }
 
     private var lines: [ChartLine] {
         series.map { s in
-            let runs = s.runs
-            return ChartLine(color: s.color, runs: runs.closed, provisional: runs.provisional)
+            ChartLine(color: s.color, runs: s.runs(provisional: true),
+                      provisionalFrom: s.points.first { $0.provisional && $0.state == .value }.map { Double($0.at) })
         }
     }
 
@@ -244,7 +246,8 @@ private struct LatencyChart: View {
 private struct ChartLine: Sendable {
     var color: Color
     var runs: [[(t: Double, v: Double)]]
-    var provisional: (t: Double, v: Double)?
+    /// The first point that can still change.
+    var provisionalFrom: Double?
 }
 
 /// Everything LatencyChart draws, computed on the main actor, so drawing needs nothing else and
@@ -331,14 +334,18 @@ private struct ChartFrame: Sendable {
             clipped.fill(Path(r), with: .color(lossColor.opacity(0.25 + 0.75 * min(1, l * 2.5))))
         }
         for line in lines {
-            // The provisional edge can still change: drawn hollow.
-            if let p = line.provisional {
+            let runs = line.runs.map { ChartMotion.cut($0, at: edge - ChartMotion.hold) }.filter { !$0.isEmpty }
+            // The line's end can still change: drawn hollow.
+            let tip = line.provisionalFrom.flatMap { from in runs.last?.last.flatMap { $0.t >= from ? $0 : nil } }
+            if let p = tip {
                 let c = CGPoint(x: x(p.t), y: y(p.v))
                 clipped.stroke(Path(ellipseIn: CGRect(x: c.x - 2.5, y: c.y - 2.5, width: 5, height: 5)),
                                with: .color(line.color), lineWidth: max(1, lineWidth * 0.75))
             }
-            for run in line.runs {
+            for run in runs {
                 if run.count == 1, let p = run.first {
+                    // The hollow tip already marks it.
+                    if p.t == tip?.t { continue }
                     let c = CGPoint(x: x(p.t), y: y(p.v))
                     clipped.fill(Path(ellipseIn: CGRect(x: c.x - 2, y: c.y - 2, width: 4, height: 4)), with: .color(line.color))
                     continue
@@ -595,7 +602,7 @@ private struct Sparkline: View {
     var body: some View {
         // The Theme's fill, fading to nothing at the floor; 0 draws none.
         let fill = min(1, palette.style.fillOpacity * 2)
-        let runs = series.runs.closed
+        let runs = series.runs()
         let dots = runs.enumerated().flatMap { i, run in run.map { Dot(run: i, t: $0.t - series.now, v: $0.v) } }
         let top = GraphScale.niceCeiling(max(dots.map(\.v).max() ?? 1, 1) * 1.1)
         Chart(dots) { p in

@@ -76,7 +76,7 @@ struct DashboardView: View {
                 // `-anchor bottom` opens scrolled to the end, so screenshots can reach the Hop Traces.
                 .defaultScrollAnchor(anchorBottom ? .bottom : .top)
                 .onScrollPhaseChange { _, phase in
-                    frozen = phase.isScrolling ? (frozen ?? self.dashboard) : nil
+                    frozen = phase.isScrolling ? (frozen ?? still) : nil
                 }
                 .background(palette.background.ignoresSafeArea())
                 .toolbar {
@@ -93,6 +93,14 @@ struct DashboardView: View {
         }
         .tint(palette.color("color.section.network"))
         .sensoryFeedback(trigger: dashboard.severity ?? .ok) { old, new in new < old ? .warning : nil }
+    }
+
+    /// The screen as it is this instant: the last refresh is up to a second old, and the chart,
+    /// which runs on the clock, would jump back to it.
+    private var still: Dashboard {
+        var still = dashboard
+        if still.live { still.now = max(still.now, Date().timeIntervalSince1970) }
+        return still
     }
 
     private var reportMenu: some View {
