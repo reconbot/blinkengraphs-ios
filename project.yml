@@ -10,7 +10,7 @@ configFiles:
 settings:
   base:
     SWIFT_VERSION: "6.0"
-    MARKETING_VERSION: "4.9.2" # x-release-please-version
+    MARKETING_VERSION: "4.10.0" # x-release-please-version
     # testflight.yml replaces this: App Store Connect wants a new build number per upload.
     CURRENT_PROJECT_VERSION: "1"
     # Xcode's recommended settings; set here so its "Update to recommended settings" stops asking.
