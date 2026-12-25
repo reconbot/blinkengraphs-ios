@@ -1,4 +1,5 @@
 import BlinkengraphsCore
+import BlinkengraphsNet
 import SwiftUI
 
 extension Role {
@@ -258,7 +259,10 @@ struct ProbeEditor: View {
     /// Why iOS and tvOS can't run a Probe the spec allows (ADR 0014).
     private func unsupported(_ probe: Probe) -> String {
         if probe.scheme.isLocal { return "\(Platform.name) doesn't let an app read this." }
-        if probe.via != nil { return "On \(Platform.name) every Probe follows the default route; via isn't supported." }
+        if !SpecResources.takesVia(probe) {
+            if probe.scheme == .public { return "A Public Address is looked up on the default route." }
+            return "via is \(Platform.adapters.map(\.rawValue).formatted(.list(type: .or))) on \(Platform.name)."
+        }
         if probe.traceTCPPort != nil { return "On \(Platform.name) a Hop Trace uses ICMP." }
         return "This DNS record type isn't supported."
     }
@@ -270,6 +274,14 @@ struct ProbeEditor: View {
         return ["icmp://\(host)", "https://\(host)/", "tcp://\(host):443", "dns://\(host)", "trace://\(host)"]
             .filter { SpecResources.defaults.probe($0).map(SpecResources.supports) == true }
     }
+
+    /// What the URL's `via` says; the picker rewrites the URL, so the two can't disagree.
+    private var adapter: Binding<String> {
+        Binding(get: { probe?.via ?? "auto" }, set: { if let p = probe { url = p.with(via: $0).url } })
+    }
+
+    /// A member runs where Diagnostics does, on the default route (ADR 0014).
+    private var takesAdapter: Bool { role == nil && probe.map { $0.scheme != .public } == true }
 
     /// Whether this scheme's latency can be graphed: a Hop Trace and a Public Address have cards of their own.
     private var graphable: Bool {
@@ -299,6 +311,20 @@ struct ProbeEditor: View {
                         Text(why).foregroundStyle(palette.severity(.crit))
                     } else if role == nil {
                         Text("icmp://host, tcp://host:port, dns://host, https://host/path or trace://host. A host is an address, a name, or gateway.")
+                    }
+                }
+                if takesAdapter {
+                    Section {
+                        Picker("Connection", selection: adapter) {
+                            Text("Automatic").tag("auto")
+                            ForEach(Platform.adapters, id: \.self) { Text($0.rawValue).tag($0.rawValue) }
+                        }
+                    } footer: {
+                        switch probe?.via {
+                        case nil: Text("Follows the connection your traffic uses.")
+                        case LinkKind.cellular.rawValue?: Text("Runs on Cellular alone, even while on Wi-Fi, and uses your data plan.")
+                        case let via?: Text("Runs on \(via) alone, and waits while it isn't connected.")
+                        }
                     }
                 }
                 Section {

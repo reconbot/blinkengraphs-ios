@@ -22,6 +22,7 @@ final class Monitor {
                          window: snapshot.window, now: engine.now, history: engine.history, schedule: engine.schedule,
                          layout: layout, live: true, captivePortal: snapshot.captivePortal,
                          publicAddress: snapshot.publicAddress, links: snapshot.links,
+                         adapters: Dictionary(uniqueKeysWithValues: engine.linkPaths.map { ($0.key.rawValue, $0.value.link) }),
                          unmeasuredCellular: engine.linkPaths[.cellular].map { $0.link.interface != path.link.interface } == true
                              && !UserDefaults.standard.bool(forKey: Self.measureCellularKey))
     }
