@@ -1,5 +1,17 @@
 # Changelog
 
+## [4.10.0](https://github.com/reconbot/blinkengraphs-ios/compare/v4.9.2...v4.10.0) (2026-12-25)
+
+
+### Features
+
+* a Probe or Hop Trace can be set to Wi-Fi, Cellular or Ethernet ([#101](https://github.com/reconbot/blinkengraphs-ios/issues/101)) ([1a84a55](https://github.com/reconbot/blinkengraphs-ios/commit/1a84a554568219ee39540cab95b869f0b7e86be8))
+
+
+### Bug Fixes
+
+* build with the iOS 27 and tvOS 27 SDKs ([#99](https://github.com/reconbot/blinkengraphs-ios/issues/99)) ([eb1889b](https://github.com/reconbot/blinkengraphs-ios/commit/eb1889b9af6e0aeccad5ac1bb7cebc8baa4370a8))
+
 ## [4.9.2](https://github.com/reconbot/blinkengraphs-ios/compare/v4.9.1...v4.9.2) (2026-12-24)
 
 
