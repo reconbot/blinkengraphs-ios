@@ -42,6 +42,8 @@ struct Dashboard: Sendable {
     var plan: TargetPlan?
     var reading: TargetReading?
     var targetShown = TargetJudge.Shown.network
+    /// The addresses its checks are sent to now.
+    var targetAddresses: Set<String> = []
 
     /// A Probe's stats window: `max(recent_window_s, 3 × interval)` (spec rules/probe-stats.md).
     func windowSeconds(_ probe: Probe) -> Double {

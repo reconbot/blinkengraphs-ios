@@ -27,6 +27,8 @@ struct DashboardView: View {
     var advancedOpen = false
     /// Screenshots only: scrolled this far down, 0 to 1.
     var scrolled: Double?
+    /// Which of the target's views is open (ADR 0038).
+    @State var view = TargetView.connection
     @Environment(\.palette) private var palette
     @State private var typing = false
     @State private var showingSettings = false
@@ -45,16 +47,28 @@ struct DashboardView: View {
                 if typing || draft != nil {
                     RecentTargets(recents: store.recents, use: use, forget: store.forget)
                 } else {
-                    AdvancedPanel(plan: plan, adapters: Set(dashboard.adapters.keys), reading: dashboard.reading, open: advancedOpen,
-                                  change: store.set)
-                    results
-                    TargetLatencyCard(dashboard: dashboard, series: series)
-                    if let reading = dashboard.reading { ChecksCard(reading: reading, dashboard: dashboard, series: series) }
-                    AddressCard(dashboard: dashboard)
-                    ForEach(dashboard.traces) { entry in
-                        HopTraceCard(title: "to \(entry.name)",
-                                     rows: dashboard.hops[entry.probe] ?? [], names: dashboard.hopNames,
-                                     missing: dashboard.missingAdapter(entry.probe), period: dashboard.period(entry.probe))
+                    Picker("View", selection: $view) {
+                        ForEach(TargetView.allCases) { Text($0.rawValue).tag($0) }
+                    }
+                    .pickerStyle(.segmented)
+                    .labelsHidden()
+                    switch view {
+                    case .domain: DomainView(target: plan.target, live: dashboard.live, now: Date(timeIntervalSince1970: dashboard.now))
+                    case .email: EmailView(target: plan.target, live: dashboard.live)
+                    case .connection:
+                        AdvancedPanel(plan: plan, adapters: Set(dashboard.adapters.keys), reading: dashboard.reading, open: advancedOpen,
+                                      change: store.set)
+                        results
+                        TargetLatencyCard(dashboard: dashboard, series: series)
+                        if let reading = dashboard.reading { ChecksCard(reading: reading, dashboard: dashboard, series: series) }
+                        ForwardCard(target: plan.target, measured: dashboard.targetAddresses, live: dashboard.live)
+                        AddressCard(dashboard: dashboard)
+                        SpeedCard(dashboard: dashboard)
+                        ForEach(dashboard.traces) { entry in
+                            HopTraceCard(title: "to \(entry.name)",
+                                         rows: dashboard.hops[entry.probe] ?? [], names: dashboard.hopNames,
+                                         missing: dashboard.missingAdapter(entry.probe), period: dashboard.period(entry.probe))
+                        }
                     }
                     Footer()
                 }
@@ -68,6 +82,7 @@ struct DashboardView: View {
         }
         .defaultScrollAnchor(anchorBottom ? .bottom : UnitPoint(x: 0.5, y: scrolled ?? 0))
         .scrollDismissesKeyboard(.immediately)
+        .refreshable { await LookupStore.shared.reload(view, plan.target) }
         // With no title bar, the cards would scroll through the clock.
         .safeAreaInset(edge: .top, spacing: 0) {
             Color.clear.frame(height: 0).background(palette.background.ignoresSafeArea(edges: .top))

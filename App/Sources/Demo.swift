@@ -128,6 +128,7 @@ enum Demo: String, CaseIterable {
             for probe in traces { d.hops[probe] = probe.family == .ip6 ? v6 : v4 }
             d.hopNames = names
         }
+        d.targetAddresses = ["192.0.2.10", "2001:db8::10"]
         // Each second of the last minute, each from the network's own state, so the target's fault settles.
         var judge = TargetJudge()
         let network = d
