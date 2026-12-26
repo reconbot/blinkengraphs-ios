@@ -20,8 +20,7 @@ packages:
   # scripts/kit-vectors.sh reads this pin.
   BlinkengraphsKit:
     url: https://github.com/reconbot/blinkengraphs-kit
-    # 7.1.0 and two features after it, memory-only History and the measured address; back to a version with the kit's next release.
-    revision: ab728eacb4ade9df8eaea8cd9b8133baee55f2ed
+    exactVersion: 7.2.0
   # Keep the kit pin in Target/Package.swift the same.
   Target:
     path: Target

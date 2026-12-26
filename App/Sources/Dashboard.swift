@@ -15,6 +15,8 @@ struct Dashboard: Sendable {
     /// Nor does a target that has never answered.
     var severity: Severity? { state.isVerdict && targetShown != .waiting ? findings.map(\.severity).min() : nil }
     var stats: [Probe: ProbeStats] = [:]
+    /// What the Verdict read for each Diagnostics role.
+    var judged: [Role: ProbeStats] = [:]
     /// Probes that sent nothing, and why: never a failure (spec rules/probe.md, "Results").
     var notSent: [Probe: Measurements.NotSent] = [:]
     var path = PathState()

@@ -21,7 +21,7 @@ private func list(_ lost: [Role: Double] = [:], without: Set<Role> = [], state: 
     let fired = walk.compactMap(\.finding)
     let reading = TargetReading(p, stats: Dictionary(uniqueKeysWithValues: p.items.map { ($0.probe, stats(0)) }), notSent: [:], answered: { _ in true })
     return VerdictList(walk, findings: findings ?? (fired.isEmpty ? [.allClear] : fired), judging: state.isVerdict, connection: "Wi-Fi",
-                       reading: reading, shown: shown, timing: timing, stats: { members[$0] })
+                       reading: reading, shown: shown, references: ["Cloudflare", "Google"], timing: timing, stats: { members[$0] })
 }
 
 @Suite struct VerdictListTests {
@@ -30,6 +30,11 @@ private func list(_ lost: [Role: Double] = [:], without: Set<Role> = [], state: 
                                              "Ping isn't blocked", "Your DNS server answers", "shop.example.com answers"])
         #expect(list().rows.first { $0.check == "Router answers" }?.detail == "0% lost. A fault from 5%.")
         #expect(list().rows.first { $0.check == "Your DNS server answers" }?.detail == "0% lost, 33 ms. A fault from 30%, or over 250 ms.")
+    }
+
+    @Test func theInternetRowSaysItIsNotTheTarget() {
+        #expect(list().rows.first { $0.check == "Internet works" }?.detail
+            == "0% lost. A fault from 5% past your router. Checked with Cloudflare and Google, not your target; one answering is enough.")
     }
 
     @Test func bothRouterRulesMarkTheOneRow() {
@@ -48,12 +53,17 @@ private func list(_ lost: [Role: Double] = [:], without: Set<Role> = [], state: 
         #expect(row?.detail.hasPrefix("20% lost") == true)
     }
 
-    @Test func cloudflaresOwnLossHasNoRowForAnotherTarget() {
+    @Test func lossTheRouterExplainsIsNotTheProviders() {
+        let rows = list([.gateway: 0.28, .icmpIP4: 0.28, .icmpIP6: 0.28, .httpsIP4: 0.28, .httpsIP6: 0.28], shown: .network).rows
+        #expect(rows.first { $0.check == "Router answers" }?.mark == .fault(.crit))
+        #expect(rows.first { $0.check == "Internet works" }?.mark == .passed)
+    }
+
+    @Test func aReferencesOwnLossHasNoRow() {
         // As the app shows it: the Finding is dropped before the list is made.
         let rows = list([.icmpIP6: 0.07], findings: [.allClear]).rows
         #expect(rows.allSatisfy { $0.mark == .passed || $0.mark == .skipped })
         #expect(!rows.contains { $0.check.contains("host") })
-        #expect(list([.icmpIP6: 0.07], target: "1.1.1.1").rows.last?.mark == .fault(.warn))
     }
 
     @Test func aFaultThatJustBeganIsPending() {

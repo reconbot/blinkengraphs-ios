@@ -79,11 +79,12 @@ Screenshots are rendered by CI from demo data on every change to `main`.
 
 ## Network traffic
 
-Besides your target, and on Apple TV your own Probes, the app contacts only these hosts. The Diagnostics and Public Address ones come from the spec's [`defaults.json`](https://github.com/reconbot/blinkengraphs/blob/main/defaults.json):
+Besides your target, and on Apple TV your own Probes, the app contacts only these hosts. The Diagnostics and Public Address ones come from the spec's [`defaults.json`](https://github.com/reconbot/blinkengraphs/blob/main/defaults.json), and the ones that show whether the internet works from [ADR 0039](docs/adr/0039-the-internet-is-judged-by-two-hosts.md):
 
 | Host | Why |
 |---|---|
 | `1.1.1.1`, `2606:4700:4700::1111` | Diagnostics: ping, an HTTPS HEAD, a DNS query and a Hop Trace |
+| `8.8.8.8`, `2001:4860:4860::8888` (Google) | Whether the internet works, beside Cloudflare: ping and an HTTPS HEAD. The target is never one of the hosts that decide |
 | `cp.cloudflare.com` | Captive portal check: a plain-HTTP GET that a sign-in page intercepts |
 | `ns3.cloudflare.com` | Public Address: a TXT query for `whoami.cloudflare.com` |
 | `ipv4.icanhazip.com`, `ipv6.icanhazip.com` | Public Address over HTTPS, to compare with the DNS answer |

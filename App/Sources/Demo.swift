@@ -105,6 +105,7 @@ enum Demo: String, CaseIterable {
         d.state = snapshot.state
         d.walk = snapshot.walk
         d.stats = snapshot.stats
+        d.judged = snapshot.judged
         d.notSent = snapshot.notSent
         d.window = snapshot.window
         d.links = snapshot.links

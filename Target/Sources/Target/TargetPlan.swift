@@ -49,9 +49,8 @@ public struct TargetPlan: Equatable, Sendable {
     /// What the engine runs.
     public let config: ProbeConfig
 
-    /// Diagnostics stays the spec's, so the Verdict still judges the network by hosts known to
-    /// answer. The target's checks run beside it as a Probe Group; one that is also a Diagnostics
-    /// member, as all of Cloudflare's are, runs once.
+    /// The Verdict still judges the network by hosts known to answer (`References`), never by the
+    /// target, whose checks run beside them as a Probe Group.
     public init(_ target: PingTarget, options: TargetOptions = TargetOptions(), defaults: ProbeConfig) {
         self.target = target
         self.options = options
@@ -101,6 +100,7 @@ public struct TargetPlan: Equatable, Sendable {
                 config.diagnostics.members[i].entry.enabled = false
             }
         }
+        config.references = References.standing(for: config.diagnostics, target: target)
         config.groups = [ProbeGroup(name: target.name, intervalMs: options.intervalMs,
                                     probes: items.map { ProbeEntry(url: $0.probe, label: $0.label) }
                                         + traces.map {
@@ -113,8 +113,29 @@ public struct TargetPlan: Equatable, Sendable {
     /// Apple TV: what the person set up keeps running as it is, with the target's checks beside it (ADR 0036).
     public func config(beside own: ProbeConfig) -> ProbeConfig {
         var both = own
+        both.references = References.standing(for: own.diagnostics, target: target)
+        // A member the target displaced still runs and is graphed, under its own name.
+        let displaced = own.diagnostics.members.filter { m in
+            m.role.isInternet && own.diagnostics.enabled && both.references[m.role]?.contains { $0.url == m.entry.url } == false
+        }.map(\.entry)
+        if !displaced.isEmpty { both.groups.insert(ProbeGroup(name: target.name, intervalMs: own.diagnostics.intervalMs, probes: displaced), at: 0) }
         both.groups += config.groups
         return both
+    }
+
+    /// Apple TV's Details: the target's checks are listed apart, so they leave, except those that are
+    /// Diagnostics' own; the references come last, so every other Probe keeps its color.
+    public func details(_ layout: ProbeLayout, diagnostics: Diagnostics) -> ProbeLayout {
+        var layout = layout
+        let roles = diagnostics.members.map(\.role), builtIn = diagnostics.members.map(\.entry.url)
+        layout.entries.removeAll { e in e.role == nil && !builtIn.contains(e.probe) && items.contains { $0.probe == e.probe } }
+        func rank(_ e: ProbeLayout.Entry) -> Int {
+            if e.role?.isInternet == true, !e.graphed { return .max }
+            return e.role.flatMap(roles.firstIndex) ?? builtIn.firstIndex(of: e.probe) ?? roles.count
+        }
+        layout.entries = layout.entries.enumerated().sorted { (rank($0.element), $0.offset) < (rank($1.element), $1.offset) }.map(\.element)
+        for i in layout.entries.indices { layout.entries[i].slot = i }
+        return layout
     }
 
     /// The running Probes as the app shows them: the target's checks take the first colors and are
