@@ -205,8 +205,8 @@ struct DetailsView: View {
                     .frame(width: 620)
                 }
                 HStack(alignment: .top, spacing: 32) {
-                    VerdictSteps(dashboard: dashboard).focusRing()
                     if let reading = dashboard.reading {
+                        VerdictSteps(dashboard: dashboard, reading: reading).focusRing()
                         let around = dashboard.aroundTarget
                         ChecksCard(reading: reading, dashboard: around,
                                    series: Series.all(around, range: .fifteenMinutes, palette: palette, aggregate: .p95)

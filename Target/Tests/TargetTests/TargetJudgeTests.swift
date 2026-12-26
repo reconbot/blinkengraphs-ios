@@ -48,6 +48,12 @@ private let isp = Finding(rule: .ispLoss, domain: .isp, severity: .crit, headlin
         #expect(settled(reading("nas.local", [1, 1, 1]), [lan]) == .network)
     }
 
+    @Test func anotherHostsLossExcusesNothing() {
+        let cloudflare = Finding(rule: .remoteLoss, domain: .remote, severity: .warn, headline: "icmp://1.1.1.1 losing 5%")
+        guard case .fault = settled(reading("shop.example.com", [1, 1, 1]), [cloudflare]) else { Issue.record("no fault"); return }
+        #expect(settled(reading("shop.example.com", [0, 0, 0]), [cloudflare]) == .fine)
+    }
+
     @Test func aBlipWaitsAndPausesDropIt() {
         var j = TargetJudge()
         let down = reading("shop.example.com", [1, 1, 1])

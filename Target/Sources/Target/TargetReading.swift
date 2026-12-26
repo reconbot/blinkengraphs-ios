@@ -105,7 +105,9 @@ public struct TargetJudge: Sendable {
         case .offline, .resuming, .checking, .gatewayUnreachable, .lanUnstable: true
         // Past the router, or the DNS that finds a name: neither stops a host on the LAN by address.
         case .dns: target.isName
-        case .captivePortal, .ipv6Broken, .ipv4Broken, .internetUnreachable, .ispLoss, .remoteLoss: !target.isLocal
+        case .captivePortal, .ipv6Broken, .ipv4Broken, .internetUnreachable, .ispLoss: !target.isLocal
+        // Another host's loss.
+        case .remoteLoss: target == .cloudflare
         }
     }
 }
