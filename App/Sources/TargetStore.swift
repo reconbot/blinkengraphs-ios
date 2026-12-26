@@ -1,4 +1,3 @@
-#if os(iOS)
 import BlinkengraphsCore
 import Foundation
 import Observation
@@ -19,7 +18,8 @@ final class TargetStore {
     var isDefault: Bool { target == .cloudflare && options == TargetOptions() && recents == Recents() }
 
     private init() {
-        // Also settable at launch: `-target example.com`.
+        // Also settable at launch: `-target example.com`. Only iPhone and iPad store it: on Apple TV
+        // "What isn't working?" is asked afresh each time (ADR 0036).
         target = UserDefaults.standard.string(forKey: Key.target).flatMap { PingTarget($0) } ?? .cloudflare
         options = Self.load(Key.options) ?? TargetOptions()
         recents = Self.load(Key.recents) ?? Recents()
@@ -27,8 +27,13 @@ final class TargetStore {
 
     func use(_ new: PingTarget) {
         target = new
-        recents.use(new)
+        #if os(iOS)
         UserDefaults.standard.set(new.text, forKey: Key.target)
+        #else
+        // They have buttons of their own.
+        if new == .cloudflare || PingTarget.services.contains(new) { return }
+        #endif
+        recents.use(new)
         Self.save(recents, Key.recents)
     }
 
@@ -63,7 +68,12 @@ extension Dashboard {
     /// out on; `clock` is seconds that only move forward.
     mutating func measure(_ plan: TargetPlan, on link: Link, judge: inout TargetJudge, clock: Double) {
         self.plan = plan
+        #if os(iOS)
         layout = plan.layout(schedule)
+        #else
+        // Details lists the target's checks apart from the person's own Probes.
+        layout.entries.removeAll { e in e.role == nil && plan.items.contains { $0.probe == e.probe } }
+        #endif
         let raw = history?.raw ?? [:]
         let reading = TargetReading(plan, stats: stats, notSent: notSent) { probe in
             raw[HistoryKey(link: link, probe: probe)]?.contains { $0.rttMs != nil } == true
@@ -74,6 +84,27 @@ extension Dashboard {
             findings = ([fault] + findings.filter { $0.rule != nil }).sorted { $0.severity < $1.severity }
         }
     }
+
+    #if os(tvOS)
+    /// The same moment with only the target's checks graphed, for the answer's screen.
+    var aroundTarget: Dashboard {
+        var d = self
+        if let plan { d.layout = plan.layout(schedule) }
+        return d
+    }
+
+    /// Why the internet isn't working, in plain words (ADR 0036). Nil until something was read.
+    var answer: Answer? {
+        guard let reading else { return nil }
+        let connection: Answer.Connection = switch path.link.kindName {
+        case "Wi-Fi": .wifi
+        case "Ethernet": .ethernet
+        default: .other
+        }
+        return Answer(state: state, findings: findings, shown: targetShown, reading: reading, device: Platform.deviceName,
+                      connection: connection, stats: stats)
+    }
+    #endif
 
     /// The connection the checks go out on, as a person calls it.
     var connectionName: String? {
@@ -108,4 +139,3 @@ extension Dashboard {
         layout.entries.first { $0.role == role }.flatMap { stats[$0.probe] }
     }
 }
-#endif

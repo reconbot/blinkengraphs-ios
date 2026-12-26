@@ -19,7 +19,7 @@ blinkengraphs tests your network by sending small requests while it is measuring
 
 On iPhone and iPad you choose the host to check in the box at the top. The app sends it pings, web requests, DNS lookups and, if you give a port, a connection to that port. If you paste a link, only its host and port are used; the rest is dropped. Until you choose another, the host is Cloudflare. The app also offers your router and Google (8.8.8.8 and 2001:4860:4860::8888), and contacts Google only if you pick it; Google's policy for that service is https://developers.google.com/speed/public-dns/privacy
 
-On Apple TV, if you add your own checks, called Probes, the app also contacts the hosts you enter.
+On Apple TV, "What isn't working?" lets you pick a streaming service or enter another host. The app sends the one you pick the same checks, until you pick another, the app closes, or 30 minutes pass. The services offered are Netflix (www.netflix.com), YouTube (www.youtube.com), Disney+ (www.disneyplus.com) and Prime Video (www.primevideo.com). The app contacts none of them unless you pick it, tells them nothing about you, and doesn't know what you watch. They handle what they receive under their own privacy policies. If you add your own checks, called Probes, the app also contacts the hosts you enter.
 
 Cloudflare handles what it receives under its own policies: https://www.cloudflare.com/privacypolicy/ and, for 1.1.1.1, https://developers.cloudflare.com/1.1.1.1/privacy/public-dns-resolver/
 
@@ -27,7 +27,8 @@ Cloudflare handles what it receives under its own policies: https://www.cloudfla
 
 - Your settings, including the Themes and SIM names you add, and on Apple TV your Probes.
 - On iPhone and iPad, the host you check and up to eight recent ones, until you remove them or reset the app in Settings.
-- On Apple TV, a history of results for up to a year: times, latency, loss, faults found, and which connection was in use, identified by its type, and your router's local address. On iPhone and iPad, results are held in memory only and are gone when the app closes.
+- On Apple TV, up to eight hosts you entered under Other, until you remove them or reset them in Settings.
+- On Apple TV, a history of results for up to a year: the hosts checked, including any service you picked, times, latency, loss, faults found, and which connection was in use, identified by its type, and your router's local address. On iPhone and iPad, results are held in memory only and are gone when the app closes.
 - Crash and hang reports from iOS, on iPhone and iPad.
 - A log of how the app behaves in use, only if you turn on Device tests.
 
@@ -48,7 +49,7 @@ The developer uses this data only to fix and improve the app, and does not sell 
 ## Your choices
 
 - On iPhone and iPad, choose the host and which checks it gets under Advanced. The checks of Cloudflare that judge your connection keep running while the app is open.
-- On Apple TV, change or switch off any of the built-in checks in Settings, or switch off Diagnostics to stop them all.
+- On Apple TV, change or switch off any of the built-in checks in Settings, or switch off Diagnostics to stop them all. Pick Everything to stop checking a service.
 - Decline Local Network access, or change it later in iOS Settings, Privacy & Security, Local Network. The app still works, but some checks of devices on your own network will not run.
 - Delete the app to delete everything it stored on the device. Clear diagnostics in Settings deletes saved crash and hang reports. Copies in your backups follow your backup settings.
 - To stop sharing data through TestFlight, stop testing the app in TestFlight.

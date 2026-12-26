@@ -16,6 +16,7 @@ Spec [ADR 0002](https://github.com/reconbot/blinkengraphs/blob/main/docs/adr/000
 | A line's newest point is drawn like the rest, though it can still change | `history.md` Drawing: a provisional point is marked as such | none | the owner found every mark tried on a moving line odd: a hollow ring, a dot with a gap, a solid dot ([ADR 0032](0032-graphs-stay-live-under-a-scroll.md)) |
 | iPhone and iPad keep History in memory and chart its last 15 minutes | `history.md`: Raw on disk within 10 s, Archives, Graph ranges | none; the kit passes them | the app is never open long enough for a baseline (ADR 0035) |
 | iPhone and iPad measure one target beside Diagnostics, and its loss is a Finding only while no network fault explains it. A check that has never answered counts for nothing | `probe-group.md`: groups the person edits; `verdict.md`: only Diagnostics is judged | none | the target is the question the app is opened with (ADR 0035) |
+| Apple TV's first screen words the Verdict for someone who isn't technical, and leads with the nearest fault that explains the loss, where the Verdict leads with the most severe | `verdict.md`: headlines, most severe first | none; Details shows the Verdict | when the Wi-Fi loses, everything past the router does too, and the Verdict leads with the ISP (ADR 0036) |
 
 Considered and declined: drawing any bucket with measured time instead of the spec's half-Paused rule. The owner kept the spec's rule, so 7d and All show a short session as Paused.
 

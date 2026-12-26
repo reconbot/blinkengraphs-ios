@@ -10,12 +10,16 @@ import UIKit
 @MainActor @Observable
 final class Monitor {
     /// One per process: the screen and the Siri action (`NetworkCheck`) read the same measurements.
-    #if os(iOS)
-    static let shared = Monitor(defaults: SpecResources.defaults, config: TargetStore.shared.plan.config)
-    #else
-    static let shared = Monitor(defaults: SpecResources.defaults,
-                                config: ProbeConfigSetting.decode(UserDefaults.standard.string(forKey: ProbeConfigSetting.key) ?? ""))
-    #endif
+    static let shared = Monitor(defaults: SpecResources.defaults, config: config(for: TargetStore.shared.plan))
+
+    /// What runs for `plan`: on Apple TV, beside the person's own Probes (ADR 0036).
+    private static func config(for plan: TargetPlan) -> ProbeConfig {
+        #if os(iOS)
+        plan.config
+        #else
+        plan.config(beside: ProbeConfigSetting.decode(UserDefaults.standard.string(forKey: ProbeConfigSetting.key) ?? ""))
+        #endif
+    }
 
     private(set) var path = PathState()
     private(set) var layout: ProbeLayout
@@ -28,10 +32,8 @@ final class Monitor {
                          layout: layout, live: true, captivePortal: snapshot.captivePortal,
                          publicAddress: snapshot.publicAddress, links: snapshot.links,
                          adapters: Dictionary(uniqueKeysWithValues: engine.linkPaths.map { ($0.key.rawValue, $0.value.link) }))
-        #if os(iOS)
         let elapsed = ContinuousClock.now - launched
         dashboard.measure(plan, on: engine.route.link, judge: &judge, clock: elapsed / .seconds(1))
-        #endif
         return dashboard
     }
 
@@ -39,13 +41,11 @@ final class Monitor {
     @ObservationIgnored private var pathWatcher: PathWatcher?
     @ObservationIgnored private var linkWatcher: LinkWatcher?
     @ObservationIgnored private var startedAt: ContinuousClock.Instant?
-    #if os(iOS)
     @ObservationIgnored private var plan = TargetStore.shared.plan
     /// Settles the target's fault, once a second and whenever the screen reads the dashboard.
     @ObservationIgnored private var judge = TargetJudge()
     @ObservationIgnored private var judging: Task<Void, Never>?
     @ObservationIgnored private let launched = ContinuousClock.now
-    #endif
     /// After the app returns, the Pause lasts this much longer: Probes sent before the network
     /// is usable again aren't counted (spec rules/history.md, "Pauses"). The spec vectors' 2 s,
     /// until a device test sets it (docs/device-tests.md).
@@ -114,36 +114,26 @@ final class Monitor {
             Task { @MainActor in self?.engine.apply(kind, l) }
         }
         linkWatcher = links
-        #if os(iOS)
         judging = Task { [weak self] in
             while !Task.isCancelled {
                 _ = self?.dashboard
                 try? await Task.sleep(for: .seconds(1))
             }
         }
-        #endif
     }
 
-    #if os(iOS)
-    /// After the person picks a target or changes Advanced.
+    /// After the person picks a target, changes Advanced or, on Apple TV, edits a Probe: measure
+    /// the new schedule from the next Round.
     func setPlan(_ new: TargetPlan) {
         plan = new
-        setConfig(new.config)
-    }
-    #endif
-
-    /// After the user edits Diagnostics or a group: measure the new schedule from the next Round.
-    func setConfig(_ config: ProbeConfig) {
-        engine.setConfig(config)
+        engine.setConfig(Self.config(for: new))
         layout = ProbeLayout(engine.schedule)
     }
 
     func stop() {
         startedAt = nil
         FieldTest.shared.measuring(started: false, settle: settle)
-        #if os(iOS)
         judging?.cancel()
-        #endif
         pathWatcher?.stop()
         pathWatcher = nil
         linkWatcher?.stop()

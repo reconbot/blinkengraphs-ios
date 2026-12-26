@@ -43,4 +43,10 @@ import Testing
         #expect(r.used.count == Recents.limit)
         #expect(r.list.contains(.cloudflare))
     }
+
+    @Test func aStreamingServiceIsKnownByName() {
+        #expect(PingTarget("netflix")?.host == "www.netflix.com")
+        #expect(PingTarget("https://www.disneyplus.com/home")?.name == "Disney+")
+        #expect(PingTarget.services.allSatisfy { PingTarget($0.text) == $0 })
+    }
 }

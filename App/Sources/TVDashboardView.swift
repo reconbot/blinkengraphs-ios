@@ -1,32 +1,202 @@
 #if os(tvOS)
 import BlinkengraphsCore
 import SwiftUI
+import Target
 
-/// Apple TV's dashboard (ADR 0023): the Verdict, the latency chart and the Networks fill the first
-/// screen, so it can be left up as a monitor; the Probes and Hop Traces sit below. The Siri Remote
-/// scrolls by moving focus, so every card below the first screen takes focus.
+/// Apple TV's first screen (ADR 0036): why the internet isn't working. The answer, the Path beside
+/// it and 15 minutes of graph fit without scrolling, to be read from a sofa; everything else is
+/// behind Details.
 struct DashboardView: View {
+    let dashboard: Dashboard
+    @Environment(\.palette) private var palette
+    @State private var cover: Cover?
+
+    enum Cover: Identifiable {
+        case details, settings, other
+        var id: Self { self }
+    }
+
+    /// For screenshots: a cover already presented, and a Theme list pushed in Settings.
+    private let settingsPath: [Theme.ColorSet]
+
+    init(dashboard: Dashboard, cover: Cover? = nil, settingsPath: [Theme.ColorSet] = []) {
+        self.dashboard = dashboard
+        self.settingsPath = settingsPath
+        _cover = State(initialValue: cover)
+    }
+
+    private var store: TargetStore { .shared }
+    private var target: PingTarget { dashboard.plan?.target ?? store.target }
+
+    var body: some View {
+        let around = dashboard.aroundTarget
+        // A check that has never answered has no line to draw.
+        let series = Series.all(around, range: .fifteenMinutes, palette: palette, aggregate: .p95)
+            .filter { s in s.points.contains { $0.value != nil } }
+        VStack(alignment: .leading, spacing: 36) {
+            choices
+            HStack(alignment: .top, spacing: 40) {
+                VStack(alignment: .leading, spacing: 32) {
+                    if let answer = dashboard.answer { AnswerText(answer: answer) }
+                    TargetLatencyCard(dashboard: around, series: series, chartHeight: nil)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                VStack(alignment: .trailing, spacing: 32) {
+                    PathColumn(dashboard: around)
+                    Spacer(minLength: 0)
+                    Button("Details", systemImage: "list.bullet") { cover = .details }
+                        .buttonStyle(ChromeButtonStyle())
+                }
+                .frame(width: 660)
+            }
+            // The remote finds Details from any button above it, not only the one over it.
+            .focusSection()
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background(palette.background.ignoresSafeArea())
+        .tint(palette.color("color.section.network"))
+        // After the tint, so Settings keeps system colors: under it tvOS drew a Toggle's label in the tint.
+        .presented(item: $cover) { cover in
+            switch cover {
+            case .details: DetailsView(dashboard: dashboard)
+            case .settings: SettingsView(opening: settingsPath.first).background(palette.background.ignoresSafeArea())
+            case .other: OtherTarget(recents: store.recents) { use($0) }
+            }
+        }
+        .task(id: store.target) { await letGo() }
+    }
+
+    private var choices: some View {
+        HStack(spacing: 14) {
+            Text("What isn't working?").font(.callout).foregroundStyle(palette.textWeak).lineLimit(1).fixedSize()
+                .padding(.trailing, 8)
+            choice("Everything", .cloudflare)
+            ForEach(PingTarget.services, id: \.self) { choice($0.name, $0) }
+            let own = target != .cloudflare && !PingTarget.services.contains(target)
+            Button(own ? target.name : "Other…") { cover = .other }
+                .buttonStyle(ChromeButtonStyle(chosen: own))
+                .lineLimit(1).truncationMode(.middle)
+            Spacer(minLength: 0)
+            Button { cover = .settings } label: { Image(systemName: "gearshape") }
+                .buttonStyle(ChromeButtonStyle())
+                .accessibilityLabel("Settings")
+        }
+        .focusSection()
+    }
+
+    private func choice(_ name: String, _ choice: PingTarget) -> some View {
+        Button(name) { use(choice) }
+            .buttonStyle(ChromeButtonStyle(chosen: target == choice))
+            .fixedSize()
+            .accessibilityAddTraits(target == choice ? .isSelected : [])
+    }
+
+    private func use(_ target: PingTarget) {
+        withAnimation(.smooth) { store.use(target) }
+    }
+
+    /// The app can be left up for days, and a service shouldn't be asked every second for all of
+    /// them because someone once wondered about it.
+    private func letGo() async {
+        guard dashboard.live, store.target != .cloudflare else { return }
+        try? await Task.sleep(for: .seconds(30 * 60))
+        if !Task.isCancelled { use(.cloudflare) }
+    }
+}
+
+/// What is wrong, how the app can tell, and what to try.
+private struct AnswerText: View {
+    let answer: Answer
+    @Environment(\.palette) private var palette
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            Text(answer.headline)
+                .font(.system(size: 64, weight: .bold, design: palette.design))
+                .foregroundStyle(answer.severity.map(palette.severity) ?? palette.text)
+                .lineLimit(2).minimumScaleFactor(0.7)
+            Text(answer.reason).font(.body).foregroundStyle(palette.text)
+            if let also = answer.also {
+                Label(also, systemImage: "exclamationmark.triangle.fill").font(.body).foregroundStyle(palette.severity(.warn))
+            }
+            if let advice = answer.advice {
+                (Text("Try: ").bold().foregroundStyle(palette.text) + Text(advice).foregroundStyle(palette.textWeak)).font(.callout)
+            }
+        }
+        // The graph gives way to the words, never the other way round.
+        .fixedSize(horizontal: false, vertical: true)
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// Any other site or device: typed, or used before.
+struct OtherTarget: View {
+    let recents: Recents
+    let use: (PingTarget) -> Void
+    @State private var text = ""
+    @State private var refused = false
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.palette) private var palette
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    TextField("Site or address, such as example.com", text: $text)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .keyboardType(.URL)
+                        .onChange(of: text) { refused = false }
+                        .onSubmit {
+                            guard !text.isEmpty else { return }
+                            if let read = PingTarget(text) { pick(read) } else { refused = true }
+                        }
+                } footer: {
+                    if refused { Text("That isn't a name, an address or a link.") }
+                }
+                Section("Or pick one") {
+                    ForEach(recents.list.filter { $0 != .cloudflare }, id: \.self) { target in
+                        Button { pick(target) } label: {
+                            LabeledContent(target.name, value: target.name == target.host || target == .router ? "" : target.host)
+                        }
+                        .contextMenu {
+                            if recents.used.contains(target) {
+                                Button("Remove", systemImage: "trash", role: .destructive) { TargetStore.shared.forget(target) }
+                            }
+                        }
+                    }
+                }
+            }
+            .navigationTitle("What isn't working?")
+        }
+        .background(palette.background.ignoresSafeArea())
+    }
+
+    private func pick(_ target: PingTarget) {
+        use(target)
+        dismiss()
+    }
+}
+
+/// Everything measured: how the answer was reached, the target's checks, the networks, and the
+/// person's own Probes with their History (ADR 0023). The Siri Remote scrolls by moving focus, so
+/// every card below the first screen takes focus.
+struct DetailsView: View {
     let dashboard: Dashboard
     /// `-anchor bottom` opens scrolled to the end, so screenshots can reach the Hop Traces.
     let anchorBottom: Bool
     @Environment(\.palette) private var palette
     @AppStorage("range") private var range: GraphRange = .fifteenMinutes
-    @State private var showingSettings: Bool
+    @State private var showingSettings = false
     @AppStorage(Aggregate.storageKey) private var aggregate = SpecResources.defaults.graphAggregate
     @AppStorage(ProbeConfigSetting.key) private var probeConfig = ""
     /// The Link the chart shows; nil follows the default route.
     @State private var chartLink: BlinkengraphsCore.Link?
     @State private var compare = false
 
-    /// For screenshots: Settings presented over the dashboard, and a Theme list pushed in it.
-    private let settingsPath: [Theme.ColorSet]
-
-    init(dashboard: Dashboard, anchorBottom: Bool = UserDefaults.standard.string(forKey: "anchor") == "bottom",
-         showSettings: Bool = false, settingsPath: [Theme.ColorSet] = []) {
+    init(dashboard: Dashboard, anchorBottom: Bool = UserDefaults.standard.string(forKey: "anchor") == "bottom") {
         self.dashboard = dashboard
         self.anchorBottom = anchorBottom
-        self.settingsPath = settingsPath
-        _showingSettings = State(initialValue: showSettings)
     }
 
     var body: some View {
@@ -70,6 +240,17 @@ struct DashboardView: View {
                     }
                     .frame(width: 620)
                 }
+                HStack(alignment: .top, spacing: 32) {
+                    VerdictSteps(dashboard: dashboard).focusRing()
+                    if let reading = dashboard.reading {
+                        let around = dashboard.aroundTarget
+                        ChecksCard(reading: reading, dashboard: around,
+                                   series: Series.all(around, range: .fifteenMinutes, palette: palette, aggregate: .p95)
+                                       .filter { s in s.points.contains { $0.value != nil } })
+                            .focusRing()
+                            .frame(width: 780)
+                    }
+                }
                 ProbeGrid(dashboard: dashboard, series: series, minimum: 380)
                     .focusRing()
                 ForEach(dashboard.traces) { entry in
@@ -85,17 +266,21 @@ struct DashboardView: View {
         .background(palette.background.ignoresSafeArea())
         .tint(palette.color("color.section.network"))
         // After the tint, so Settings keeps system colors: under it tvOS drew a Toggle's label in the tint.
-        .presented(isPresented: $showingSettings) { SettingsView(opening: settingsPath.first).background(palette.background.ignoresSafeArea()) }
+        .presented(isPresented: $showingSettings) { SettingsView().background(palette.background.ignoresSafeArea()) }
     }
 }
 
 /// A button drawn in the Theme's colors, focused or not. The system styles drew it blank: on a
 /// device the focused fill and the label took the same color.
 private struct ChromeButtonStyle: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View { Chrome(configuration: configuration) }
+    /// The one in use among several.
+    var chosen = false
+
+    func makeBody(configuration: Configuration) -> some View { Chrome(configuration: configuration, chosen: chosen) }
 
     private struct Chrome: View {
         let configuration: Configuration
+        let chosen: Bool
         @Environment(\.isFocused) private var focused
         @Environment(\.palette) private var palette
 
@@ -103,8 +288,9 @@ private struct ChromeButtonStyle: ButtonStyle {
             configuration.label
                 .font(.callout.weight(.semibold))
                 .foregroundStyle(focused ? palette.background : palette.text)
-                .padding(.horizontal, 28).padding(.vertical, 14)
+                .padding(.horizontal, 26).padding(.vertical, 14)
                 .background(Capsule().fill(focused ? palette.text : palette.card))
+                .overlay { Capsule().strokeBorder(palette.accent, lineWidth: chosen && !focused ? 4 : 0) }
                 .scaleEffect(focused ? 1.06 : configuration.isPressed ? 0.97 : 1)
                 .animation(.smooth(duration: 0.2), value: focused)
         }
@@ -134,5 +320,6 @@ private struct FocusRing: ViewModifier {
 }
 
 #Preview("ISP loss") { DashboardView(dashboard: Demo.ispLoss.dashboard()) }
-#Preview("Wi-Fi") { DashboardView(dashboard: Demo.wifi.dashboard()) }
+#Preview("Wi-Fi loss") { DashboardView(dashboard: Demo.wifiLoss.dashboard()) }
+#Preview("Details") { DetailsView(dashboard: Demo.ispLoss.dashboard()) }
 #endif

@@ -213,7 +213,7 @@ struct VerdictBanner: View {
                             .compactMap { $0 }.joined(separator: " · "))
                             .font(.caption.weight(.semibold)).textCase(.uppercase).tracking(0.8)
                             .foregroundStyle(tint)
-                        Text(off ? "Diagnostics off" : lead?.headline ?? "Measuring…")
+                        Text(off ? "Diagnostics off" : dashboard.verdictTitle)
                             .font(.system(.title3, design: palette.design, weight: .semibold))
                             .foregroundStyle(palette.text)
                             .multilineTextAlignment(.leading)
@@ -221,7 +221,7 @@ struct VerdictBanner: View {
                     }
                 }
                 ForEach(Array(rest.enumerated()), id: \.offset) { _, f in
-                    Label(f.headline, systemImage: icon(f.severity))
+                    Label(dashboard.plain(f.headline), systemImage: icon(f.severity))
                         .font(.subheadline)
                         .foregroundStyle(palette.severity(f.severity))
                 }
@@ -456,11 +456,13 @@ func ms(_ v: Double?) -> String { v.map(RTT.display) ?? "—" }
 
 func percent(_ loss: Double) -> String { "\(Int((loss * 100).rounded()))%" }
 
+#if os(iOS)
 #Preview("ISP loss") { DashboardView(dashboard: Demo.ispLoss.dashboard()) }
 #Preview("Wi-Fi") { DashboardView(dashboard: Demo.wifi.dashboard()) }
 #Preview("5G IPv6-only") { DashboardView(dashboard: Demo.cellular.dashboard()) }
 #Preview("VPN") { DashboardView(dashboard: Demo.vpn.dashboard()) }
 #Preview("Offline") { DashboardView(dashboard: Demo.offline.dashboard()) }
+#endif
 
 /// An address a tap copies, confirmed in place for a moment.
 private struct CopyableAddress: View {

@@ -21,12 +21,16 @@ public struct PingTarget: Hashable, Codable, Sendable {
     public static let google = PingTarget(host: "8.8.8.8")
     public static let router = PingTarget(host: Probe.gateway)
 
+    /// What a TV is mostly for, offered on Apple TV (ADR 0036). Each is the service's web address,
+    /// not the servers its video comes from.
+    public static let services = ["www.netflix.com", "www.youtube.com", "www.disneyplus.com", "www.primevideo.com"].map { PingTarget(host: $0) }
+
     /// Hosts known by name, with their IPv6 twin: an address alone has only its own IP version.
     private static let known: [(target: PingTarget, name: String, ip6: String?)] = [
         (cloudflare, "Cloudflare", "2606:4700:4700::1111"),
         (google, "Google", "2001:4860:4860::8888"),
         (router, "My router", nil),
-    ]
+    ] + zip(services, ["Netflix", "YouTube", "Disney+", "Prime Video"]).map { ($0, $1, nil) }
 
     /// Reads a name, an address, `host:port` or any link; nil when no host is in it. A link's
     /// path, query and user are dropped: they may be private, and no check needs them.

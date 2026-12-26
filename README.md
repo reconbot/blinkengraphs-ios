@@ -32,9 +32,11 @@ An app installed this way expires after 7 days unless the tool refreshes it ([Al
 
 ## Apple TV
 
-<p align="center"><img src="https://raw.githubusercontent.com/reconbot/blinkengraphs-ios/ci-screenshots/main/tv-isp-loss-dark-top.png" width="640" alt="Apple TV during a provider fault: the Verdict, the path, latency, networks and public address"></p>
+<p align="center"><img src="https://raw.githubusercontent.com/reconbot/blinkengraphs-ios/ci-screenshots/main/tv-wifi-loss-dark.png" width="640" alt="Apple TV saying the Wi-Fi is dropping data, what to try, the path to Netflix and 15 minutes of latency"></p>
 
-On Apple TV (tvOS 18 or later) the app is a monitor for the network the TV is on, over Ethernet or Wi-Fi ([ADR 0023](docs/adr/0023-apple-tv-in-this-repo.md)). The first screen holds the Verdict, the latency chart and Networks, so it can be left up; Settings → Display → Keep the screen on holds off the screen saver. It keeps up to a year of history on the TV, with graphs from 1 minute to all of it. Probes are edited in Settings with the remote; a long press on one of your Probes moves or deletes it. Apple TV has no Local Network Privacy, cellular, reports or Theme import. There is no Apple TV download yet: build it from source below, choosing your Apple TV as the run destination.
+On Apple TV (tvOS 18 or later) the app answers one question: why isn't the internet working? Pick what isn't: everything, Netflix, YouTube, Disney+, Prime Video, or any address. It says whether the fault is your Wi-Fi, your provider or the service, how it can tell, and what to try, with the path and the last 15 minutes beside it ([ADR 0036](docs/adr/0036-apple-tv-answers-why.md)). It checks that data gets through, not how fast, and a service's web address, not its video servers.
+
+Details holds everything measured on the network the TV is on, Ethernet or Wi-Fi ([ADR 0023](docs/adr/0023-apple-tv-in-this-repo.md)): the Verdict and its steps, the latency chart, Networks, your Probes and Hop Traces. Settings → Display → Keep the screen on holds off the screen saver. It keeps up to a year of history on the TV, with graphs from 1 minute to all of it. Probes are edited in Settings with the remote; a long press on one of your Probes moves or deletes it. Apple TV has no Local Network Privacy, cellular, reports or Theme import. There is no Apple TV download yet: build it from source below, choosing your Apple TV as the run destination.
 
 ## What it shows
 
@@ -62,7 +64,7 @@ Screenshots are rendered by CI from demo data on every change to `main`.
 
 - **Appearance:** System, Light or Dark. **Light Theme** and **Dark Theme** pick the colors and graph style for each.
 - **Debug:** reports, saved crash and hang reports, and Device tests.
-- **Reset** clears the target, the recent ones and Advanced.
+- **Reset** clears the target, the recent ones and Advanced; on Apple TV, your Probes and the recent sites.
 - **Apple TV** also has Probes, where each check is a URL such as `icmp://1.1.1.1` or `trace://example.com` ([ADR 0019](docs/adr/0019-spec-10-probes-as-urls-on-the-shared-kit.md)), and what the graph and card values show.
 
 ## Limits
@@ -76,7 +78,7 @@ Screenshots are rendered by CI from demo data on every change to `main`.
 
 ## Network traffic
 
-Besides your target, or on Apple TV your own Probes, the app contacts only these hosts, all from the spec's [`defaults.json`](https://github.com/reconbot/blinkengraphs/blob/main/defaults.json):
+Besides your target, and on Apple TV your own Probes, the app contacts only these hosts, all from the spec's [`defaults.json`](https://github.com/reconbot/blinkengraphs/blob/main/defaults.json):
 
 | Host | Why |
 |---|---|
@@ -127,7 +129,7 @@ scripts/kit-vectors.sh
 | `spec/` | The spec, pinned to a release tag as a git submodule |
 | `defaults.override.json` | This platform's overrides of the spec's shared defaults |
 | `App/` | The SwiftUI app: probing and UI |
-| `Target/` | The iPhone app's target, its checks and its part in the Verdict, tested on Linux |
+| `Target/` | The target, its checks and its part in the Verdict, and Apple TV's answer, tested on Linux |
 | `project.yml` | XcodeGen project spec; the `.xcodeproj` is generated |
 | `docs/adr/` | Decisions |
 

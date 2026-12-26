@@ -59,6 +59,14 @@ func plan(_ text: String, _ change: (inout TargetOptions) -> Void = { _ in }) ->
         #expect(p.config.diagnostics.intervalMs == 1000, "the Verdict still runs every second")
     }
 
+    @Test func onATVItRunsBesideWhatThePersonSetUp() {
+        var own = defaults.probeConfig
+        own.groups = [ProbeGroup(name: "Mine", intervalMs: 5000, probes: [ProbeEntry(url: Probe("icmp://192.0.2.1")!)])]
+        let both = plan("Netflix").config(beside: own)
+        #expect(both.diagnostics == own.diagnostics)
+        #expect(both.groups.map(\.name) == ["Mine", "Netflix"])
+    }
+
     @Test func aTypedPortWinsOverTheOneInAdvanced() {
         #expect(plan("nas:22") { $0.port = 80 }.items.last?.probe.url == "tcp://nas:22?family=ip4")
     }

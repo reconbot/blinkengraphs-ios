@@ -133,13 +133,15 @@ jobs:
               out.append(f'<td align="center"><img src="theme-{name}.png" width="180"><br><sub>{caption}</sub></td>')
           out += ["</tr></table>", "", "### Apple TV", "", "<table>",
                   "<tr><th></th>" + "".join(f"<th>{look}</th>" for look in ("dark", "light")) + "</tr>"]
-          for name, caption in [("isp-loss", "ISP loss"), ("wifi", "Wi-Fi, all clear"), ("offline", "Offline")]:
-              cells = "".join(f'<td><img src="tv-{name}-{look}-top.png" width="360"></td>' for look in ("dark", "light"))
+          for name, caption in [("wifi-loss", "Wi-Fi loses data"), ("isp-loss", "ISP loss"), ("wifi", "All clear"), ("offline", "Offline"),
+                                ("captive", "Captive portal"), ("target-down", "The target's fault"), ("target-waiting", "It never answered")]:
+              cells = "".join(f'<td><img src="tv-{name}-{look}.png" width="360"></td>' for look in ("dark", "light"))
               out.append(f"<tr><th>{caption}</th>{cells}</tr>")
-          cells = "".join(f'<td><img src="tv-isp-loss-{look}-bottom.png" width="360"></td>' for look in ("dark", "light"))
-          out.append(f"<tr><th>Probes and Hop Traces</th>{cells}</tr>")
+          for anchor in ("top", "bottom"):
+              cells = "".join(f'<td><img src="tv-details-isp-loss-{look}-{anchor}.png" width="360"></td>' for look in ("dark", "light"))
+              out.append(f"<tr><th>Details, {anchor}</th>{cells}</tr>")
           for name, caption in [("settings-presented", "Settings, as presented"), ("theme-list", "Theme list"), ("settings", "Settings, scrolled"),
-                                ("probes", "Probes"), ("probe-edit", "A Diagnostics member"), ("probe-new", "New Probe"),
+                                ("probes", "Probes"), ("other", "Other…"), ("probe-edit", "A Diagnostics member"), ("probe-new", "New Probe"),
                                 ("privacy", "Privacy Policy")]:
               cells = "".join(f'<td><img src="tv-{name}-{look}.png" width="360"></td>' for look in ("dark", "light"))
               out.append(f"<tr><th>{caption}</th>{cells}</tr>")
