@@ -24,8 +24,7 @@ enum SpecResources {
     /// The Probes iOS can run (ADR 0014): no local Probes, a `via` that is one of
     /// `Platform.adapters`, a Hop Trace by ICMP only, and DNS record types this app knows the number of.
     static func supports(_ probe: Probe) -> Bool {
-        !probe.scheme.isLocal && takesVia(probe) && probe.traceTCPPort == nil
-            && (probe.scheme != .dns || DNSRecord.code(probe.recordType) != nil)
+        probe.isSendable(on: Platform.adapters) && takesVia(probe)
     }
 
     /// Whether the engine can send `probe` where its `via` says. A Public Address is looked up on
@@ -64,13 +63,9 @@ enum ProbeConfigSetting {
         return config
     }
 
-    /// Where Sign in sends the browser: the Captive-portal member's URL, even with the member
-    /// off, which a portal intercepts with its sign-in page (spec rules/verdict.md, Captive
-    /// Portal). Nil unless it is plain web.
+    /// Where Sign in sends the browser.
     static func signInURL(_ json: String) -> URL? {
-        guard let probe = decode(json).diagnostics.member(.captivePortal)?.entry.url,
-              probe.scheme == .http || probe.scheme == .https else { return nil }
-        return URL(string: probe.url)
+        decode(json).diagnostics.signInURL
     }
 
     static func encode(_ config: ProbeConfig) -> String {

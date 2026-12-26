@@ -81,8 +81,11 @@ final class Monitor {
         let watcher = PathWatcher()
         watcher.start { [weak self] state in Task { @MainActor in self?.apply(state) } }
         pathWatcher = watcher
-        let links = LinkWatcher()
-        links.start { [weak self] kind, l in Task { @MainActor in self?.engine.apply(kind, l) } }
+        let links = LinkWatcher.forThisDevice()
+        links.start { [weak self] kind, l in
+            if let l { InterfaceKinds.record(l) }
+            Task { @MainActor in self?.engine.apply(kind, l) }
+        }
         linkWatcher = links
     }
 

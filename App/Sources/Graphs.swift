@@ -852,29 +852,6 @@ struct EasedScale<Content: View>: View {
     }
 }
 
-/// The sweep being read across a Hop Trace, counted back from the newest, and the row the
-/// pointer is on. Counted back, so it stays under a still pointer as new sweeps arrive.
-struct HopReading: Equatable {
-    var ttl: Int
-    var age: Int
-
-    /// "Latest round", "1 round ago", "12 rounds ago".
-    var when: String {
-        switch age {
-        case 0: "Latest round"
-        case 1: "1 round ago"
-        default: "\(age) rounds ago"
-        }
-    }
-
-    /// The sweep under `x` in a graph `width` wide, or nil left of the oldest one.
-    static func age(at x: Double, width: Double, sweeps: Int, window: Int) -> Int? {
-        guard width > 0, window > 1 else { return nil }
-        let age = max(0, Int(((width - x) / width * Double(window - 1)).rounded()))
-        return age < sweeps ? age : nil
-    }
-}
-
 extension View {
     /// Makes a Hop's cell read its table: the pointer over any row picks the sweep every row marks
     /// (spec rules/hop-trace.md, "Latency graph"), and this row's RTT then shows at its top right.
@@ -896,7 +873,7 @@ private struct HopReader: ViewModifier {
             .overlay(alignment: .topTrailing) {
                 if let shown, row.addr != nil {
                     // Over a long host name rather than beside it, so nothing moves while reading.
-                    Text(row.rtt(at: shown).map { "\(ms($0)) ms" } ?? "—")
+                    Text(shown.rtt(in: row).map { "\(ms($0)) ms" } ?? "—")
                         .fontWeight(.semibold)
                         .foregroundStyle(palette.text)
                         .padding(.leading, 6)
@@ -918,20 +895,12 @@ private struct HopReader: ViewModifier {
     }
 
     private func read(at x: Double) {
-        reading = HopReading.age(at: x, width: width, sweeps: row.rtts.count, window: window)
-            .map { HopReading(ttl: row.ttl, age: $0) }
+        reading = HopReading(row, at: x, width: width, window: window)
     }
 
     /// Only this row's own reading: the next row may have begun its own already.
     private func end() {
         if reading?.ttl == row.ttl { reading = nil }
-    }
-}
-
-extension HopRow {
-    /// The RTT in the sweep being read; nil where the hop timed out or wasn't sent to.
-    fileprivate func rtt(at reading: HopReading) -> Double? {
-        reading.age < rtts.count ? rtts[rtts.count - 1 - reading.age] : nil
     }
 }
 
