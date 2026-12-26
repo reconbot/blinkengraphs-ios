@@ -4,7 +4,7 @@
 
 <p align="center"><strong>Is it your Wi-Fi, your internet provider, or the site you're trying to reach?</strong></p>
 
-<p align="center"><a href="https://github.com/reconbot/blinkengraphs-ios/releases/latest"><b>Download</b></a> · <a href="#install">Install</a> · <a href="#apple-tv">Apple TV</a> · <a href="#network-traffic">Privacy</a> · <a href="https://github.com/reconbot/blinkengraphs#download">Windows and Mac</a></p>
+<p align="center"><a href="https://github.com/reconbot/blinkengraphs-ios/releases/latest"><b>Download</b></a> · <a href="#install">Install</a> · <a href="#apple-tv">Apple TV</a> · <a href="PRIVACY.md">Privacy</a> · <a href="https://github.com/reconbot/blinkengraphs#download">Windows and Mac</a></p>
 
 Open blinkengraphs when the internet misbehaves. It checks your router, your provider and the wider internet every second, and says in plain words where the connection is failing.
 
@@ -83,7 +83,7 @@ Besides your own Probes, the app contacts only these hosts, all from the spec's 
 | `ipv4.icanhazip.com`, `ipv6.icanhazip.com` | Public Address over HTTPS, to compare with the DNS answer |
 | Your DNS resolver | Name lookups for Probes, System DNS (a random name under `microsoft.com`), and reverse DNS for Hop names |
 
-There is no analytics or account. MetricKit crash and hang reports stay on the device until you share them from the Report menu.
+There is no analytics or account. MetricKit crash and hang reports stay on the device until you share them from the Report menu. TestFlight builds also send Apple's crash and usage data to the developer. The [privacy policy](PRIVACY.md) covers all of it.
 
 ## Repositories
 

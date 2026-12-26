@@ -23,7 +23,7 @@ The Account Holder does these in order.
 
 ## Outside testers
 
-1. In TestFlight, fill in Test Information and add an External Testing group.
+1. In TestFlight, fill in Test Information and add an External Testing group. The Privacy Policy URL is `https://github.com/reconbot/blinkengraphs-ios/blob/main/PRIVACY.md`. App Store Connect's Apple TV Privacy Policy field takes text, not a link ([Apple](https://developer.apple.com/help/app-store-connect/manage-app-information/manage-app-privacy/)): paste `PRIVACY.md`.
 2. Set the repository variable `TESTFLIGHT_EXTERNAL_GROUP` to the group's name, spelled exactly: a name that matches no group is ignored.
 
 Each later build goes to that group and to TestFlight App Review. The first gets a full review.
