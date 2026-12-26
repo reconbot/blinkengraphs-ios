@@ -55,6 +55,19 @@ func plan(_ text: String, _ change: (inout TargetOptions) -> Void = { _ in }) ->
         let running = p.config.schedule(maxTimeoutMs: defaults.maxTimeoutMs, supports: { !$0.scheme.isLocal })
         #expect(running.allSatisfy { $0.probe.via == "Cellular" })
         #expect(!running.contains { $0.probe.family == .ip6 })
-        #expect(running.filter { $0.role == nil }.allSatisfy { $0.intervalMs == 5000 })
+        #expect(running.allSatisfy { $0.intervalMs >= 5000 })
+        #expect(p.config.diagnostics.intervalMs == 1000, "the Verdict still runs every second")
+    }
+
+    @Test func aTypedPortWinsOverTheOneInAdvanced() {
+        #expect(plan("nas:22") { $0.port = 80 }.items.last?.probe.url == "tcp://nas:22?family=ip4")
+    }
+
+    @Test func onlyTheTargetIsGraphed() {
+        let p = plan("Cloudflare")
+        let layout = p.layout(p.config.schedule(maxTimeoutMs: defaults.maxTimeoutMs, supports: { !$0.scheme.isLocal }))
+        #expect(layout.entries.filter(\.graphed).map(\.label).sorted() == ["DNS", "HTTPS IPv4", "HTTPS IPv6", "Ping IPv4", "Ping IPv6"])
+        #expect(Set(layout.entries.map(\.slot)).count == layout.entries.count)
+        #expect(layout.traced.map(\.label) == ["Cloudflare IPv4", "Cloudflare IPv6"])
     }
 }

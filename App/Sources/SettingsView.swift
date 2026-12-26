@@ -30,27 +30,33 @@ extension Aggregate {
     }
 }
 
-/// One page, grouped as the Windows Settings pane is: Look, the Probes, then the app itself.
+/// One page: Look, then on Apple TV the Probes and on iPhone Debug, then the app itself.
 /// Each setting is one labelled row; the earlier page gave each its own section and paragraph.
 struct SettingsView: View {
+    #if os(iOS)
+    /// What Debug's reports describe.
+    var dashboard: Dashboard
+    #else
     /// Leaves Look out, so a screenshot shows the Probes; a List wouldn't scroll to them.
     var probesFirst = false
+    #endif
     /// Apple TV: a Theme list to push once Settings is up, for its screenshot. Set as the
     /// path's initial value, the list never showed.
     var opening: Theme.ColorSet?
     @State private var path: [Theme.ColorSet] = []
 
     @AppStorage(Appearance.storageKey) private var appearance = SpecResources.defaults.appearance
+    #if os(tvOS)
     @AppStorage(Aggregate.storageKey) private var aggregate = SpecResources.defaults.graphAggregate
     @AppStorage(Aggregate.readoutStorageKey) private var readout = SpecResources.defaults.readoutAggregate
-    @AppStorage(Monitor.measureCellularKey) private var measureCellular = false
-    @AppStorage(ThemeStore.lightKey) private var lightTheme = SpecResources.defaults.theme.light
-    @AppStorage(ThemeStore.darkKey) private var darkTheme = SpecResources.defaults.theme.dark
     @AppStorage(ProbeConfigSetting.key) private var probes = ""
     @AppStorage(KeepAwake.key) private var keepAwake = KeepAwake.defaultOn
+    @State private var editing: ProbeEdit?
+    #endif
+    @AppStorage(ThemeStore.lightKey) private var lightTheme = SpecResources.defaults.theme.light
+    @AppStorage(ThemeStore.darkKey) private var darkTheme = SpecResources.defaults.theme.dark
     @State private var importing = false
     @State private var refusal: String?
-    @State private var editing: ProbeEdit?
     @State private var showingDeviceTests = false
     /// Read once: a SIM added while Settings is open shows next time.
     @State private var sims = DataSIM.shared.lines
@@ -61,9 +67,13 @@ struct SettingsView: View {
         NavigationStack(path: $path) {
             Form {
                 Group {
-                    if !probesFirst { look }
-                    ProbeSections(editing: $editing)
                     #if os(tvOS)
+                    if !probesFirst { look }
+                    #else
+                    look
+                    #endif
+                    #if os(tvOS)
+                    ProbeSections(editing: $editing)
                     Section {
                         Toggle("Keep the screen on", isOn: $keepAwake)
                     } header: {
@@ -72,34 +82,31 @@ struct SettingsView: View {
                         Text("Leaves the dashboard up instead of the screen saver, so it can run as a monitor.")
                     }
                     #else
-                    Section {
-                        Toggle("Measure cellular while on Wi-Fi", isOn: $measureCellular)
-                        if sims.count > 1 {
+                    if sims.count > 1 {
+                        Section {
                             ForEach(Array(sims.enumerated()), id: \.element) { i, id in
                                 SIMNameField(id: id, number: i + 1, data: id == DataSIM.shared.id)
                             }
+                        } header: {
+                            Text("Cellular")
+                        } footer: {
+                            Text("iOS doesn't tell apps your carriers' names, so name each SIM here. Only the data SIM can be measured.")
                         }
-                    } header: {
-                        Text("Cellular")
-                    } footer: {
-                        // Estimated from packet counts (docs/research/multi-link-probing.md); a device reading replaces it.
-                        Text("Compares your carrier with your Wi-Fi. Uses your data plan while the app is open; the HTTPS Probes use the most."
-                             + (sims.count > 1 ? " iOS doesn't tell apps your carriers' names, so name each SIM here. Only the data SIM can be measured." : ""))
                     }
-                    #endif
-                    #if os(iOS)
-                    DeviceTestsSection(showingSteps: $showingDeviceTests)
+                    DebugSection(dashboard: dashboard, showingSteps: $showingDeviceTests)
                     #endif
                     Section("App") {
                         LabeledContent("Version", value: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "?")
                         LabeledContent("Spec", value: SpecResources.specVersion)
                         #if os(tvOS)
                         NavigationLink("Privacy Policy") { PrivacyPolicyView() }
-                        #else
-                        Link("Privacy Policy", destination: PrivacyPolicy.url)
-                        #endif
                         Button("Reset Probes to defaults", role: .destructive) { probes = "" }
                             .disabled(probes.isEmpty)
+                        #else
+                        Link("Privacy Policy", destination: PrivacyPolicy.url)
+                        Button("Reset target, recents and Advanced", role: .destructive) { TargetStore.shared.reset() }
+                            .disabled(TargetStore.shared.isDefault)
+                        #endif
                     }
                 }
                 #if os(iOS)
@@ -115,12 +122,12 @@ struct SettingsView: View {
             .inlineNavigationTitle()
             #if os(iOS)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { EditButton() }
+                if !ThemeStore.shared.added.isEmpty { ToolbarItem(placement: .cancellationAction) { EditButton() } }
                 ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
             }
             #endif
-            .presented(item: $editing) { ProbeEditSheet(edit: $0) }
             #if os(tvOS)
+            .presented(item: $editing) { ProbeEditSheet(edit: $0) }
             .navigationDestination(for: Theme.ColorSet.self) { set in
                 ThemeList(set: set, choice: set == .light ? $lightTheme : $darkTheme)
             }
@@ -149,8 +156,10 @@ struct SettingsView: View {
             path = [opening]
         }
         .sensoryFeedback(.selection, trigger: appearance)
+        #if os(tvOS)
         .sensoryFeedback(.selection, trigger: aggregate)
         .sensoryFeedback(.selection, trigger: readout)
+        #endif
     }
 
     /// Appearance, the Light Theme and the Dark Theme, each from the Themes with that Appearance
@@ -174,7 +183,7 @@ struct SettingsView: View {
             }
             .onDelete { offsets in offsets.map { store.added[$0] }.forEach { store.remove($0) } }
             Button("Add Theme…", systemImage: "plus") { importing = true }
-            #endif
+            #else
             Picker("Graph values", selection: $aggregate) {
                 ForEach(Aggregate.allCases, id: \.self) { Text($0.label).tag($0) }
             }
@@ -183,10 +192,13 @@ struct SettingsView: View {
                 ForEach(Aggregate.allCases, id: \.self) { Text($0.label).tag($0) }
             }
             .listPickerOnTV()
+            #endif
         } header: {
             Text("Look")
         } footer: {
+            #if os(tvOS)
             Text("Graph values: what a point shows when it covers several samples. Card values: the latency on each Probe's card. The Verdict and the Path always use p95 of the last 10 seconds.")
+            #endif
         }
     }
 
@@ -318,30 +330,49 @@ private struct Swatches: View {
 }
 
 #if os(iOS)
-/// Device Tests: one tap to read the steps and start, one to copy the report (spec rules/device-tests.md).
-struct DeviceTestsSection: View {
+/// What a bug report needs: the report, saved crash and hang reports, and Device Tests, with one
+/// tap to read the steps and start and one to copy the result (spec rules/device-tests.md).
+struct DebugSection: View {
+    let dashboard: Dashboard
     @Binding var showingSteps: Bool
     @AppStorage(FieldTest.activeKey) private var recording = false
-    @State private var copied = false
+    @State private var copied: String?
+    /// Bumped by Clear diagnostics, so the saved reports are read again.
+    @State private var cleared = 0
 
     var body: some View {
         Section {
+            copy("Copy report", "doc.on.doc") { dashboard.report(redact: false) }
+            copy("Copy redacted report", "eye.slash") { dashboard.report(redact: true) }
+            ShareLink(item: dashboard.report(redact: false)) { Label("Share report", systemImage: "square.and.arrow.up") }
+            // MetricKit hang and crash reports, for diagnosing a freeze (CrashReports).
+            let _ = cleared
+            let saved = CrashReports.saved
+            if !saved.isEmpty {
+                ShareLink(items: saved) { Label("Share diagnostics (\(saved.count))", systemImage: "waveform.path.ecg") }
+                Button("Clear diagnostics", systemImage: "trash", role: .destructive) {
+                    CrashReports.clear()
+                    cleared += 1
+                }
+            }
             if recording {
-                Button(copied ? "Copied" : "Copy device test report", systemImage: "doc.on.doc") {
-                    UIPasteboard.general.string = FieldTest.shared.report()
-                    copied = true
-                }
-                Button("Stop device tests", role: .destructive) {
-                    FieldTest.shared.stop()
-                }
+                copy("Copy device test report", "stethoscope") { FieldTest.shared.report() }
+                Button("Stop device tests", systemImage: "stop.circle", role: .destructive) { FieldTest.shared.stop() }
             } else {
                 Button("Device tests…", systemImage: "stethoscope") { showingSteps = true }
             }
         } header: {
-            Text("Device tests")
+            Text("Debug")
         } footer: {
             Text(recording ? "Recording. Use the app as usual, then copy the report and paste it back with what you noticed."
-                 : "Records what the app meets in real use, on this phone only, for a report you copy and paste back.")
+                 : "Device tests record what the app meets in real use, on this device only, for a report you copy and paste back.")
+        }
+    }
+
+    private func copy(_ title: String, _ symbol: String, _ text: @escaping () -> String) -> some View {
+        Button(copied == title ? "Copied" : title, systemImage: symbol) {
+            UIPasteboard.general.string = text()
+            copied = title
         }
     }
 }

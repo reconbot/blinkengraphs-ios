@@ -47,12 +47,13 @@ enum SpecResources {
     }
 }
 
+#if os(tvOS)
 /// The user's Diagnostics and Probe Groups, stored as JSON; empty means the spec's defaults.
 enum ProbeConfigSetting {
     static let key = "probeConfig"
 
     /// Made whole against the defaults (spec rules/probe-group.md): one Diagnostics member per
-    /// role, each group listing a URL once. iOS Diagnostics follows the default route (ADR 0014).
+    /// role, each group listing a URL once. Diagnostics follows the default route (ADR 0014).
     static func decode(_ json: String) -> ProbeConfig {
         let defaults = SpecResources.defaults
         guard !json.isEmpty, var config = try? JSONDecoder().decode(ProbeConfig.self, from: Data(json.utf8))
@@ -63,13 +64,13 @@ enum ProbeConfigSetting {
         return config
     }
 
-    /// Where Sign in sends the browser.
-    static func signInURL(_ json: String) -> URL? {
-        decode(json).diagnostics.signInURL
-    }
-
     static func encode(_ config: ProbeConfig) -> String {
         config == SpecResources.defaults.probeConfig ? ""
             : (try? JSONEncoder().encode(config)).map { String(decoding: $0, as: UTF8.self) } ?? ""
     }
+}
+#endif
+
+extension String {
+    var nonEmpty: String? { isEmpty ? nil : self }
 }

@@ -42,6 +42,7 @@ public struct TargetPlan: Equatable, Sendable {
     }
 
     public let target: PingTarget
+    public let options: TargetOptions
     public let items: [Item]
     /// The target's Hop Traces.
     public let traces: [Probe]
@@ -53,6 +54,7 @@ public struct TargetPlan: Equatable, Sendable {
     /// member, as all of Cloudflare's are, runs once.
     public init(_ target: PingTarget, options: TargetOptions = TargetOptions(), defaults: ProbeConfig) {
         self.target = target
+        self.options = options
         let families: [Probe.Family] = [.ip4, .ip6].filter {
             target.host($0) != nil && (options.ipVersion == .both || options.ipVersion.rawValue == $0.rawValue)
         }
@@ -62,7 +64,7 @@ public struct TargetPlan: Equatable, Sendable {
             // Without a family the router's ping is Diagnostics' own Gateway Probe, and runs once.
             return (target == .router ? made : made?.with(family: family))?.with(via: options.via)
         }
-        let port = options.port ?? (target.web == nil ? target.port : nil)
+        let port = (target.web == nil ? target.port : nil) ?? options.port
         var items: [Item] = []
         for check in Check.allCases where !options.off.contains(check) {
             // Enough to know the service is up: a name's first family only.
@@ -85,9 +87,12 @@ public struct TargetPlan: Equatable, Sendable {
 
         var config = defaults
         config.diagnostics.via = options.via
-        config.diagnostics.intervalMs = options.intervalMs
+        // The Verdict runs once per Diagnostics interval, so that stays a second; each member keeps the chosen one.
+        config.diagnostics.intervalMs = min(options.intervalMs, 1000)
         for i in config.diagnostics.members.indices {
             let role = config.diagnostics.members[i].role
+            let own = config.diagnostics.members[i].entry.intervalMs
+            config.diagnostics.members[i].entry.intervalMs = max(own ?? 0, options.intervalMs)
             // Only the target is traced.
             let other: Probe.Family? = switch options.ipVersion { case .both: nil; case .ip4: .ip6; case .ip6: .ip4 }
             if role == .traceIP4 || role == .traceIP6 || (other != nil && role.family == other) {
@@ -96,7 +101,27 @@ public struct TargetPlan: Equatable, Sendable {
         }
         config.groups = [ProbeGroup(name: target.name, intervalMs: options.intervalMs,
                                     probes: items.map { ProbeEntry(url: $0.probe, label: $0.label) }
-                                        + traces.map { ProbeEntry(url: $0, label: target.name) })]
+                                        + traces.map {
+                                            ProbeEntry(url: $0, label: families.count == 1 ? target.name
+                                                : "\(target.name) \($0.family == .ip4 ? "IPv4" : "IPv6")")
+                                        })]
         self.config = config
+    }
+
+    /// The running Probes as the app shows them: the target's checks take the first colors and are
+    /// the only ones graphed, under their own names even where Diagnostics lists them too.
+    public func layout(_ schedule: [ScheduledProbe]) -> ProbeLayout {
+        var layout = ProbeLayout(schedule)
+        for i in layout.entries.indices {
+            if let n = items.firstIndex(where: { $0.probe == layout.entries[i].probe }) {
+                layout.entries[i].slot = n
+                layout.entries[i].graphed = true
+                layout.entries[i].label = items[n].label
+            } else {
+                layout.entries[i].slot += items.count
+                layout.entries[i].graphed = false
+            }
+        }
+        return layout
     }
 }

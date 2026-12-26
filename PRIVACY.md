@@ -14,17 +14,20 @@ blinkengraphs tests your network by sending small requests while it is measuring
 
 - Your router, with pings.
 - Cloudflare, with pings, web requests and DNS lookups that measure your connection, check for a Wi-Fi sign-in page, and find your public IP address. The hosts are 1.1.1.1, 2606:4700:4700::1111, cp.cloudflare.com, ns3.cloudflare.com, ipv4.icanhazip.com and ipv6.icanhazip.com.
-- Your DNS resolver, usually run by your internet provider, with lookups of the hosts above, of random names under microsoft.com that test it, and of the names of routers on the way to Cloudflare.
-- The routers between you and Cloudflare, which answer the pings that trace the route.
+- Your DNS resolver, usually run by your internet provider, with lookups of the hosts above, of random names under microsoft.com that test it, of the host you check, and of the names of routers on the way to it.
+- The routers between you and the host you check, which answer the pings that trace the route.
 
-If you add your own checks, called Probes, the app also contacts the hosts you enter.
+On iPhone and iPad you choose the host to check in the box at the top. The app sends it pings, web requests, DNS lookups and, if you give a port, a connection to that port. If you paste a link, only its host and port are used; the rest is dropped. Until you choose another, the host is Cloudflare. The app also offers your router and Google (8.8.8.8 and 2001:4860:4860::8888), and contacts Google only if you pick it; Google's policy for that service is https://developers.google.com/speed/public-dns/privacy
+
+On Apple TV, if you add your own checks, called Probes, the app also contacts the hosts you enter.
 
 Cloudflare handles what it receives under its own policies: https://www.cloudflare.com/privacypolicy/ and, for 1.1.1.1, https://developers.cloudflare.com/1.1.1.1/privacy/public-dns-resolver/
 
 ## What stays on your device
 
-- Your settings, including the Probes, Themes and SIM names you add.
-- A history of results for up to a year: times, latency, loss, faults found, and which connection was in use, identified by its type, your router's local address and, on cellular, an identifier iOS gives the SIM.
+- Your settings, including the Themes and SIM names you add, and on Apple TV your Probes.
+- On iPhone and iPad, the host you check and up to eight recent ones, until you remove them or reset the app in Settings.
+- On Apple TV, a history of results for up to a year: times, latency, loss, faults found, and which connection was in use, identified by its type, and your router's local address. On iPhone and iPad, results are held in memory only and are gone when the app closes.
 - Crash and hang reports from iOS, on iPhone and iPad.
 - A log of how the app behaves in use, only if you turn on Device tests.
 
@@ -32,7 +35,7 @@ The app shows your public IP address and does not save it. It does not ask for y
 
 ## What you choose to share
 
-The Report menu on iPhone and iPad copies or shares a report only when you tap it. A report can include your public IP address and the names and addresses of routers near you; "Copy redacted report" masks the public addresses and hides the router names. Crash and hang reports, and the Device tests log, leave the app the same way, only when you copy or share them. Whoever you send one to receives what is in it. The developer uses reports sent to them only to fix and improve the app. GitHub issues are public, so read a report before you post it.
+Debug in Settings on iPhone and iPad copies or shares a report only when you tap it. A report can include the host you check, your public IP address and the names and addresses of routers near you; "Copy redacted report" masks the public addresses and hides the router names, but still names the host you check. Crash and hang reports, and the Device tests log, leave the app the same way, only when you copy or share them. Whoever you send one to receives what is in it. The developer uses reports sent to them only to fix and improve the app. GitHub issues are public, so read a report before you post it.
 
 ## Data from Apple
 
@@ -44,9 +47,10 @@ The developer uses this data only to fix and improve the app, and does not sell 
 
 ## Your choices
 
-- Change or switch off any of the built-in checks in Settings, or switch off Diagnostics to stop them all.
+- On iPhone and iPad, choose the host and which checks it gets under Advanced. The checks of Cloudflare that judge your connection keep running while the app is open.
+- On Apple TV, change or switch off any of the built-in checks in Settings, or switch off Diagnostics to stop them all.
 - Decline Local Network access, or change it later in iOS Settings, Privacy & Security, Local Network. The app still works, but some checks of devices on your own network will not run.
-- Delete the app to delete everything it stored on the device. Clear diagnostics in the Report menu deletes saved crash and hang reports. Copies in your backups follow your backup settings.
+- Delete the app to delete everything it stored on the device. Clear diagnostics in Settings deletes saved crash and hang reports. Copies in your backups follow your backup settings.
 - To stop sharing data through TestFlight, stop testing the app in TestFlight.
 - To have a report or feedback you sent to the developer deleted, ask at the address below. Reports and feedback are otherwise kept only as long as they help fix the app.
 

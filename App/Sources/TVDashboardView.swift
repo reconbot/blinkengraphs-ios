@@ -45,7 +45,7 @@ struct DashboardView: View {
                 }
                 HStack(alignment: .top, spacing: 32) {
                     VStack(alignment: .leading, spacing: 20) {
-                        VerdictBanner(dashboard: dashboard, signIn: nil)
+                        VerdictBanner(dashboard: dashboard)
                         ConnectionChips(path: dashboard.path)
                         let line = PathLine(layout: dashboard.layout, stats: dashboard.stats, hops: dashboard.hops)
                         if PathCard.shows(line, on: dashboard) {

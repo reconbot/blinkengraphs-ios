@@ -177,7 +177,7 @@ struct LatencyCard: View {
 /// so every point scrolls at one speed, frame by frame, however often data arrives. Swift Charts
 /// animated mark by mark instead: points changed identity as gaps scrolled off and flew in and
 /// out, and each 1 s animation stalled when a refresh took longer.
-private struct LatencyChart: View {
+struct LatencyChart: View {
     let series: [Series]
     /// When the data was taken.
     let now: Double
@@ -641,7 +641,7 @@ private struct ProbeCard: View {
 
 /// The card's small graph. It breaks where the Latency chart does, so an outage is a gap in
 /// both; one unbroken line across lost Rounds read as a network that stayed up.
-private struct Sparkline: View {
+struct Sparkline: View {
     let series: Series
     let animate: Bool
     @Environment(\.palette) private var palette
@@ -946,14 +946,12 @@ extension EnvironmentValues {
 // MARK: - Networks
 
 /// Every Link the app can see: the one carrying your traffic first, each with its own state.
-/// Tapping one charts it; cellular while on Wi-Fi waits for the switch below (ADR 0017).
+/// Tapping one charts it.
 struct NetworksCard: View {
     let dashboard: Dashboard
     let selected: BlinkengraphsCore.Link
     let compare: Bool
     let select: (BlinkengraphsCore.Link) -> Void
-    @AppStorage(Monitor.measureCellularKey) private var measureCellular = false
-    @State private var nudge = false
     @Environment(\.palette) private var palette
 
     var body: some View {
@@ -965,38 +963,7 @@ struct NetworksCard: View {
                     if i > 0 { Divider().overlay(palette.cardEdge) }
                     row(state, isDefault: i == 0)
                 }
-                if dashboard.unmeasuredCellular {
-                    if !dashboard.links.isEmpty { Divider().overlay(palette.cardEdge) }
-                    Button { nudge.toggle() } label: {
-                        HStack(spacing: 10) {
-                            Circle().fill(palette.cardEdge).frame(width: 9, height: 9)
-                            Text("Cellular").font(.subheadline.weight(.semibold)).foregroundStyle(palette.textWeak)
-                            Spacer()
-                            Text("Not measured").font(.caption).foregroundStyle(palette.textWeak)
-                        }
-                        .padding(.vertical, 8)
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                }
             }
-            #if os(iOS)
-            Toggle(isOn: $measureCellular) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Measure cellular while on Wi-Fi").font(.subheadline)
-                    Text("Uses your data plan while the app is open.").font(.caption).foregroundStyle(palette.textWeak)
-                }
-            }
-            .padding(8)
-            .background(RoundedRectangle(cornerRadius: 10).fill(palette.color("color.section.network").opacity(nudge ? 0.15 : 0)))
-            .animation(.smooth, value: nudge)
-            .sensoryFeedback(.selection, trigger: measureCellular)
-            .task(id: nudge) {
-                guard nudge else { return }
-                try? await Task.sleep(for: .seconds(1))
-                nudge = false
-            }
-            #endif
         }
     }
 

@@ -29,7 +29,7 @@ final class FieldTest {
     static let instructions = """
         1. Use your phone as usual for a day or more. Open the app on Wi-Fi and on cellular, leave it, and come back after a minute, ten minutes and an hour.
         2. Ask Siri "Check the network with blinkengraphs" with the app open and with it closed. Note whether Siri answered or gave up.
-        3. Open Report, tap Copy device test report, and paste it back with what you noticed.
+        3. Open Settings, tap Copy device test report under Debug, and paste it back with what you noticed.
         While device tests run, measuring resumes with no settle time after each launch, so the first seconds can show a fault that isn't there. That is what the test measures.
         """
 
@@ -111,12 +111,11 @@ final class FieldTest {
     func report() -> String {
         let info = Bundle.main.infoDictionary
         let lines = (try? String(contentsOf: Self.file, encoding: .utf8)) ?? ""
-        let d = UserDefaults.standard
         let header = [
             "blinkengraphs device test report",
             "app \(info?["CFBundleShortVersionString"] as? String ?? "?") (\(info?["CFBundleVersion"] as? String ?? "?")), spec \(SpecResources.specVersion)",
             "\(UIDevice.current.systemName) \(UIDevice.current.systemVersion), \(Self.model)",
-            "settings: measure cellular \(d.bool(forKey: Monitor.measureCellularKey) ? "on" : "off")",
+            Self.settings,
             "changed while recording: Settle Time \(Monitor.shared.settle) s (normally \(Monitor.normalSettle) s), applied at launch",
             "generated \(ISO8601DateFormatter().string(from: .now)), recording \(active ? "on" : "off")",
             "",
@@ -125,6 +124,16 @@ final class FieldTest {
     }
 
     // MARK: Private
+
+    /// How the checks are set, without the target's name: the report holds no addresses.
+    private static var settings: String {
+        #if os(iOS)
+        let o = TargetStore.shared.options
+        return "settings: \(o.via), every \(o.intervalMs) ms, \(o.ipVersion.rawValue), target \(TargetStore.shared.target == .cloudflare ? "Cloudflare" : "other")"
+        #else
+        return "settings: default"
+        #endif
+    }
 
     private static var model: String {
         var u = utsname()

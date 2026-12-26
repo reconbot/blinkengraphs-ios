@@ -62,6 +62,9 @@ enum NetworkCheck {
         if d.diagnosticsOff { return "Diagnostics are off in blinkengraphs, so there's no Verdict." }
         let sorted = d.findings.sorted { $0.severity < $1.severity }
         guard let lead = sorted.first else { return "Still measuring. Try again in a few seconds." }
+        #if os(iOS)
+        if d.targetShown == .waiting { return "\(d.verdictTitle). \(d.verdictNote)" }
+        #endif
         let link = d.path.satisfied ? d.path.link.displayName : nil
         switch lead.domain {
         case .clear: return link.map { "All clear on \($0)." } ?? "All clear."

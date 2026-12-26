@@ -1,5 +1,6 @@
 import BlinkengraphsCore
 import Foundation
+import Target
 
 /// Everything the screen shows, as one value: from the live Monitor or a demo scenario.
 struct Dashboard: Sendable {
@@ -11,7 +12,8 @@ struct Dashboard: Sendable {
     /// Diagnostics is switched off: there is no Verdict (spec rules/probe-group.md, "Off").
     var diagnosticsOff: Bool { state == .off }
     /// What colors the Verdict: nil while it judges nothing, so Paused and Checking never look like "All clear".
-    var severity: Severity? { state.isVerdict ? findings.map(\.severity).min() : nil }
+    /// Nor does a target that has never answered.
+    var severity: Severity? { state.isVerdict && targetShown != .waiting ? findings.map(\.severity).min() : nil }
     var stats: [Probe: ProbeStats] = [:]
     /// Probes that sent nothing, and why: never a failure (spec rules/probe.md, "Results").
     var notSent: [Probe: Measurements.NotSent] = [:]
@@ -36,8 +38,10 @@ struct Dashboard: Sendable {
     var links: [Measurements.LinkState] = []
     /// The Links that are up, by the adapter name a Probe's `via` takes.
     var adapters: [String: Link] = [:]
-    /// A cellular Link is there but the user hasn't turned on measuring it.
-    var unmeasuredCellular = false
+    /// iPhone and iPad: the target, how its checks stand, and its part in the Verdict (ADR 0035).
+    var plan: TargetPlan?
+    var reading: TargetReading?
+    var targetShown = TargetJudge.Shown.network
 
     /// A Probe's stats window: `max(recent_window_s, 3 × interval)` (spec rules/probe-stats.md).
     func windowSeconds(_ probe: Probe) -> Double {

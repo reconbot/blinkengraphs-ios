@@ -1,6 +1,6 @@
 # 17. Every active Link is measured, each pinned to its interface
 
-**Status:** accepted
+**Status:** accepted; Apple TV only since [ADR 0035](0035-one-target-on-iphone.md)
 
 Spec 5 measures several Links at once (spec `rules/history.md`, "Links"; `docs/history-redesign.md`). On iOS that is Wi-Fi and cellular, plus a VPN when one carries the default route.
 

@@ -1,3 +1,4 @@
+#if os(tvOS)
 import BlinkengraphsCore
 import BlinkengraphsNet
 import SwiftUI
@@ -56,7 +57,7 @@ struct ProbeSections: View {
             if config.diagnostics.enabled {
                 IntervalPicker(title: { "Every \(seconds($0))" }, ms: binding(\.diagnostics.intervalMs))
                 ForEach(Array(config.diagnostics.members.enumerated()), id: \.offset) { i, member in
-                    // iOS runs no local Probes (ADR 0014), so those members aren't listed.
+                    // tvOS runs no local Probes (ADR 0014), so those members aren't listed.
                     if !member.role.isLocal {
                         ProbeRow(title: member.role.title, entry: member.entry, isOn: on(\.diagnostics.members[i].entry)) {
                             editing = .member(member.role)
@@ -77,7 +78,6 @@ struct ProbeSections: View {
                     ProbeRow(title: entry.name, entry: entry, isOn: on(\.groups[g].probes[i])) {
                         editing = .probe(group: g, row: i)
                     }
-                    #if os(tvOS)
                     // No swipe or Edit mode on tvOS: a long press on the row deletes or moves it.
                     .contextMenu {
                         if i > 0 {
@@ -88,12 +88,7 @@ struct ProbeSections: View {
                         }
                         Button("Delete", systemImage: "trash", role: .destructive) { update { _ = $0.groups[g].probes.remove(at: i) } }
                     }
-                    #endif
                 }
-                #if os(iOS)
-                .onDelete { offsets in update { $0.groups[g].probes.remove(atOffsets: offsets) } }
-                .onMove { from, to in update { $0.groups[g].probes.move(fromOffsets: from, toOffset: to) } }
-                #endif
                 Button("Add Probe", systemImage: "plus") { editing = .probe(group: g, row: nil) }
             } header: {
                 Text("Probe Group · \(group.name)")
@@ -256,7 +251,7 @@ struct ProbeEditor: View {
         return "\(role.title) takes a \(scheme):// URL\(family), with no via."
     }
 
-    /// Why iOS and tvOS can't run a Probe the spec allows (ADR 0014).
+    /// Why tvOS can't run a Probe the spec allows (ADR 0014).
     private func unsupported(_ probe: Probe) -> String {
         if probe.scheme.isLocal { return "\(Platform.name) doesn't let an app read this." }
         if !SpecResources.takesVia(probe) {
@@ -299,10 +294,6 @@ struct ProbeEditor: View {
                         .keyboardType(.URL)
                     ForEach(suggestions, id: \.self) { suggestion in
                         Button(suggestion) { url = suggestion }
-                            #if os(iOS)
-                            // tvOS rows keep the system's colors, which a Theme's text color can vanish against.
-                            .foregroundStyle(palette.text)
-                            #endif
                     }
                 } header: {
                     Text("URL")
@@ -335,10 +326,8 @@ struct ProbeEditor: View {
                     Text("Options")
                 }
             }
-            #if os(tvOS)
             // Without it the editor drew dark-mode text over a light window.
             .background(palette.background.ignoresSafeArea())
-            #endif
             .navigationTitle(title)
             .inlineNavigationTitle()
             .toolbar {
@@ -366,6 +355,4 @@ struct ProbeEditor: View {
     }
 }
 
-extension String {
-    var nonEmpty: String? { isEmpty ? nil : self }
-}
+#endif
