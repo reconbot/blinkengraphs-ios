@@ -32,6 +32,9 @@ targets:
       # App Store Connect refuses an upload that uses UserDefaults without declaring why.
       - path: App/PrivacyInfo.xcprivacy
         buildPhase: resources
+      # Settings shows it on Apple TV, which has no browser to open a link in.
+      - path: PRIVACY.md
+        buildPhase: resources
       # Bundled from the pinned spec so defaults and colors match every platform.
       - path: spec/defaults.json
         buildPhase: resources
