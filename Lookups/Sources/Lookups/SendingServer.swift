@@ -73,7 +73,7 @@ public enum SendingReading: Equatable, Sendable {
 
     /// Tries `candidates` in turn. A server that works ends it; else the first that answered at all
     /// is the one reported, since silence elsewhere says less.
-    public static func first(of candidates: [SendingServer], try attempt: (SendingServer) async -> SendingReading) async -> SendingReading {
+    public static func first(of candidates: [SendingServer], try attempt: @Sendable (SendingServer) async -> SendingReading) async -> SendingReading {
         guard let first = candidates.first else { return .none }
         var answered: SendingReading?
         for server in candidates {
