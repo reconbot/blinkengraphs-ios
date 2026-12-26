@@ -1,5 +1,12 @@
 # Changelog
 
+## [4.11.0](https://github.com/reconbot/blinkengraphs-ios/compare/v4.10.1...v4.11.0) (2026-12-26)
+
+
+### Features
+
+* latency is p95 of the last 10 s, in the Verdict and the Path too ([#106](https://github.com/reconbot/blinkengraphs-ios/issues/106)) ([26fc7e4](https://github.com/reconbot/blinkengraphs-ios/commit/26fc7e42b1a1deed5c26f29038f6361d3ed233f2))
+
 ## [4.10.1](https://github.com/reconbot/blinkengraphs-ios/compare/v4.10.0...v4.10.1) (2026-12-26)
 
 
