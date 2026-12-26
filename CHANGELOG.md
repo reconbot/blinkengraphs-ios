@@ -1,5 +1,12 @@
 # Changelog
 
+## [5.1.0](https://github.com/reconbot/blinkengraphs-ios/compare/v5.0.0...v5.1.0) (2026-12-26)
+
+
+### Features
+
+* Apple TV opens on why the internet isn't working ([#114](https://github.com/reconbot/blinkengraphs-ios/issues/114)) ([1a7fcfe](https://github.com/reconbot/blinkengraphs-ios/commit/1a7fcfe50c3427e5921832d11f0c7ef3e9e1928c))
+
 ## [5.0.0](https://github.com/reconbot/blinkengraphs-ios/compare/v4.12.0...v5.0.0) (2026-12-26)
 
 
