@@ -585,7 +585,7 @@ private struct ProbeCard: View {
                     .lineLimit(1)
                     .minimumScaleFactor(0.6)
                     .contentTransition(.numericText())
-                // The shown latency names its aggregate unless it is the median (rules/probe-stats.md).
+                // The shown latency names its aggregate unless it is p50 (rules/probe-stats.md).
                 Text(aggregate == .p50 ? "ms" : "ms \(aggregate.label)").font(.caption).foregroundStyle(palette.textWeak)
                 Spacer()
                 if let loss = leadStats?.loss, loss > 0 {
@@ -632,11 +632,10 @@ private struct ProbeCard: View {
         }
     }
 
-    /// spec rules/probe-stats.md, "Shown latency": the chosen aggregate of the Probe's window.
+    /// spec rules/probe-stats.md, "Shown latency": the chosen aggregate of the Probe's latency window.
     private func shown(_ p: Probe) -> Double? {
-        guard let stats = dashboard.stats[p] else { return nil }
-        return ShownLatency.value(dashboard.window[p] ?? [], stats: stats, aggregate: aggregate, now: dashboard.now,
-                                  windowSeconds: dashboard.windowSeconds(p))
+        ShownLatency.value(dashboard.window[p] ?? [], aggregate: aggregate, now: dashboard.now,
+                           windowSeconds: dashboard.latencySeconds(p))
     }
 }
 

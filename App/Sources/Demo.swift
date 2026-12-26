@@ -227,7 +227,7 @@ enum Demo: String, CaseIterable {
         let window = SpecResources.defaults.hopTrace.hopWindow
         var rng = SplitMix64(seed: rawValue.seed)
         func table(_ path: [(addr: String?, ms: Double)], loss: Double = 0) -> [HopRow] {
-            var trace = HopTrace(hopWindow: window)
+            var trace = HopTrace(hopWindow: window, latencyWindow: SpecResources.defaults.hopTrace.latencyWindow)
             for sweep in 0..<window {
                 let spike = (38..<43).contains(sweep) ? 1.6 : 1
                 trace.record(sweep: path.enumerated().map { i, hop in
