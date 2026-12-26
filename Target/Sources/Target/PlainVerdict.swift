@@ -38,7 +38,7 @@ public enum PlainVerdict {
     }
 }
 
-/// One line of "Your connection": this network's public address of one IP version, or why there is none.
+/// One line of the Public Address card: this network's public address of one IP version, or why there is none.
 public struct AddressField: Equatable, Sendable {
     public var text: String
     /// `text` is an address, to copy.

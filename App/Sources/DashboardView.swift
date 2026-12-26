@@ -50,7 +50,7 @@ struct DashboardView: View {
                     results
                     TargetLatencyCard(dashboard: dashboard, series: series)
                     if let reading = dashboard.reading { ChecksCard(reading: reading, dashboard: dashboard, series: series) }
-                    ConnectionCard(dashboard: dashboard)
+                    AddressCard(dashboard: dashboard)
                     ForEach(dashboard.traces) { entry in
                         HopTraceCard(title: "to \(entry.name)",
                                      rows: dashboard.hops[entry.probe] ?? [], names: dashboard.hopNames,
@@ -483,9 +483,11 @@ struct CopyableAddress: View {
                 copied = false
             }
         } label: {
-            Text(copied ? "Copied" : prefix + address)
-                .font(font).foregroundStyle(color).lineLimit(1).minimumScaleFactor(0.7)
-                .contentTransition(.opacity)
+            // Over the address rather than in its place: a long one is shrunk to fit, so the word
+            // alone was taller and the card grew while it showed.
+            Text(prefix + address).lineLimit(1).minimumScaleFactor(0.7).opacity(copied ? 0 : 1)
+                .overlay(alignment: .leading) { if copied { Text("Copied").lineLimit(1).fixedSize() } }
+                .font(font).foregroundStyle(color)
         }
         .buttonStyle(.plain)
         .sensoryFeedback(.success, trigger: copied) { _, now in now }

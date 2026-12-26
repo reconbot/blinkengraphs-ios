@@ -43,9 +43,8 @@ On Apple TV (tvOS 18 or later) the app is a monitor for the network the TV is on
 - **Path:** your phone, your router, your provider and the target, each with its latency and loss.
 - **Checks:** ping and HTTPS over IPv4 and IPv6, DNS, and a TCP port if you give one, on one graph of the last 5 minutes that scrolls back through 15. A check that has never answered says "no answer yet" and keeps trying; it counts only once it has answered.
 - **Advanced:** which connection to use (automatic, Wi-Fi or cellular), how often to check, the IP version, and which checks run.
-- **Your connection:** Wi-Fi or cellular, and the IPv4 and IPv6 addresses the internet sees. If one is missing, it says whether the network doesn't support it or the lookup failed.
+- **Public Address:** Wi-Fi or cellular, and the IPv4 and IPv6 addresses the internet sees. If one is missing, it says whether the network doesn't support it or the lookup failed. A DNS and an HTTPS lookup are compared, and you are told when they disagree.
 - **Hop Trace:** mtr-style, to the target, with router names, a latency graph per hop that shows where a spike began, and each run of silent hops folded into one line.
-- **Public Address (Apple TV):** your IPv4 and IPv6 as the internet sees them, from a DNS and an HTTPS lookup, flagged when the two disagree.
 - **Siri:** "Check the network with blinkengraphs" says the Verdict without opening the app. With the app closed it measures for about 8 s first ([ADR 0024](docs/adr/0024-verdict-live-activity-and-siri.md)).
 - **Device tests:** Settings → Debug → Device tests records real use for a report you copy and paste back ([ADR 0025](docs/adr/0025-device-tests.md)).
 - **Reports:** Settings → Debug copies or shares a plain-text report, optionally redacted, for bug reports.

@@ -375,20 +375,20 @@ struct ChecksCard: View {
     }
 }
 
-// MARK: - Your connection
+// MARK: - Public Address
 
-/// How the network is reached and the addresses the internet sees, each with why it is missing.
-struct ConnectionCard: View {
+/// The addresses the internet sees on the connection named beside them, each with why it is missing.
+struct AddressCard: View {
     let dashboard: Dashboard
     @Environment(\.palette) private var palette
 
     var body: some View {
-        Card(title: "Your connection", accent: palette.color("color.section.upload")) {
-            Text(dashboard.connectionKind).font(.subheadline.weight(.semibold)).foregroundStyle(palette.text)
+        Card(title: "Public Address", accent: palette.color("color.section.upload")) {
+            Text(dashboard.connectionKind).font(.caption).foregroundStyle(palette.textWeak)
         } content: {
             VStack(alignment: .leading, spacing: 10) {
-                row("IPv4 address", dashboard.publicAddress(.ipv4))
-                row("IPv6 address", dashboard.publicAddress(.ipv6))
+                row("IPv4", dashboard.publicAddress(.ipv4))
+                row("IPv6", dashboard.publicAddress(.ipv6))
             }
         }
     }
