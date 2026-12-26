@@ -1,10 +1,10 @@
-#if os(iOS)
 import BlinkengraphsCore
 import SwiftUI
 import Target
 
 // MARK: - Verdict
 
+#if os(iOS)
 /// The Verdict as a headline beside a bar in its color. Tapped, it lists every step it was reached by.
 struct VerdictHeadline: View {
     let dashboard: Dashboard
@@ -65,6 +65,8 @@ struct VerdictHeadline: View {
     }
 }
 
+#endif
+
 /// Every step of the Verdict in the order it is checked, what came of it, and the numbers it read
 /// (ADR 0035). The steps are the kit's own walk, so the list can't differ from the Verdict.
 struct VerdictSteps: View {
@@ -85,7 +87,7 @@ struct VerdictSteps: View {
             VStack(alignment: .leading, spacing: 12) {
                 ForEach(rows) { row in
                     HStack(alignment: .firstTextBaseline, spacing: 10) {
-                        Image(systemName: row.symbol).foregroundStyle(row.color).font(.subheadline).frame(width: 20)
+                        Image(systemName: row.symbol).foregroundStyle(row.color).font(.subheadline).frame(width: 20 * Platform.textScale)
                         VStack(alignment: .leading, spacing: 2) {
                             Text(row.check).font(.subheadline.weight(row.strong ? .bold : .medium))
                                 .foregroundStyle(row.strong ? row.color : palette.text)
@@ -177,14 +179,14 @@ struct PathColumn: View {
             VStack(spacing: 0) {
                 ForEach(Array(stops.enumerated()), id: \.element.id) { i, stop in
                     row(stop)
-                        .padding(.leading, 32)
-                        .padding(.bottom, i == stops.count - 1 ? 0 : 16)
+                        .padding(.leading, 32 * Platform.textScale)
+                        .padding(.bottom, i == stops.count - 1 ? 0 : 16 * Platform.textScale)
                         // Behind the row, so it is exactly as tall.
                         .background(alignment: .topLeading) {
                             VStack(spacing: 3) {
-                                Circle().fill(stop.color).frame(width: 18, height: 18)
+                                Circle().fill(stop.color).frame(width: 18 * Platform.textScale, height: 18 * Platform.textScale)
                                 if i < stops.count - 1 {
-                                    Capsule().fill(stops[i + 1].color).frame(width: 3).padding(.bottom, -1)
+                                    Capsule().fill(stops[i + 1].color).frame(width: 3 * Platform.textScale).padding(.bottom, -1)
                                 }
                             }
                             .padding(.top, 2)
@@ -203,7 +205,7 @@ struct PathColumn: View {
             .lineLimit(1).truncationMode(.middle)
             Spacer(minLength: 0)
             if stop.rtts.contains(where: { $0 != nil }) {
-                PathSpark(rtts: stop.rtts, color: stop.color).frame(width: 76, height: 26)
+                PathSpark(rtts: stop.rtts, color: stop.color).frame(width: 76 * Platform.textScale, height: 26 * Platform.textScale)
             }
             VStack(alignment: .trailing, spacing: 1) {
                 Text(stop.value).font(.body).foregroundStyle(palette.text)
@@ -213,7 +215,7 @@ struct PathColumn: View {
             }
             .lineLimit(1).minimumScaleFactor(0.8)
             .monospacedDigit()
-            .frame(minWidth: 78, alignment: .trailing)
+            .frame(minWidth: 78 * Platform.textScale, alignment: .trailing)
         }
         .accessibilityElement(children: .combine)
     }
@@ -293,6 +295,8 @@ private struct PathSpark: View {
 struct TargetLatencyCard: View {
     let dashboard: Dashboard
     let series: [Series]
+    /// Nil fills the height it is given.
+    var chartHeight: CGFloat? = 190
     @Environment(\.palette) private var palette
 
     var body: some View {
@@ -302,7 +306,7 @@ struct TargetLatencyCard: View {
             LatencyChart(series: series, now: dashboard.now, span: Double(GraphRange.fifteenMinutes.span ?? 900),
                          label: GraphRange.fifteenMinutes.rawValue, animate: dashboard.live,
                          markers: Series.routeChanges(dashboard, range: .fifteenMinutes))
-                .frame(height: 190)
+                .frame(height: chartHeight)
                 .overlay {
                     if series.isEmpty {
                         Text(dashboard.path.satisfied ? "Waiting for the first answer" : "Paused: no network path")
@@ -333,11 +337,11 @@ struct ChecksCard: View {
         return HStack(spacing: 10) {
             Circle().fill(row.stats == nil ? Color.clear : line?.color ?? palette.textWeak)
                 .overlay(Circle().strokeBorder(line?.color ?? palette.textWeak, lineWidth: 1.5))
-                .frame(width: 9, height: 9)
+                .frame(width: 9 * Platform.textScale, height: 9 * Platform.textScale)
             Text(row.item.label).font(.subheadline).foregroundStyle(row.stats == nil ? palette.textWeak : palette.text)
                 .lineLimit(1)
             Spacer(minLength: 0)
-            if let line { Sparkline(series: line, animate: dashboard.live).frame(width: 84, height: 26) }
+            if let line { Sparkline(series: line, animate: dashboard.live).frame(width: 84 * Platform.textScale, height: 26 * Platform.textScale) }
             VStack(alignment: .trailing, spacing: 1) {
                 switch row.state {
                 case .measured(let s):
@@ -356,7 +360,7 @@ struct ChecksCard: View {
             .font(.subheadline)
             .monospacedDigit()
             .lineLimit(1)
-            .frame(minWidth: 78, alignment: .trailing)
+            .frame(minWidth: 78 * Platform.textScale, alignment: .trailing)
         }
         .frame(minHeight: 36)
         .accessibilityElement(children: .combine)
@@ -365,6 +369,7 @@ struct ChecksCard: View {
 
 // MARK: - Your connection
 
+#if os(iOS)
 /// What doesn't go to the target: it tells this network's faults from the target's.
 struct ConnectionCard: View {
     let dashboard: Dashboard

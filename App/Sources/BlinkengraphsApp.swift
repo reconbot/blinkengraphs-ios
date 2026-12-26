@@ -50,10 +50,9 @@ struct BlinkengraphsApp: App {
         DashboardView(dashboard: demo ?? monitor.dashboard)
                 .onAppear { apply(appearance) }
                 .onChange(of: appearance) { _, new in apply(new) }
-                #if os(iOS)
                 .onChange(of: TargetStore.shared.plan) { _, plan in monitor.setPlan(plan) }
-                #else
-                .onChange(of: probeConfig) { _, json in monitor.setConfig(ProbeConfigSetting.decode(json)) }
+                #if os(tvOS)
+                .onChange(of: probeConfig) { monitor.setPlan(TargetStore.shared.plan) }
                 .onAppear { UIApplication.shared.isIdleTimerDisabled = keepAwake }
                 .onChange(of: keepAwake) { _, on in UIApplication.shared.isIdleTimerDisabled = on }
                 #endif
