@@ -45,9 +45,9 @@ func plan(_ text: String, _ change: (inout TargetOptions) -> Void = { _ in }) ->
     @Test func cloudflareRunsNothingTwice() {
         let running = plan("Cloudflare").config.schedule(maxTimeoutMs: defaults.maxTimeoutMs, supports: { !$0.scheme.isLocal })
         #expect(Set(running.map(\.probe)).count == running.count)
-        // The router, sign-in, two DNS and two address members, two references, and Cloudflare's own
+        // The router, sign-in, two DNS and two address members, four references, and Cloudflare's own
         // two pings, two HTTPS and two Hop Traces; its DNS check is a Diagnostics member too.
-        #expect(running.count == 14)
+        #expect(running.count == 16)
     }
 
     @Test func advancedReachesEveryProbe() {

@@ -2,7 +2,7 @@ import BlinkengraphsCore
 import Testing
 @testable import Target
 
-private func hosts(_ target: String, _ role: Role = .httpsIP4) -> [String] {
+private func hosts(_ target: String, _ role: Role = .icmpIP4) -> [String] {
     plan(target).config.references[role]!.map(\.url.host)
 }
 
@@ -17,16 +17,9 @@ private func hosts(_ target: String, _ role: Role = .httpsIP4) -> [String] {
         #expect(hosts("https://1.1.1.1:8443") == ["8.8.8.8"])
     }
 
-    @Test func googleIsNeverPingedUnlessItIsTheTarget() {
-        func pinged(_ target: String) -> Set<String> {
-            Set(plan(target).config.schedule(maxTimeoutMs: 1000, supports: { !$0.scheme.isLocal })
-                .filter { $0.probe.scheme == .icmp }.map(\.probe.host))
-        }
-        #expect(pinged("shop.example.com") == ["gateway", "1.1.1.1", "2606:4700:4700::1111", "shop.example.com"])
-        #expect(pinged("Cloudflare") == ["gateway", "1.1.1.1", "2606:4700:4700::1111"])
-        #expect(hosts("Cloudflare", .icmpIP4).isEmpty)
-        // Cloudflare's pings are the target's alone, never evidence about the internet.
-        #expect(!plan("Cloudflare").config.schedule(maxTimeoutMs: 1000, supports: { !$0.scheme.isLocal }).contains { $0.role?.isICMP == true })
+    @Test func eachKeepsItsMembersScheme() {
+        #expect(plan("Cloudflare").config.references[.httpsIP6]!.map(\.url.url) == ["https://[2001:4860:4860::8888]/"])
+        #expect(plan("Cloudflare").config.references[.icmpIP4]!.map(\.url.url) == ["icmp://8.8.8.8"])
     }
 
     @Test func oneSilentHostIsNotTheInternetsFault() {
@@ -64,7 +57,7 @@ private func hosts(_ target: String, _ role: Role = .httpsIP4) -> [String] {
         let i = own.diagnostics.members.firstIndex { $0.role == .icmpIP4 }!
         own.diagnostics.members[i].entry = ProbeEntry(url: Probe("icmp://192.0.2.1")!, label: "Mine")
         let both = plan("Cloudflare").config(beside: own)
-        #expect(both.references[.icmpIP4]?.map(\.url.host) == ["192.0.2.1"])
+        #expect(both.references[.icmpIP4]?.map(\.url.host) == ["192.0.2.1", "8.8.8.8"])
         #expect(both.references[.httpsIP6]?.map(\.url.host) == ["2001:4860:4860::8888"])
     }
 
@@ -78,6 +71,6 @@ private func hosts(_ target: String, _ role: Role = .httpsIP4) -> [String] {
         let old = before.entries.map { "\($0.slot) \($0.label) \($0.probe.url) \($0.graphed)" }
         #expect(layout.entries.prefix(old.count).map { "\($0.slot) \($0.label) \($0.probe.url) \($0.graphed)" } == old)
         #expect(layout.referenceNames == ["Google"])
-        #expect(layout.entries.suffix(2).allSatisfy { !$0.graphed })
+        #expect(layout.entries.suffix(4).allSatisfy { !$0.graphed })
     }
 }

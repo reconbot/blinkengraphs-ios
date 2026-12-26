@@ -54,9 +54,6 @@ public struct VerdictList: Equatable, Sendable {
 
         let internet = { (r: Role) in r.isInternet }
         let dns = stats(.systemDNS)
-        // HTTPS runs without a ping beside it where no reference takes pings.
-        let unpinged = Role.allCases.contains { internet($0) && !$0.isICMP && stats($0) != nil }
-            && !Role.allCases.contains { $0.isICMP && stats($0) != nil }
         let connected = !walk.contains { $0.id == .connection && $0.outcome == .fired }
         let running = walk.first { ($0.id == .measuring || $0.id == .evidence) && $0.outcome == .fired }
         rows = [
@@ -72,8 +69,7 @@ public struct VerdictList: Equatable, Sendable {
                 missing: "Only one of them has answered."),
             row([.ping], "Ping isn't blocked",
                 "Ping \(best { $0.isInternet && $0.isICMP }) lost, HTTPS \(best { $0.isInternet && !$0.isICMP }) lost.",
-                missing: unpinged ? "Not checked: \(Self.list(references)) gets no pings from this app. Your target's own ping still counts."
-                    : "Needs an answer to ping and to HTTPS."),
+                missing: "Needs an answer to ping and to HTTPS."),
             row([.dns], "Your DNS server answers",
                 "\(dns.map { Self.percent($0.loss) } ?? "—") lost\(dns?.rttMs.map { ", \(RTT.display($0)) ms" } ?? ""). A fault from 30%, or over 250 ms."),
         ].compactMap { $0 }
@@ -94,12 +90,10 @@ public struct VerdictList: Equatable, Sendable {
 
     /// Why hosts nobody typed are being checked.
     private static func about(_ references: [String]) -> String {
-        guard !references.isEmpty else { return "" }
-        return "Checked with \(list(references)), not your target\(references.count > 1 ? "; one answering is enough" : "")."
-    }
-
-    private static func list(_ names: [String]) -> String {
-        names.count > 1 ? "\(names.dropLast().joined(separator: ", ")) and \(names.last!)" : names.first ?? ""
+        guard let last = references.last else { return "" }
+        let names = references.count > 1 ? "\(references.dropLast().joined(separator: ", ")) and \(last)" : last
+        return references.count > 1 ? "Checked with \(names), not your target; one answering is enough."
+            : "Checked with \(names), not your target."
     }
 
     private static func percent(_ loss: Double) -> String { "\(Int((loss * 100).rounded()))%" }
