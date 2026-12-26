@@ -1,5 +1,12 @@
 # Changelog
 
+## [4.12.0](https://github.com/reconbot/blinkengraphs-ios/compare/v4.11.0...v4.12.0) (2026-12-26)
+
+
+### Features
+
+* Settings opens the privacy policy, and Apple TV shows its text ([#110](https://github.com/reconbot/blinkengraphs-ios/issues/110)) ([7ac6525](https://github.com/reconbot/blinkengraphs-ios/commit/7ac6525944ce99094961d97d8527a9bf9efa5fb7))
+
 ## [4.11.0](https://github.com/reconbot/blinkengraphs-ios/compare/v4.10.1...v4.11.0) (2026-12-26)
 
 
