@@ -291,16 +291,9 @@ struct ConnectionChips: View {
     @Environment(\.palette) private var palette
 
     var body: some View {
-        #if os(tvOS)
-        // The Siri Remote can't scroll a row that takes no focus, so the chips wrap instead.
+        // Wrapped, not scrolled sideways: the Siri Remote can't scroll a row that takes no focus, and
+        // in a card on iPhone the row ran past the card's edge.
         FlowLayout(spacing: 8) { chips }
-        #else
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) { chips }
-                .padding(.vertical, 2)
-        }
-        .scrollClipDisabled()
-        #endif
     }
 
     @ViewBuilder private var chips: some View {
