@@ -176,8 +176,15 @@ private struct Words {
     /// Says what it doesn't measure: a stream can still stutter on a slow connection that loses nothing.
     func fine(_ stats: ProbeStats?) -> Answer {
         let answered = stats?.rttMs.map { "\(subject) answers in \(RTT.display($0)) ms" } ?? "\(subject) answers"
+        let advice = switch target.name {
+        case "Cloudflare": "If one app still has trouble, pick it above."
+        // Its own test reaches its video servers, which this check doesn't. tvOS has no browser.
+        // The speeds are Netflix's: https://help.netflix.com/en/node/306
+        case "Netflix": "If Netflix still has trouble, open fast.com, its own speed test, on a phone on this network. It needs 5 Mbps for HD and 15 for 4K."
+        default: "If \(target.name) still has trouble, close its app and open it again."
+        }
         return Answer(.ok, target.isLocal ? "\(target.name) is working" : "Your internet is working",
                       "\(answered). This checks that data gets through, not how fast it is.",
-                      try: target == .cloudflare ? "If one app still has trouble, pick it above." : "If \(target.name) still has trouble, close its app and open it again.")
+                      try: advice)
     }
 }

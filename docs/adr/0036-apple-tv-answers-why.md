@@ -11,4 +11,6 @@ The owner's case: a streaming app misbehaved, the children were upset, and the W
 - **The person's Probes and History stay.** The target's checks run beside them as one more Probe Group. Details has the whole dashboard, the Verdict's steps and the target's checks.
 - **The choice isn't kept.** It lasts until the app closes, or 30 minutes: a TV can be left on for days, and a service shouldn't be asked every second because of one bad evening.
 
-Limits: it doesn't measure speed, so a slow connection that loses nothing reads as working, and the screen says so. The service checked is its web address, not the servers its video comes from, and any HTTP status counts as an answer.
+Limits: it doesn't measure speed, so a slow connection that loses nothing reads as working, and the screen says so. The service checked is its web address, not the servers its video comes from, and any HTTP status counts as an answer. So it can't see a provider slowing one service down.
+
+**fast.com isn't built in.** It tests against Netflix's own servers, but has no published API: its engineer [answered "not at the moment"](https://ripe74.ripe.net/presentations/105-Ripe74-Fast.com-1.pdf) on embedding it, unofficial clients copy a token out of the site's code, and Netflix's [terms](https://help.netflix.com/legal/termsofuse) forbid automated access to its service. With all fine and Netflix picked, the screen suggests opening it on a phone instead.

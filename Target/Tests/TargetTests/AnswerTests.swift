@@ -82,6 +82,8 @@ private func answer(_ target: String = "Netflix", router: Double? = 0, internet:
         let a = answer()
         #expect(a.severity == .ok)
         #expect(a.reason == "Netflix answers in 20 ms. This checks that data gets through, not how fast it is.")
+        #expect(a.advice?.contains("fast.com") == true)
+        #expect(answer("YouTube").advice?.contains("fast.com") == false)
         #expect(answer("Cloudflare").reason.hasPrefix("The internet answers"))
     }
 
