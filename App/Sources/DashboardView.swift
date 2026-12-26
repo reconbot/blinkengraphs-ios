@@ -3,6 +3,7 @@ import SwiftUI
 import Target
 import UIKit
 
+#if os(tvOS)
 extension Dashboard {
     /// A Public Address lookup can't reach its server offline or behind a sign-in page.
     var publicAddressBlocked: String? {
@@ -12,10 +13,11 @@ extension Dashboard {
         return nil
     }
 }
+#endif
 
 #if os(iOS)
 /// One screen around one target (ADR 0035): the target, the Verdict, the Path to it, its checks,
-/// then what tells the network's faults from the target's.
+/// then how this network reaches the internet.
 struct DashboardView: View {
     let dashboard: Dashboard
     /// `-anchor bottom` opens scrolled to the end, so screenshots can reach the Hop Traces.
@@ -49,10 +51,6 @@ struct DashboardView: View {
                     TargetLatencyCard(dashboard: dashboard, series: series)
                     if let reading = dashboard.reading { ChecksCard(reading: reading, dashboard: dashboard, series: series) }
                     ConnectionCard(dashboard: dashboard)
-                    if !dashboard.publicFamilies.isEmpty {
-                        PublicAddressCard(readings: dashboard.publicAddress, families: dashboard.publicFamilies,
-                                          blocked: dashboard.publicAddressBlocked)
-                    }
                     ForEach(dashboard.traces) { entry in
                         HopTraceCard(title: "to \(entry.name)",
                                      rows: dashboard.hops[entry.probe] ?? [], names: dashboard.hopNames,
@@ -286,6 +284,7 @@ func icon(_ s: Severity) -> String {
 
 // MARK: - Connection
 
+#if os(tvOS)
 struct ConnectionChips: View {
     let path: PathState
     @Environment(\.palette) private var palette
@@ -394,6 +393,7 @@ struct PublicAddressCard: View {
         if let asn { Text("AS\(asn)").font(.caption).foregroundStyle(palette.textWeak) }
     }
 }
+#endif
 
 // MARK: - Shared card chrome
 
@@ -463,7 +463,7 @@ func percent(_ loss: Double) -> String { "\(Int((loss * 100).rounded()))%" }
 #Preview("Offline") { DashboardView(dashboard: Demo.offline.dashboard()) }
 
 /// An address a tap copies, confirmed in place for a moment.
-private struct CopyableAddress: View {
+struct CopyableAddress: View {
     let address: String
     var prefix = ""
     var font: Font = .callout
@@ -495,6 +495,7 @@ private struct CopyableAddress: View {
     }
 }
 
+#if os(tvOS)
 /// Rows of views, left to right, starting a new row when one is full.
 struct FlowLayout: Layout {
     var spacing: CGFloat
@@ -534,3 +535,4 @@ struct FlowLayout: Layout {
         return rows
     }
 }
+#endif

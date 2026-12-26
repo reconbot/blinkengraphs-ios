@@ -70,6 +70,7 @@ extension Dashboard {
         }
         self.reading = reading
         targetShown = judge.judge(reading, state: state, findings: findings, clock: clock, timing: SpecResources.defaults.verdict)
+        findings = PlainVerdict.relevant(findings, to: plan.target)
         if case .fault(let fault) = targetShown {
             findings = ([fault] + findings.filter { $0.rule != nil }).sorted { $0.severity < $1.severity }
         }
@@ -83,7 +84,9 @@ extension Dashboard {
 
     /// The Verdict's words, with the target's part in them.
     var verdictTitle: String {
-        guard targetShown == .waiting, let reading else { return plain(findings.min { $0.severity < $1.severity }?.headline ?? "Measuring…") }
+        guard targetShown == .waiting, let reading else { 
+            return findings.min { $0.severity < $1.severity }.map(PlainVerdict.headline) ?? "Taking measurements"
+        }
         let unresolved = !reading.rows.isEmpty && reading.rows.allSatisfy { $0.state == .notSent(.unresolved) }
         return unresolved ? "No address found for \(reading.target.name)" : "No answer from \(reading.target.name) yet"
     }
@@ -100,12 +103,25 @@ extension Dashboard {
         }
     }
 
-    /// The Verdict's sentences with each Probe's address as a name. Reports keep the addresses.
-    func plain(_ text: String) -> String { layout.plain(text) }
-
-    /// The Probe that stands for a Diagnostics role, with its stats.
-    func stats(_ role: Role) -> ProbeStats? {
-        layout.entries.first { $0.role == role }.flatMap { stats[$0.probe] }
+    /// How the network is reached, for a person: "Wi-Fi", "Cellular".
+    var connectionKind: String {
+        if let via = plan?.options.via, via != "auto" { return via }
+        guard path.satisfied else { return "No connection" }
+        // The first past the tunnel is what carries it.
+        guard path.vpn else { return path.link.displayName }
+        return path.shownInterfaces.first { $0 != "VPN" }.map { "\($0), through a VPN" } ?? "VPN"
     }
+
+    /// This connection's public address of one IP version.
+    func publicAddress(_ family: IPFamily) -> AddressField {
+        let blocked: AddressField.Blocked? = if !path.satisfied { .offline }
+            else if publicFamilies.isEmpty || (plan?.options.via ?? "auto") != "auto" { .pinned }
+            else if captivePortal || findings.contains(where: { $0.domain == .captivePortal }) { .signIn }
+            else { nil }
+        return AddressField(publicAddress[family], supported: family == .ipv4 ? path.ipv4 : path.ipv6, blocked: blocked)
+    }
+
+    /// A step's sentence with each Probe's address as a name. Reports keep the addresses.
+    func plain(_ text: String) -> String { layout.plain(text) }
 }
 #endif

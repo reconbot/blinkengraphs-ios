@@ -67,13 +67,18 @@ enum NetworkCheck {
         if d.targetShown == .waiting { return "\(d.verdictTitle). \(d.verdictNote)" }
         #endif
         let link = d.path.satisfied ? d.path.link.displayName : nil
+        #if os(iOS)
+        let say = PlainVerdict.headline
+        #else
+        let say = { (f: Finding) in d.layout.plain(f.headline) }
+        #endif
         switch lead.domain {
         case .clear: return link.map { "All clear on \($0)." } ?? "All clear."
         case .paused, .checking: return "Still measuring. Try again in a few seconds."
         default:
             let head = [link, lead.domain.name].compactMap { $0 }.joined(separator: ", ")
-            let rest = sorted.dropFirst().map { d.layout.plain($0.headline) }
-            return "\(head): \(d.layout.plain(lead.headline))." + (rest.isEmpty ? "" : " Also: " + rest.joined(separator: ". ") + ".")
+            let rest = sorted.dropFirst().map { say($0) }
+            return "\(head): \(say(lead))." + (rest.isEmpty ? "" : " Also: " + rest.joined(separator: ". ") + ".")
         }
     }
 }

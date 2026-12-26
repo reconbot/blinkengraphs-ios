@@ -32,7 +32,7 @@ struct VerdictHeadline: View {
                         Text(dashboard.verdictNote).font(.subheadline).foregroundStyle(palette.text)
                             .fixedSize(horizontal: false, vertical: true)
                         ForEach(Array(rest.enumerated()), id: \.offset) { _, f in
-                            Label(dashboard.plain(f.headline), systemImage: icon(f.severity))
+                            Label(PlainVerdict.headline(f), systemImage: icon(f.severity))
                                 .font(.subheadline).foregroundStyle(palette.severity(f.severity))
                                 .padding(.top, 4)
                         }
@@ -104,7 +104,10 @@ struct VerdictSteps: View {
         let timing = SpecResources.defaults.verdict
         let fault: String? = if case .fault(let f) = dashboard.targetShown { f.headline } else { nil }
         // iOS measures no upload, CPU, memory or disk (ADR 0014).
-        var out = dashboard.walk.filter { ![.upload, .cpu, .memory, .disk].contains($0.id) }.map { step in
+        var unused: Set<RuleStep.ID> = [.upload, .cpu, .memory, .disk]
+        // It compares Diagnostics' own hosts; another target has its own step.
+        if dashboard.plan?.target != .cloudflare { unused.insert(.hosts) }
+        var out = dashboard.walk.filter { !unused.contains($0.id) }.map { step in
             let name = "\(step.id)"
             switch step.outcome {
             case .fired where shown.contains(step.id):
@@ -168,7 +171,12 @@ struct PathColumn: View {
         var value: String
         var loss: Double?
         var color: Color
-        var rtts: [Double?] = []
+        var graph: Graph?
+
+        enum Graph {
+            case timed(Series)
+            case sweeps(HopRow, period: Double?)
+        }
     }
 
     var body: some View {
@@ -202,9 +210,14 @@ struct PathColumn: View {
             }
             .lineLimit(1).truncationMode(.middle)
             Spacer(minLength: 0)
-            if stop.rtts.contains(where: { $0 != nil }) {
-                PathSpark(rtts: stop.rtts, color: stop.color).frame(width: 76, height: 26)
+            Group {
+                switch stop.graph {
+                case .timed(let series): Sparkline(series: series, animate: dashboard.live)
+                case .sweeps(let hop, let period): SweepSpark(hop: hop, color: stop.color, period: period)
+                case nil: EmptyView()
+                }
             }
+            .frame(width: 76, height: 26)
             VStack(alignment: .trailing, spacing: 1) {
                 Text(stop.value).font(.body).foregroundStyle(palette.text)
                 if let loss = stop.loss {
@@ -226,8 +239,9 @@ struct PathColumn: View {
         let gateway = gatewayEntry.flatMap { dashboard.stats[$0.probe] }
         let lead = dashboard.reading?.lead
         let family = lead?.item.probe.family
-        let hops = plan.traces.first { $0.family == family }.flatMap { dashboard.hops[$0] }
-            ?? plan.traces.lazy.compactMap { dashboard.hops[$0] }.first { !$0.isEmpty }
+        let trace = plan.traces.first { $0.family == family && dashboard.hops[$0] != nil }
+            ?? plan.traces.first { dashboard.hops[$0]?.isEmpty == false }
+        let hops = trace.flatMap { dashboard.hops[$0] }?.answering
         // The spec's own line, for its choice of ISP hop and its colors.
         // It blames the way there for the target's loss, so with the network fine it is told of none.
         let line = lead?.stats.map { stats in
@@ -240,17 +254,17 @@ struct PathColumn: View {
         let address = auto ? dashboard.path.gateway : dashboard.adapters[plan.options.via]?.gateway
         if plan.target != .router, let gateway, let entry = gatewayEntry {
             out.append(Stop(name: "Router", detail: address.map { dashboard.hopNames[$0] ?? $0 } ?? "", value: figure(gateway.rttMs),
-                            loss: gateway.loss, color: palette.severity(PathLine.severity(gateway.loss)), rtts: recent(entry.probe)))
+                            loss: gateway.loss, color: palette.severity(PathLine.severity(gateway.loss)), graph: recent(entry.probe, gateway.loss)))
         }
         if let isp = line?.stops.first(where: { $0.kind == .isp }), let hop = isp.hop {
             out.append(Stop(name: "Provider", detail: hop.addr.map { dashboard.hopNames[$0] ?? $0 } ?? "", value: figure(isp.rttMs),
-                            loss: isp.loss, color: palette.severity(isp.severity), rtts: hop.rtts))
+                            loss: isp.loss, color: palette.severity(isp.severity), graph: .sweeps(hop, period: trace.flatMap(dashboard.period))))
         }
         let target = plan.target
         let detail = target == .router ? address ?? "" : target.name == target.host ? "" : target.host
         if let lead, let stats = lead.stats {
             out.append(Stop(name: target.name, detail: detail, value: stats.loss >= 1 ? "no answer" : figure(stats.rttMs), loss: stats.loss,
-                            color: palette.severity(PathLine.severity(stats.loss)), rtts: recent(lead.item.probe)))
+                            color: palette.severity(PathLine.severity(stats.loss)), graph: recent(lead.item.probe, stats.loss)))
         } else {
             out.append(Stop(name: target.name, detail: detail, value: up ? "waiting" : "—", color: palette.textWeak))
         }
@@ -259,37 +273,35 @@ struct PathColumn: View {
 
     private func figure(_ v: Double?) -> String { v.map { "\(RTT.display($0)) ms" } ?? "—" }
 
-    private func recent(_ probe: Probe) -> [Double?] {
-        (dashboard.window[probe] ?? []).sorted { $0.at < $1.at }.map(\.rttMs)
+    /// The last minute, on the clock as the Latency chart is.
+    private func recent(_ probe: Probe, _ loss: Double) -> Stop.Graph? {
+        Series.lastMinute(dashboard, of: probe, color: palette.severity(PathLine.severity(loss))).map { .timed($0) }
     }
 }
 
-/// A stop's last results, oldest first, broken where one was lost.
-private struct PathSpark: View {
-    let rtts: [Double?]
+/// The provider's latency by sweep, sliding as the Hop Trace's graphs do: a Hop has no times to
+/// draw against the clock.
+private struct SweepSpark: View {
+    let hop: HopRow
     let color: Color
+    /// Seconds between sweeps; nil holds it still (fixed demo data).
+    let period: Double?
+    @State private var motion = HopMotion()
 
     var body: some View {
-        let rtts = rtts, color = color
-        Canvas { ctx, size in
-            let top = max(rtts.compactMap { $0 }.max() ?? 1, 1) * 1.25
-            let step = size.width / Double(max(rtts.count - 1, 1))
-            for run in HopTrace.latencyRuns(rtts) {
-                let points = run.map { CGPoint(x: Double($0.sweep) * step, y: size.height * (1 - $0.ms / top)) }
-                if points.count == 1 {
-                    ctx.fill(Path(ellipseIn: CGRect(x: points[0].x - 1, y: points[0].y - 1, width: 2, height: 2)), with: .color(color))
-                } else {
-                    ctx.stroke(Path { $0.addLines(points) }, with: .color(color), style: StrokeStyle(lineWidth: 1.5, lineCap: .round, lineJoin: .round))
-                }
+        let window = SpecResources.defaults.hopTrace.hopWindow
+        HopLatencyGraph(rtts: motion.rtts[hop.ttl] ?? hop.rtts, motion: period == nil ? nil : motion,
+                        top: HopTrace.latencyTop([hop]), window: window, color: color)
+            .onChange(of: [hop.ttl: hop.rtts], initial: true) { _, rtts in
+                guard let period else { return }
+                motion.update(rtts, at: Date().timeIntervalSince1970, period: period, window: window)
             }
-        }
-        .accessibilityHidden(true)
     }
 }
 
 // MARK: - The target's checks
 
-/// The one graph: the last 15 minutes of every check that has answered.
+/// The one graph: five minutes of every check that has answered, and back through what memory holds.
 struct TargetLatencyCard: View {
     let dashboard: Dashboard
     let series: [Series]
@@ -297,11 +309,11 @@ struct TargetLatencyCard: View {
 
     var body: some View {
         Card(title: "Latency", accent: dashboard.severity.map(palette.severity) ?? palette.color("color.section.latency")) {
-            Text("last 15 minutes").font(.caption).foregroundStyle(palette.textWeak)
+            Text("last 5 minutes").font(.caption).foregroundStyle(palette.textWeak)
         } content: {
             LatencyChart(series: series, now: dashboard.now, span: Double(GraphRange.fifteenMinutes.span ?? 900),
                          label: GraphRange.fifteenMinutes.rawValue, animate: dashboard.live,
-                         markers: Series.routeChanges(dashboard, range: .fifteenMinutes))
+                         markers: Series.routeChanges(dashboard, range: .fifteenMinutes), shown: 300)
                 .frame(height: 190)
                 .overlay {
                     if series.isEmpty {
@@ -337,7 +349,7 @@ struct ChecksCard: View {
             Text(row.item.label).font(.subheadline).foregroundStyle(row.stats == nil ? palette.textWeak : palette.text)
                 .lineLimit(1)
             Spacer(minLength: 0)
-            if let line { Sparkline(series: line, animate: dashboard.live).frame(width: 84, height: 26) }
+            if let line { Sparkline(series: line.last(300), animate: dashboard.live).frame(width: 84, height: 26) }
             VStack(alignment: .trailing, spacing: 1) {
                 switch row.state {
                 case .measured(let s):
@@ -365,39 +377,34 @@ struct ChecksCard: View {
 
 // MARK: - Your connection
 
-/// What doesn't go to the target: it tells this network's faults from the target's.
+/// How the network is reached and the addresses the internet sees, each with why it is missing.
 struct ConnectionCard: View {
     let dashboard: Dashboard
     @Environment(\.palette) private var palette
 
     var body: some View {
         Card(title: "Your connection", accent: palette.color("color.section.upload")) {
+            Text(dashboard.connectionKind).font(.subheadline.weight(.semibold)).foregroundStyle(palette.text)
+        } content: {
             VStack(alignment: .leading, spacing: 10) {
-                Text("These don't go to the target. They tell your network's faults from the target's.")
-                    .font(.caption).foregroundStyle(palette.textWeak)
-                if let s = dashboard.stats(.gateway) { row("Router", s) }
-                if let s = dashboard.stats(.systemDNS) { row("Your DNS server", s) }
-                if dashboard.plan?.target != .cloudflare, let s = dashboard.stats(.icmpIP4) ?? dashboard.stats(.icmpIP6) {
-                    row("Cloudflare, to compare", s)
-                }
-                line("Sign-in page", !dashboard.path.satisfied ? "—" : dashboard.captivePortal ? "Waiting for you" : "None",
-                     dashboard.captivePortal ? palette.severity(.warn) : palette.text)
-                ConnectionChips(path: dashboard.path)
+                row("IPv4 address", dashboard.publicAddress(.ipv4))
+                row("IPv6 address", dashboard.publicAddress(.ipv6))
             }
         }
     }
 
-    private func row(_ name: String, _ s: ProbeStats) -> some View {
-        line(name, s.loss >= 1 ? "no answer" : "\(ms(s.rttMs)) ms, \(percent(s.loss)) loss", s.loss > 0 ? palette.loss : palette.text)
-    }
-
-    private func line(_ name: String, _ value: String, _ color: Color) -> some View {
-        HStack {
-            Text(name).foregroundStyle(palette.textWeak)
-            Spacer()
-            Text(value).foregroundStyle(color).monospacedDigit()
+    private func row(_ name: String, _ field: AddressField) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            // Above, not beside: an IPv6 address takes the whole width.
+            Text(name).font(.caption).foregroundStyle(palette.textWeak)
+            if field.isAddress {
+                CopyableAddress(address: field.text, color: palette.text)
+            } else {
+                Text(field.text).font(.callout).foregroundStyle(palette.text)
+            }
+            if let note = field.note { Text(note).font(.caption).foregroundStyle(palette.textWeak) }
         }
-        .font(.subheadline)
+        .monospacedDigit()
         .accessibilityElement(children: .combine)
     }
 }
