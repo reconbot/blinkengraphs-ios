@@ -2,6 +2,7 @@ import BlinkengraphsCore
 import BlinkengraphsNet
 import Foundation
 import Observation
+import Target
 import UIKit
 
 /// Watches the path and runs the kit's ProbeEngine while the app is open. Scheduling and sockets
@@ -9,30 +10,42 @@ import UIKit
 @MainActor @Observable
 final class Monitor {
     /// One per process: the screen and the Siri action (`NetworkCheck`) read the same measurements.
+    #if os(iOS)
+    static let shared = Monitor(defaults: SpecResources.defaults, config: TargetStore.shared.plan.config)
+    #else
     static let shared = Monitor(defaults: SpecResources.defaults,
                                 config: ProbeConfigSetting.decode(UserDefaults.standard.string(forKey: ProbeConfigSetting.key) ?? ""))
+    #endif
 
     private(set) var path = PathState()
     private(set) var layout: ProbeLayout
 
     var dashboard: Dashboard {
         let snapshot = engine.snapshot
-        return Dashboard(findings: snapshot.findings, state: snapshot.state, walk: snapshot.walk, stats: snapshot.stats,
+        var dashboard = Dashboard(findings: snapshot.findings, state: snapshot.state, walk: snapshot.walk, stats: snapshot.stats,
                          notSent: snapshot.notSent, path: path, hops: snapshot.hops, hopNames: engine.hopNames,
                          window: snapshot.window, now: engine.now, history: engine.history, schedule: engine.schedule,
                          layout: layout, live: true, captivePortal: snapshot.captivePortal,
                          publicAddress: snapshot.publicAddress, links: snapshot.links,
-                         adapters: Dictionary(uniqueKeysWithValues: engine.linkPaths.map { ($0.key.rawValue, $0.value.link) }),
-                         unmeasuredCellular: engine.linkPaths[.cellular].map { $0.link.interface != path.link.interface } == true
-                             && !UserDefaults.standard.bool(forKey: Self.measureCellularKey))
+                         adapters: Dictionary(uniqueKeysWithValues: engine.linkPaths.map { ($0.key.rawValue, $0.value.link) }))
+        #if os(iOS)
+        let elapsed = ContinuousClock.now - launched
+        dashboard.measure(plan, on: engine.route.link, judge: &judge, clock: elapsed / .seconds(1))
+        #endif
+        return dashboard
     }
 
     @ObservationIgnored private let engine: ProbeEngine
     @ObservationIgnored private var pathWatcher: PathWatcher?
     @ObservationIgnored private var linkWatcher: LinkWatcher?
     @ObservationIgnored private var startedAt: ContinuousClock.Instant?
-    /// Settings → "Measure cellular while on Wi-Fi": it spends the user's data plan (ADR 0017).
-    static let measureCellularKey = "measureCellular"
+    #if os(iOS)
+    @ObservationIgnored private var plan = TargetStore.shared.plan
+    /// Settles the target's fault, once a second and whenever the screen reads the dashboard.
+    @ObservationIgnored private var judge = TargetJudge()
+    @ObservationIgnored private var judging: Task<Void, Never>?
+    @ObservationIgnored private let launched = ContinuousClock.now
+    #endif
     /// After the app returns, the Pause lasts this much longer: Probes sent before the network
     /// is usable again aren't counted (spec rules/history.md, "Pauses"). The spec vectors' 2 s,
     /// until a device test sets it (docs/device-tests.md).
@@ -46,9 +59,18 @@ final class Monitor {
     init(defaults: Defaults, config: ProbeConfig) {
         Self.dropEarlierData()
         settle = Self.resumeSettle
-        engine = ProbeEngine(defaults: defaults, config: config, store: HistoryStore(directory: HistoryStore.applicationSupport),
+        #if os(iOS)
+        // History lives in memory and ends with the app (ADR 0035).
+        let store: HistoryStore? = nil
+        #else
+        let store: HistoryStore? = HistoryStore(directory: HistoryStore.applicationSupport)
+        #endif
+        engine = ProbeEngine(defaults: defaults, config: config, store: store,
                              resumeSettle: settle, supports: { SpecResources.supports($0) })
-        engine.measuresLink = { kind in kind != .cellular || UserDefaults.standard.bool(forKey: Self.measureCellularKey) }
+        #if os(iOS)
+        // One connection at a time: the one your traffic uses, or the one Advanced names.
+        engine.measuresLink = { _ in false }
+        #endif
         layout = ProbeLayout(engine.schedule)
     }
 
@@ -56,6 +78,11 @@ final class Monitor {
     /// first launch on it drops what earlier versions stored.
     private static func dropEarlierData() {
         let stored = UserDefaults.standard
+        #if os(iOS)
+        // What the iPhone app kept before ADR 0035, none of which it reads now.
+        try? FileManager.default.removeItem(at: HistoryStore.applicationSupport)
+        for key in ["probeConfig", "measureCellular", "range", "graphAggregate", "readoutAggregate"] { stored.removeObject(forKey: key) }
+        #endif
         guard stored.integer(forKey: "dataEpoch") < 10 else { return }
         let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         for name in ["history", "rollups"] {
@@ -87,7 +114,23 @@ final class Monitor {
             Task { @MainActor in self?.engine.apply(kind, l) }
         }
         linkWatcher = links
+        #if os(iOS)
+        judging = Task { [weak self] in
+            while !Task.isCancelled {
+                _ = self?.dashboard
+                try? await Task.sleep(for: .seconds(1))
+            }
+        }
+        #endif
     }
+
+    #if os(iOS)
+    /// After the person picks a target or changes Advanced.
+    func setPlan(_ new: TargetPlan) {
+        plan = new
+        setConfig(new.config)
+    }
+    #endif
 
     /// After the user edits Diagnostics or a group: measure the new schedule from the next Round.
     func setConfig(_ config: ProbeConfig) {
@@ -98,6 +141,9 @@ final class Monitor {
     func stop() {
         startedAt = nil
         FieldTest.shared.measuring(started: false, settle: settle)
+        #if os(iOS)
+        judging?.cancel()
+        #endif
         pathWatcher?.stop()
         pathWatcher = nil
         linkWatcher?.stop()

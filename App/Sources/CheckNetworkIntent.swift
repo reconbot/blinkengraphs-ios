@@ -1,6 +1,7 @@
 import AppIntents
 import BlinkengraphsCore
 import Foundation
+import Target
 import UIKit
 
 /// "Check the network with blinkengraphs": Siri says the Verdict without opening the app (ADR 0024).
@@ -62,14 +63,17 @@ enum NetworkCheck {
         if d.diagnosticsOff { return "Diagnostics are off in blinkengraphs, so there's no Verdict." }
         let sorted = d.findings.sorted { $0.severity < $1.severity }
         guard let lead = sorted.first else { return "Still measuring. Try again in a few seconds." }
+        #if os(iOS)
+        if d.targetShown == .waiting { return "\(d.verdictTitle). \(d.verdictNote)" }
+        #endif
         let link = d.path.satisfied ? d.path.link.displayName : nil
         switch lead.domain {
         case .clear: return link.map { "All clear on \($0)." } ?? "All clear."
         case .paused, .checking: return "Still measuring. Try again in a few seconds."
         default:
             let head = [link, lead.domain.name].compactMap { $0 }.joined(separator: ", ")
-            let rest = sorted.dropFirst().map(\.headline)
-            return "\(head): \(lead.headline)." + (rest.isEmpty ? "" : " Also: " + rest.joined(separator: ". ") + ".")
+            let rest = sorted.dropFirst().map { d.layout.plain($0.headline) }
+            return "\(head): \(d.layout.plain(lead.headline))." + (rest.isEmpty ? "" : " Also: " + rest.joined(separator: ". ") + ".")
         }
     }
 }

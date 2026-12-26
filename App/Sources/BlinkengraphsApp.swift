@@ -5,7 +5,9 @@ import UIKit
 @main
 struct BlinkengraphsApp: App {
     @State private var monitor = Monitor.shared
+    #if os(tvOS)
     @AppStorage(ProbeConfigSetting.key) private var probeConfig = ""
+    #endif
     @Environment(\.scenePhase) private var phase
     @AppStorage(Appearance.storageKey) private var appearance = SpecResources.defaults.appearance
     @AppStorage(KeepAwake.key) private var keepAwake = KeepAwake.defaultOn
@@ -48,8 +50,10 @@ struct BlinkengraphsApp: App {
         DashboardView(dashboard: demo ?? monitor.dashboard)
                 .onAppear { apply(appearance) }
                 .onChange(of: appearance) { _, new in apply(new) }
+                #if os(iOS)
+                .onChange(of: TargetStore.shared.plan) { _, plan in monitor.setPlan(plan) }
+                #else
                 .onChange(of: probeConfig) { _, json in monitor.setConfig(ProbeConfigSetting.decode(json)) }
-                #if os(tvOS)
                 .onAppear { UIApplication.shared.isIdleTimerDisabled = keepAwake }
                 .onChange(of: keepAwake) { _, on in UIApplication.shared.isIdleTimerDisabled = on }
                 #endif

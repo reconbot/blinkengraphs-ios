@@ -1,13 +1,13 @@
 name: Spec vectors
 
 # The kit's own CI runs its tests on every kit change. Here they check only this app's two pins,
-# kit and spec, so they run when a pin moves (docs/adr/0028).
+# kit and spec, so they run when a pin moves (docs/adr/0028), or when Target/ does.
 on:
   pull_request:
-    paths: [spec, project.yml, scripts/kit-vectors.sh, .github/workflows/vectors.yml]
+    paths: [spec, project.yml, "Target/**", scripts/kit-vectors.sh, .github/workflows/vectors.yml]
   push:
     branches: [main]
-    paths: [spec, project.yml, scripts/kit-vectors.sh, .github/workflows/vectors.yml]
+    paths: [spec, project.yml, "Target/**", scripts/kit-vectors.sh, .github/workflows/vectors.yml]
   workflow_dispatch:
 
 concurrency:
@@ -26,3 +26,5 @@ jobs:
         with:
           submodules: true
       - run: scripts/kit-vectors.sh
+      # Its kit pin must be project.yml's, or the app wouldn't resolve.
+      - run: swift test --package-path Target

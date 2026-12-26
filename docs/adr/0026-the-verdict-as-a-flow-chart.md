@@ -1,6 +1,6 @@
 # 26. The Verdict opens into a flow chart
 
-**Status:** accepted
+**Status:** the severity rule is accepted; the flow chart is replaced by a list in [ADR 0035](0035-one-target-on-iphone.md)
 
 The app showed "All clear" on a launch that had measured nothing, and "Resuming measurements" beside live samples. Spec 14 puts the Verdict in one state (`rules/verdict-state.md`), and the kit's `VerdictMachine` implements it (kit ADR 0009). This app adds two things.
 

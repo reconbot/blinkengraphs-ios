@@ -1,0 +1,18 @@
+# 35. The iPhone and iPad app measures one target
+
+**Status:** accepted; for iPhone and iPad it replaces [ADR 0016](0016-history-on-disk.md), the second Link of [ADR 0017](0017-every-active-link-measured.md), the Probe editor of [ADR 0019](0019-spec-10-probes-as-urls-on-the-shared-kit.md) and the flow chart of [ADR 0026](0026-the-verdict-as-a-flow-chart.md). Apple TV keeps all but the flow chart, which it never had.
+
+The app is open for a minute when something is wrong, never long enough for a baseline, so a week of graphs, Probe lists and per-graph settings earned little. The owner's description of what it is for: a graphical version of the command line, with better defaults, a Verdict and a Path.
+
+- **One target, in a text box at the top.** It starts as Cloudflare. A name, an address, `host:port` or a pasted link all work; a link's path, query and user are dropped, since they may be private and no check needs them. Recent targets, Cloudflare, Google and the router are offered while typing.
+- **Every check is shown.** Ping, HTTPS and DNS run against any target, and a TCP port when one is given. One that has never answered reads "no answer yet" and keeps trying. Hiding it would hide what a bad network caused; counting it as loss would blame a host for a service it doesn't run. It counts once it has answered since the app opened.
+- **Diagnostics stays the spec's.** The Verdict still judges the network by hosts known to answer, so its rules and vectors are untouched. The target's checks run beside it as one Probe Group, and one that is also a Diagnostics member runs once.
+- **The target is blamed last.** Its loss is a Finding only while no network fault explains it, with the spec's thresholds and Settling. A target on the local network isn't excused by a fault past the router. With nothing answered yet, the Verdict says that instead of "All clear".
+- **The Verdict opens into a list.** The owner found the flow chart didn't work and still wanted every step. The list has each step of the kit's walk in order, what came of it and what it read, then the target's own step.
+- **15 minutes, in memory.** No History is written, and the first launch of this version deletes what earlier ones kept.
+- **One connection at a time.** Advanced picks the default route, Wi-Fi, cellular or Ethernet, the interval, the IP version and which checks run.
+- **Settings holds the look and Debug** (reports, diagnostics, Device Tests), behind a button at the bottom right.
+
+`Target/` is a Swift package with no UI, so its rules are tested on Linux: what counts as a target, the Probes it takes, how they stand, and who is to blame.
+
+Limits: HTTPS needs a certificate iOS trusts, so a router or NAS with its own reads "no answer yet"; `http://` or a TCP port checks it. The Public Address isn't looked up on a pinned connection.

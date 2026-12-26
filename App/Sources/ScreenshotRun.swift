@@ -11,7 +11,9 @@ import UIKit
 @MainActor @Observable
 final class ScreenshotRun {
     enum Screen {
-        case dashboard, settings, probes
+        case dashboard, settings
+        #if os(tvOS)
+        case probes
         /// A Diagnostics member's editor.
         case member(Role)
         /// A new Probe, with this text typed.
@@ -23,6 +25,12 @@ final class ScreenshotRun {
         case themeList(Theme.ColorSet)
         /// Apple TV: the Privacy Policy as Settings pushes it.
         case privacy
+        #else
+        /// The target box while typing this, and Advanced open.
+        case typing(String), advanced
+        /// Scrolled to the checks and the connection, between the other shots' top and bottom.
+        case checks
+        #endif
     }
 
     struct Shot {
@@ -34,8 +42,8 @@ final class ScreenshotRun {
         var screen = Screen.dashboard
         /// The Theme drawn, as both the Light and the Dark Theme; nil is blinkengraphs.
         var theme: String?
-        /// The Verdict's flow chart is open.
-        var chart: VerdictChartPreview?
+        /// The Verdict's steps are open.
+        var steps = false
         /// The Hop Traces read this many sweeps back.
         var hopsRead: Int?
         /// Seconds since a Pause ended, so the chart shows its band.
@@ -67,29 +75,38 @@ final class ScreenshotRun {
                 }
             }
         }
+        #if os(tvOS)
         out.append(Shot(name: "range-1h-isp-loss-dark", demo: .ispLoss, dark: true, bottom: false, range: .oneHour))
         out.append(Shot(name: "range-24h-isp-loss-dark", demo: .ispLoss, dark: true, bottom: false, range: .oneDay))
         out.append(Shot(name: "range-7d-wifi-light", demo: .wifi, dark: false, bottom: false, range: .sevenDays))
-        #if os(iOS)
-        // Each chart from its top, then scrolled to its step. All the light ones, then all the dark: a
-        // change of appearance is slow on a CI runner.
-        for (dark, demos) in [(false, [Demo.wifi, .checking, .lanAndISP]), (true, [.ispLoss, .captive, .offline])] {
-            for part in ["chart", "step"] {
-                for demo in demos {
-                    let name = "\(part)-\(demo.rawValue)-\(dark ? "dark" : "light")"
-                    out.append(Shot(name: name, demo: demo, dark: dark, bottom: false, range: .fifteenMinutes,
-                                    chart: part == "chart" ? .open : .detail(name)))
-                }
+        #else
+        for (demo, dark) in [(Demo.targetDown, true), (.targetWaiting, false)] {
+            out.append(Shot(name: "\(demo.rawValue)-\(dark ? "dark" : "light")", demo: demo, dark: dark, bottom: false, range: .fifteenMinutes))
+            out.append(Shot(name: "checks-\(demo.rawValue)-\(dark ? "dark" : "light")", demo: demo, dark: dark, bottom: false,
+                            range: .fifteenMinutes, screen: .checks))
+        }
+        out.append(Shot(name: "checks-isp-loss-dark", demo: .ispLoss, dark: true, bottom: false, range: .fifteenMinutes, screen: .checks))
+        // All the light ones, then all the dark: a change of appearance is slow on a CI runner.
+        for (dark, demos) in [(false, [Demo.wifi, .checking, .lanAndISP]), (true, [.ispLoss, .targetDown, .offline])] {
+            for demo in demos {
+                out.append(Shot(name: "steps-\(demo.rawValue)-\(dark ? "dark" : "light")", demo: demo, dark: dark, bottom: false,
+                                range: .fifteenMinutes, steps: true))
             }
         }
         out.append(Shot(name: "hops-read-wifi-dark", demo: .wifi, dark: true, bottom: true, range: .fifteenMinutes, hopsRead: 19))
         #endif
+        #if os(iOS)
+        let screens: [(String, Screen)] = [
+            ("settings", .settings), ("typing", .typing("https://shop.example.com/cart?id=7")), ("advanced", .advanced),
+        ]
+        #else
         // A Diagnostics member, and a new Probe typed as a bare host so the suggestions show.
         let screens: [(String, Screen)] = [
             ("settings", .settings), ("probes", .probes),
             ("probe-edit", .member(.httpsIP4)), ("probe-new", .newProbe("example.com")),
             ("probe-trace-via", .newProbe("trace://1.1.1.1?via=\(Platform.adapters[1].rawValue)")),
         ]
+        #endif
         for dark in [true, false] {
             for (name, screen) in screens {
                 out.append(Shot(name: "\(name)-\(dark ? "dark" : "light")", demo: .wifi, dark: dark, bottom: false,
@@ -135,10 +152,14 @@ final class ScreenshotRun {
             }
             dashboard = shot.demo.dashboard(resumed: shot.resumed)
             window?.overrideUserInterfaceStyle = shot.dark ? .dark : .light
+            #if os(tvOS)
             let presents = switch shot.screen {
             case .settingsPresented, .themeList: true
             default: false
             }
+            #else
+            let presents = false
+            #endif
             if presents {
                 // Let the last shot's cover finish dismissing: a cover presented during that went
                 // unshown, and the shot caught the dashboard or the old cover.
@@ -150,11 +171,6 @@ final class ScreenshotRun {
             current = shot
             // Lay out and draw the new state before capturing it; a presentation also has to finish animating.
             try? await Task.sleep(for: .milliseconds(presents ? 2500 : 250))
-            if case .detail = shot.chart {
-                // The chart scrolls itself once it is laid out. Counted from here: a slow first draw
-                // outlasted the wait above, and the shot caught the chart unscrolled.
-                try? await Task.sleep(for: .milliseconds(700))
-            }
             if let png = capture() { try? png.write(to: dir.appendingPathComponent("\(shot.name).png")) }
         }
         fm.createFile(atPath: dir.appendingPathComponent("done").path, contents: nil)
@@ -181,34 +197,30 @@ struct ShotView: View {
         switch run.current?.screen ?? .dashboard {
         case .dashboard: DashboardView(dashboard: run.dashboard, anchorBottom: run.current?.bottom ?? false)
             .environment(\.hopReadingPreview, run.current?.hopsRead)
-            .environment(\.verdictChartPreview, run.current?.chart)
+            #if os(iOS)
+            .environment(\.verdictStepsPreview, run.current?.steps ?? false)
+            #endif
+        #if os(iOS)
+        case .settings: SettingsView(dashboard: run.dashboard)
+        case .typing(let text): DashboardView(dashboard: run.dashboard, anchorBottom: false, draft: text)
+        case .checks: DashboardView(dashboard: run.dashboard, anchorBottom: false, scrolled: 0.42)
+        case .advanced: DashboardView(dashboard: run.dashboard, anchorBottom: false, advancedOpen: true)
+        #else
         case .settings: SettingsView()
         case .probes: SettingsView(probesFirst: true)
         case .member(let role):
             ProbeEditor(title: role.title, entry: SpecResources.defaults.diagnostics.member(role)?.entry, role: role) { _ in }
         case .newProbe(let text): ProbeEditor(title: "New Probe", entry: nil, draft: text) { _ in }
         case .settingsPresented:
-            #if os(tvOS)
             // A new identity per shot, so the cover is presented afresh in the shot's Appearance;
             // left up from the dark shot, its section headers kept dark-mode colors.
             DashboardView(dashboard: run.dashboard, anchorBottom: false, showSettings: true)
                 .id(run.current?.name)
-            #else
-            SettingsView()
-            #endif
-        case .privacy:
-            #if os(tvOS)
-            NavigationStack { PrivacyPolicyView() }
-            #else
-            SettingsView()
-            #endif
+        case .privacy: NavigationStack { PrivacyPolicyView() }
         case .themeList(let set):
-            #if os(tvOS)
             DashboardView(dashboard: run.dashboard, anchorBottom: false, showSettings: true, settingsPath: [set])
                 .id(run.current?.name)
-            #else
-            SettingsView()
-            #endif
+        #endif
         }
     }
 }

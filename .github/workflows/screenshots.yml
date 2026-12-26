@@ -112,20 +112,19 @@ jobs:
               cells = "".join(f'<td><img src="{name}-{look}-{anchor}.png" width="180"></td>' for look, anchor in shots)
               out.append(f"<tr><th>{caption}</th>{cells}</tr>")
           out += ["</table>", "", "<table><tr>"]
-          for name, caption in [("range-1h-isp-loss-dark", "1h, ISP loss"), ("range-24h-isp-loss-dark", "24h, ISP loss"),
-                                ("range-7d-wifi-light", "7d, Wi-Fi"),
-                                ("paused-light", "1m, after a Pause"), ("paused-synthwave-84", "The same, SynthWave '84"),
+          for name, caption in [("target-down-dark", "The target stopped answering"), ("target-waiting-light", "It never has"),
+                                ("checks-isp-loss-dark", "Checks, ISP loss"), ("checks-target-down-dark", "Checks, target down"),
+                                ("checks-target-waiting-light", "Checks, no answer yet"),
+                                ("paused-light", "After a Pause"), ("paused-synthwave-84", "The same, SynthWave '84"),
                                 ("hops-read-wifi-dark", "Hop Traces, one round read")]:
               out.append(f'<td align="center"><img src="{name}.png" width="180"><br><sub>{caption}</sub></td>')
           out += ["</tr></table>", "", "### How the Verdict was reached", "", "<table>"]
-          for part in ("chart", "step"):
-              out.append("<tr>" + "".join(f'<td align="center"><img src="{part}-{name}.png" width="180"><br><sub>{caption}</sub></td>'
-                         for name, caption in [("isp-loss-dark", "ISP loss"), ("wifi-light", "All clear"), ("captive-dark", "Sign-in page"),
-                                               ("checking-light", "Checking"), ("offline-dark", "Offline"), ("lan-and-isp-light", "Two Findings")]) + "</tr>")
+          out.append("<tr>" + "".join(f'<td align="center"><img src="steps-{name}.png" width="180"><br><sub>{caption}</sub></td>'
+                     for name, caption in [("isp-loss-dark", "ISP loss"), ("wifi-light", "All clear"), ("target-down-dark", "The target's fault"),
+                                           ("checking-light", "Checking"), ("offline-dark", "Offline"), ("lan-and-isp-light", "Two Findings")]) + "</tr>")
           out += ["</table>", "", "<table>",
                   "<tr><th></th>" + "".join(f"<th>{look}</th>" for look in ("dark", "light")) + "</tr>"]
-          for name, caption in [("settings", "Settings"), ("probes", "Probes"),
-                                ("probe-edit", "A Diagnostics member"), ("probe-new", "New Probe, suggestions")]:
+          for name, caption in [("typing", "Typing a target"), ("advanced", "Advanced"), ("settings", "Settings")]:
               cells = "".join(f'<td><img src="{name}-{look}.png" width="180"></td>' for look in ("dark", "light"))
               out.append(f"<tr><th>{caption}</th>{cells}</tr>")
           out += ["</table>", "", "<table><tr>"]

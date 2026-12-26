@@ -1,6 +1,7 @@
 import BlinkengraphsCore
 import BlinkengraphsNet
 import Foundation
+import Target
 
 /// Fixed, seeded states for screenshots and previews: launch with `-demo <name>`.
 /// The Verdict and stats come from the real rules, fed with generated results.
@@ -8,6 +9,8 @@ enum Demo: String, CaseIterable {
     case wifi, ispLoss = "isp-loss", cellular, vpn, offline, captive
     /// The first moment after launch, and an unsteady LAN in front of a losing ISP: two Findings.
     case checking, lanAndISP = "lan-and-isp"
+    /// iPhone and iPad: a target that stopped answering on a good network, and one that never has.
+    case targetDown = "target-down", targetWaiting = "target-waiting"
 
     static var fromLaunchArguments: Demo? {
         UserDefaults.standard.string(forKey: "demo").flatMap(Demo.init(rawValue:))
@@ -15,8 +18,24 @@ enum Demo: String, CaseIterable {
 
     /// `-range` at launch; nil (as in previews) means any range may be shown.
     private static var launchRange: GraphRange? {
+        #if os(iOS)
+        // The one range the app draws.
+        return .fifteenMinutes
+        #else
         UserDefaults.standard.string(forKey: "range").flatMap(GraphRange.init(rawValue:))
+        #endif
     }
+
+    #if os(iOS)
+    private var plan: TargetPlan {
+        let target: PingTarget = switch self {
+        case .targetDown: PingTarget("shop.example.com")!
+        case .targetWaiting: PingTarget("nas.local")!
+        default: .cloudflare
+        }
+        return TargetPlan(target, defaults: SpecResources.defaults.probeConfig)
+    }
+    #endif
 
     /// `-ready <token>`: once the first screen has drawn, write an empty file named `token` to
     /// Documents, so the screenshot script waits exactly as long as needed instead of a fixed sleep.
@@ -42,7 +61,12 @@ enum Demo: String, CaseIterable {
         // rules would really show.
         let link = d.path.link
         var m = Measurements(defaults: defaults, settle: 0)
-        m.setConfig(defaults.probeConfig, supports: SpecResources.supports)
+        #if os(iOS)
+        let plan = self.plan, config = plan.config
+        #else
+        let config = defaults.probeConfig
+        #endif
+        m.setConfig(config, supports: SpecResources.supports)
         let schedule = m.schedule
         let layout = ProbeLayout(schedule)
         // The Probes that time a round trip; Hop Traces and Public Addresses are filled in below.
@@ -51,21 +75,11 @@ enum Demo: String, CaseIterable {
         if (Self.launchRange?.span ?? .max) > Int(rawSpan) {
             m = Measurements(defaults: defaults, settle: 0,
                              history: archives(defaults: defaults, probes: layout.graphed.map(\.probe), start: start, link: link, rng: &rng))
-            m.setConfig(defaults.probeConfig, supports: SpecResources.supports)
+            m.setConfig(config, supports: SpecResources.supports)
         }
         m.setPath(link: link, up: true, viaVPN: d.path.vpn)
         m.resume(at: start)
-        // With cellular measured too, Wi-Fi scenarios show two networks side by side.
-        let cell = Link(interface: "pdp_ip0", gateway: nil)
-        // An Apple TV has no cellular radio.
-        #if os(tvOS)
-        let withCellular = false
-        #else
-        let withCellular = self == .wifi || self == .ispLoss
-        #endif
-        m.setActiveLinks(withCellular ? [link, cell] : [link])
-        // The switch in the Networks card reads this; it matches what the demo measures.
-        UserDefaults.standard.set(withCellular, forKey: Monitor.measureCellularKey)
+        m.setActiveLinks([link])
         var t = start + 0.2, tick = 0
         while t <= end {
             if let resumed, t > now - 300, t < now - resumed {
@@ -75,12 +89,8 @@ enum Demo: String, CaseIterable {
             }
             // Each Probe on its own interval: the Captive-portal member once a minute.
             for s in timed where tick % max(1, s.intervalMs / 1000) == 0 {
-                if let outcome = outcome(s, at: t, rng: &rng) {
+                if let outcome = outcome(s, at: t, before: now, rng: &rng) {
                     m.commit(.init(start: t, end: t + 0.3, link: link, probe: s.probe, outcome: outcome))
-                }
-                if withCellular, s.role != .captivePortal, let shape = Demo.cellular.shape(s.probe) {
-                    m.commit(.init(start: t, end: t + 0.3, link: cell, probe: s.probe,
-                                   outcome: .success(ms: shape.base + abs(rng.normal()) * shape.jitter)))
                 }
             }
             t += 1
@@ -111,23 +121,36 @@ enum Demo: String, CaseIterable {
         default: [.ipv4: PublicAddressReading(state: .agree, address: "203.0.113.7", asn: "64500"),
                   .ipv6: PublicAddressReading(state: .agree, address: "2001:db8:1:4000::1", asn: "64500")]
         }
-        if ![.offline, .captive, .checking].contains(self) {
+        if ![.offline, .captive, .checking, .targetWaiting].contains(self) {
             let (v4, v6, names) = hops
-            if let probe = schedule.first(where: { $0.role == .traceIP4 })?.probe, let v4 { d.hops[probe] = v4 }
-            if let probe = schedule.first(where: { $0.role == .traceIP6 })?.probe { d.hops[probe] = v6 }
+            let traces = schedule.map(\.probe).filter { $0.scheme == .trace }
+            if let probe = traces.first(where: { $0.family != .ip6 }), let v4 { d.hops[probe] = v4 }
+            if let probe = traces.first(where: { $0.family == .ip6 }) { d.hops[probe] = v6 }
             d.hopNames = names
         }
+        #if os(iOS)
+        // Each second of the last minute, each from the network's own state, so the target's fault settles.
+        var judge = TargetJudge()
+        let network = d
+        for clock in 0..<60 {
+            d = network
+            d.measure(plan, on: link, judge: &judge, clock: Double(clock))
+        }
+        #endif
         return d
     }
 
     /// One Round's result for `s`, or nil where the scenario doesn't measure it.
-    private func outcome(_ s: ScheduledProbe, at t: Double, rng: inout SplitMix64) -> Measurements.Outcome? {
+    private func outcome(_ s: ScheduledProbe, at t: Double, before now: Double, rng: inout SplitMix64) -> Measurements.Outcome? {
         // A portal answers the check itself: a page where an empty 204 was asked for.
         if s.role == .captivePortal {
             if self == .cellular || self == .checking { return nil }
             return .success(ms: 24 + abs(rng.normal()) * 4, details: self == .captive
                 ? ProbeDetails(httpStatus: 200, bodyBytes: 4096) : ProbeDetails(httpStatus: 204, bodyBytes: 0))
         }
+        // A web shop has no DNS server, and went silent a minute ago; the NAS never answered.
+        if s.probe.host == "shop.example.com", s.probe.scheme == .dns || t > now - 60 { return .failure }
+        if s.probe.host == "nas.local" { return .failure }
         guard let shape = shape(s.probe) else { return nil }
         let spike = shape.spikeEvery > 0 && Int(t) % shape.spikeEvery < 20
         // Only the ISP scenario loses Probes in its spikes; elsewhere a spike is latency alone.
@@ -177,7 +200,7 @@ enum Demo: String, CaseIterable {
         default: 1
         }
         switch self {
-        case .wifi, .offline:
+        case .wifi, .offline, .targetDown, .targetWaiting:
             if gw { return Shape(base: 2.5, jitter: 1.2, loss: 0) }
             return Shape(base: (v6 ? 11 : 13) * factor, jitter: 2.5, loss: 0, spikeEvery: 240)
         case .ispLoss:
@@ -204,7 +227,7 @@ enum Demo: String, CaseIterable {
         var p = PathState()
         p.ipv4 = true; p.ipv6 = true; p.dns = true; p.linkQuality = "Good"
         switch self {
-        case .wifi, .ispLoss, .captive, .checking, .lanAndISP:
+        case .wifi, .ispLoss, .captive, .checking, .lanAndISP, .targetDown, .targetWaiting:
             p.interfaces = ["Wi-Fi"]; p.interfaceName = "en0"; p.gateway = "192.168.1.1"
             p.addresses = ["192.168.1.20", "2001:db8:1:4000::20"]
         case .cellular:
@@ -242,9 +265,9 @@ enum Demo: String, CaseIterable {
         let loss = self == .ispLoss || self == .lanAndISP ? 0.22 : 0
         let scale = loss > 0 ? 6.5 : self == .vpn ? 3.4 : 1
         let v4 = table([("192.168.1.1", 2.4), ("100.64.0.1", 7.9 * scale), ("203.0.113.9", 9.6 * scale), (nil, 0), (nil, 0),
-                        ("198.51.100.17", 12.1 * scale), ("1.1.1.1", 12.8 * scale)], loss: loss)
+                        ("198.51.100.17", 12.1 * scale), (self == .targetDown ? nil : "1.1.1.1", 12.8 * scale)], loss: loss)
         let v6 = table([("2001:db8:1::1", 2.6), ("2001:db8:ff::1", 8.4 * scale), ("2001:db8:ff:10::2", 10.2 * scale),
-                        ("2606:4700:4700::1111", 11.3 * scale)], loss: loss)
+                        (self == .targetDown ? nil : "2606:4700:4700::1111", 11.3 * scale)], loss: loss)
         let names = ["192.168.1.1": "router.lan", "203.0.113.9": "ae2.cr1.example.net",
                      "198.51.100.17": "cloudflare.ix.example.net", "1.1.1.1": "one.one.one.one",
                      "2001:db8:ff::1": "lo0.bras1.example.net", "2606:4700:4700::1111": "one.one.one.one"]

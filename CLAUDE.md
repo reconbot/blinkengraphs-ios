@@ -12,7 +12,9 @@ The spec repo, reconbot/blinkengraphs, is the authority, except where iOS depart
 The rules code is reconbot/blinkengraphs-kit's `BlinkengraphsCore`, and the Probe sockets, runner and lookups the Mac shares are its `BlinkengraphsNet`; a change to either is a kit PR (ADR 0019, 0021). `project.yml` pins the kit; `scripts/kit-vectors.sh` runs its tests against `spec/`. This repo holds iOS code only: path watching (`Monitor`, `PathWatcher`; scheduling is the kit's `ProbeEngine`, ADR 0022), and SwiftUI.
 - `brand/icon.svg`: the app icon, rendered into the asset catalog at build time.
 
-Local checks: `scripts/kit-vectors.sh`, and `swiftc -frontend -parse App/Sources/*.swift` for syntax; the app builds only with Xcode, so on Linux CI is its first build. Where a Swift toolchain is on `PATH` (`swift --version`), run these before pushing; CI is the second check. On Linux with none, unpack the swift.org release tarball for the distro to `/opt/swift` and add `/opt/swift/usr/bin` to `PATH`.
+`Target/` is a package with no UI for iPhone and iPad: the target, its Probes, and its part in the Verdict (ADR 0035). `project.yml` and `Target/Package.swift` pin the same kit; move both together.
+
+Local checks: `scripts/kit-vectors.sh`, `swift test --package-path Target`, and `swiftc -frontend -parse App/Sources/*.swift` for syntax; the app builds only with Xcode, so on Linux CI is its first build. Where a Swift toolchain is on `PATH` (`swift --version`), run these before pushing; CI is the second check. On Linux with none, unpack the swift.org release tarball for the distro to `/opt/swift` and add `/opt/swift/usr/bin` to `PATH`.
 
 Changes that touch more than one repo follow the spec's `docs/sync.md`: when the spec releases, bump the kit version and `spec/` together in one PR.
 

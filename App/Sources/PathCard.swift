@@ -1,3 +1,4 @@
+#if os(tvOS)
 import BlinkengraphsCore
 import SwiftUI
 
@@ -81,3 +82,4 @@ struct PathCard: View {
         return "\(s.rttMs.map { "\(RTT.display($0)) ms" } ?? "—") · \(percent(loss))"
     }
 }
+#endif

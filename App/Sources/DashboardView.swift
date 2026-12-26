@@ -1,5 +1,6 @@
 import BlinkengraphsCore
 import SwiftUI
+import Target
 import UIKit
 
 extension Dashboard {
@@ -13,122 +14,116 @@ extension Dashboard {
 }
 
 #if os(iOS)
+/// One screen around one target (ADR 0035): the target, the Verdict, the Path to it, its checks,
+/// then what tells the network's faults from the target's.
 struct DashboardView: View {
     let dashboard: Dashboard
     /// `-anchor bottom` opens scrolled to the end, so screenshots can reach the Hop Traces.
     var anchorBottom = UserDefaults.standard.string(forKey: "anchor") == "bottom"
+    /// Screenshots only: text in the target box as if being typed, and Advanced open.
+    var draft: String?
+    var advancedOpen = false
+    /// Screenshots only: scrolled this far down, 0 to 1.
+    var scrolled: Double?
     @Environment(\.palette) private var palette
-    /// Remembered; also settable at launch (`-range 24h`) for screenshots.
-    @AppStorage("range") private var range: GraphRange = .fifteenMinutes
+    @State private var typing = false
     @State private var showingSettings = false
-    /// Bumped by Clear diagnostics so the Report menu rereads the saved reports.
-    @State private var diagnosticsCleared = 0
-    @AppStorage(Aggregate.storageKey) private var aggregate = SpecResources.defaults.graphAggregate
-    @AppStorage(ProbeConfigSetting.key) private var probeConfig = ""
-    /// The Link the chart shows; nil follows the default route.
-    @State private var chartLink: BlinkengraphsCore.Link?
-    /// The chart shows the first internet Probe on every Link instead (ADR 0014).
-    @State private var compare = false
+
+    private var store: TargetStore { .shared }
 
     var body: some View {
-        // Once per refresh. The Probe cards always show the default-route Link, like the Verdict.
-        let series = Series.all(dashboard, range: range, palette: palette, aggregate: aggregate)
-        let shownLink = chartLink.flatMap { l in dashboard.links.contains { $0.link == l } ? l : nil }
-        let chart = compare || shownLink != nil
-            ? Series.all(dashboard, range: range, palette: palette, aggregate: aggregate, link: shownLink, compare: compare)
-            : series
-        NavigationStack {
-            ScrollViewReader { scroll in
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 14) {
-                        DeviceTestsBar()
-                        VerdictBanner(dashboard: dashboard, signIn: ProbeConfigSetting.signInURL(probeConfig),
-                                      reveal: { scroll.scrollTo(VerdictChart.detailID, anchor: .bottom) })
-                        ConnectionChips(path: dashboard.path)
-                        let line = PathLine(layout: dashboard.layout, stats: dashboard.stats, hops: dashboard.hops)
-                        if PathCard.shows(line, on: dashboard) {
-                            PathCard(line: line, link: dashboard.path.satisfied ? dashboard.path.link.kindName : nil)
-                        }
-                        NetworksCard(dashboard: dashboard, selected: shownLink ?? dashboard.path.link, compare: compare) { link in
-                            withAnimation(.smooth) {
-                                chartLink = link == dashboard.path.link ? nil : link
-                                compare = false
-                            }
-                        }
-                        LatencyCard(dashboard: dashboard, series: chart, range: $range,
-                                    link: shownLink ?? dashboard.path.link, compare: $compare)
-                        ProbeGrid(dashboard: dashboard, series: series)
-                        if !dashboard.publicFamilies.isEmpty {
-                            PublicAddressCard(readings: dashboard.publicAddress, families: dashboard.publicFamilies,
-                                              blocked: dashboard.publicAddressBlocked)
-                        }
-                        ForEach(dashboard.traces) { entry in
-                            HopTraceCard(title: [entry.name, entry.probe.via].compactMap { $0 }.joined(separator: " · "),
-                                         rows: dashboard.hops[entry.probe] ?? [], names: dashboard.hopNames,
-                                         missing: dashboard.missingAdapter(entry.probe), period: dashboard.period(entry.probe))
-                        }
-                        Footer()
+        let plan = dashboard.plan ?? store.plan
+        // Once per refresh. A check that has never answered has no line to draw.
+        let series = Series.all(dashboard, range: .fifteenMinutes, palette: palette, aggregate: .p95)
+            .filter { s in s.points.contains { $0.value != nil } }
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                DeviceTestsBar()
+                TargetField(target: plan.target, draft: draft, typing: $typing, use: use)
+                if typing || draft != nil {
+                    RecentTargets(recents: store.recents, use: use, forget: store.forget)
+                } else {
+                    AdvancedPanel(plan: plan, adapters: Set(dashboard.adapters.keys), reading: dashboard.reading, open: advancedOpen,
+                                  change: store.set)
+                    results
+                    TargetLatencyCard(dashboard: dashboard, series: series)
+                    if let reading = dashboard.reading { ChecksCard(reading: reading, dashboard: dashboard, series: series) }
+                    ConnectionCard(dashboard: dashboard)
+                    if !dashboard.publicFamilies.isEmpty {
+                        PublicAddressCard(readings: dashboard.publicAddress, families: dashboard.publicFamilies,
+                                          blocked: dashboard.publicAddressBlocked)
                     }
-                    .padding(.horizontal, 16)
-                    .padding(.bottom, 24)
-                }
-                // `-anchor bottom` opens scrolled to the end, so screenshots can reach the Hop Traces.
-                .defaultScrollAnchor(anchorBottom ? .bottom : .top)
-                .background(palette.background.ignoresSafeArea())
-                .toolbar {
-                    ToolbarItem(placement: .principal) { Wordmark(severity: dashboard.severity) }
-                    ToolbarItemGroup(placement: .topBarTrailing) {
-                        reportMenu
-                        Button("Settings", systemImage: "gearshape") { showingSettings = true }
+                    ForEach(dashboard.traces) { entry in
+                        HopTraceCard(title: "to \(entry.name)",
+                                     rows: dashboard.hops[entry.probe] ?? [], names: dashboard.hopNames,
+                                     missing: dashboard.missingAdapter(entry.probe), period: dashboard.period(entry.probe))
                     }
+                    Footer()
                 }
-                .toolbarBackground(palette.background, for: .navigationBar)
-                .navigationBarTitleDisplayMode(.inline)
-                .sheet(isPresented: $showingSettings) { SettingsView() }
             }
+            .padding(.horizontal, 16)
+            .padding(.top, 8)
+            // The last card clears the Settings button.
+            .padding(.bottom, 84)
+            .frame(maxWidth: 720)
+            .frame(maxWidth: .infinity)
         }
+        .defaultScrollAnchor(anchorBottom ? .bottom : UnitPoint(x: 0.5, y: scrolled ?? 0))
+        .scrollDismissesKeyboard(.immediately)
+        // With no title bar, the cards would scroll through the clock.
+        .safeAreaInset(edge: .top, spacing: 0) {
+            Color.clear.frame(height: 0).background(palette.background.ignoresSafeArea(edges: .top))
+        }
+        .background(palette.background.ignoresSafeArea())
+        .overlay(alignment: .bottomTrailing) {
+            if !typing && draft == nil { settingsButton }
+        }
+        .sheet(isPresented: $showingSettings) { SettingsView(dashboard: dashboard) }
         .tint(palette.color("color.section.network"))
         .sensoryFeedback(trigger: dashboard.severity ?? .ok) { old, new in new < old ? .warning : nil }
     }
 
-    private var reportMenu: some View {
-        Menu {
-            Button("Copy report", systemImage: "doc.on.doc") { UIPasteboard.general.string = report(redact: false) }
-            Button("Copy redacted report", systemImage: "eye.slash") { UIPasteboard.general.string = report(redact: true) }
-            if FieldTest.shared.active {
-                Button("Copy device test report", systemImage: "stethoscope") { UIPasteboard.general.string = FieldTest.shared.report() }
-            }
-            ShareLink(item: report(redact: false)) { Label("Share report", systemImage: "square.and.arrow.up") }
-            // MetricKit hang and crash reports, for diagnosing a freeze (CrashReports).
-            let _ = diagnosticsCleared
-            let diagnostics = CrashReports.saved
-            if !diagnostics.isEmpty {
-                ShareLink(items: diagnostics) {
-                    Label("Share diagnostics (\(diagnostics.count))", systemImage: "stethoscope")
-                }
-                Button("Clear diagnostics", systemImage: "trash", role: .destructive) {
-                    CrashReports.clear()
-                    diagnosticsCleared += 1
-                }
-            }
-        } label: {
-            Label("Report", systemImage: "doc.text.magnifyingglass")
-        }
+    @ViewBuilder private var results: some View {
+        VerdictHeadline(dashboard: dashboard, signIn: SpecResources.defaults.probeConfig.diagnostics.signInURL)
+        PathColumn(dashboard: dashboard)
     }
 
+    private var settingsButton: some View {
+        Button { showingSettings = true } label: {
+            Image(systemName: "gearshape.fill")
+                .font(.title3)
+                .foregroundStyle(palette.text)
+                .frame(width: 52, height: 52)
+                .background(Circle().fill(palette.card).shadow(color: .black.opacity(0.35), radius: 8, y: 3))
+                .overlay(Circle().strokeBorder(palette.cardEdge, lineWidth: 1))
+        }
+        .buttonStyle(.plain)
+        .padding(.trailing, 20).padding(.bottom, 12)
+        .accessibilityLabel("Settings")
+    }
+
+    private func use(_ target: PingTarget) {
+        withAnimation(.smooth) {
+            store.use(target)
+            typing = false
+        }
+    }
+}
+
+extension Dashboard {
     /// A plain-text snapshot for pasting into a bug report; redacted hides public addresses and names.
-    private func report(redact: Bool) -> String {
-        let path = dashboard.path
+    @MainActor
+    func report(redact: Bool) -> String {
         let info = Bundle.main.infoDictionary
         let app = "\(info?["CFBundleShortVersionString"] as? String ?? "?") (\(info?["CFBundleVersion"] as? String ?? "?"))"
-        let connection = path.facts.map { ($0.label, $0.value) }
+        var header = ["app \(app)", "spec \(SpecResources.specVersion)",
+                      "\(UIDevice.current.systemName) \(UIDevice.current.systemVersion)"]
+        if let plan { header.append("target \(plan.target.text)") }
+        if targetShown == .waiting { header.append("no check of the target has answered") }
         return Report.text(ReportInput(
-            generatedAt: .now,
-            header: ["app \(app)", "spec \(SpecResources.specVersion)",
-                     "\(UIDevice.current.systemName) \(UIDevice.current.systemVersion)"],
-            verdict: dashboard.findings, connection: connection, probes: dashboard.schedule.map(\.probe),
-            stats: dashboard.stats, notSent: dashboard.notSent, hops: dashboard.hops, names: dashboard.hopNames,
-            targets: dashboard.layout.addresses
+            generatedAt: .now, header: header,
+            verdict: findings, connection: path.facts.map { ($0.label, $0.value) }, probes: schedule.map(\.probe),
+            stats: stats, notSent: notSent, hops: hops, names: hopNames, targets: layout.addresses
         ), redact: redact)
     }
 }
@@ -192,14 +187,9 @@ private struct DeviceTestsBar: View {
 
 // MARK: - Verdict
 
+#if os(tvOS)
 struct VerdictBanner: View {
     let dashboard: Dashboard
-    /// Opened by Sign in, shown with a Captive Portal Finding (spec rules/verdict.md).
-    let signIn: URL?
-    var reveal: () -> Void = {}
-    /// The flow chart under the Verdict is open.
-    @State private var expanded = false
-    @Environment(\.verdictChartPreview) private var preview
     @Environment(\.palette) private var palette
     @Environment(\.colorScheme) private var scheme
 
@@ -211,9 +201,8 @@ struct VerdictBanner: View {
         let rest = findings.filter { $0 != lead }
         let tint = dashboard.severity.map(palette.severity) ?? palette.textWeak
         let radius = palette.cardRadius + 2
-        let portal = off ? nil : signIn.flatMap { url in findings.contains { $0.domain == .captivePortal } ? url : nil }
         VStack(alignment: .leading, spacing: 12) {
-            let summary = VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: 10) {
                 HStack(alignment: .top, spacing: 12) {
                     Image(systemName: symbol)
                         .font(.title2.weight(.semibold))
@@ -230,15 +219,6 @@ struct VerdictBanner: View {
                             .multilineTextAlignment(.leading)
                             .fixedSize(horizontal: false, vertical: true)
                     }
-                    #if os(iOS)
-                    if !dashboard.walk.isEmpty {
-                        Spacer(minLength: 0)
-                        Image(systemName: "chevron.down")
-                            .font(.footnote.weight(.bold)).foregroundStyle(tint)
-                            .rotationEffect(.degrees(open ? 180 : 0))
-                            .padding(.top, 4)
-                    }
-                    #endif
                 }
                 ForEach(Array(rest.enumerated()), id: \.offset) { _, f in
                     Label(f.headline, systemImage: icon(f.severity))
@@ -247,30 +227,6 @@ struct VerdictBanner: View {
                 }
             }
             .accessibilityElement(children: .combine)
-            #if os(iOS)
-            if dashboard.walk.isEmpty {
-                summary
-            } else {
-                Button { withAnimation(.smooth) { expanded.toggle() } } label: { summary.contentShape(Rectangle()) }
-                    .buttonStyle(.plain)
-                    .accessibilityHint(open ? "Hides how the Verdict was reached" : "Shows how the Verdict was reached")
-            }
-            #else
-            summary
-            #endif
-            #if os(iOS)
-            if let portal {
-                // Opens in Safari, where the portal answers the plain-HTTP request with its page.
-                Link(destination: portal) {
-                    Label("Sign in", systemImage: "arrow.up.forward.app")
-                        .font(.body.weight(.semibold))
-                }
-                .buttonStyle(.borderedProminent)
-                .tint(tint)
-                .accessibilityHint("Opens the network's sign-in page in Safari")
-            }
-            if open, !dashboard.walk.isEmpty { VerdictChart(dashboard: dashboard, tint: tint, reveal: reveal) }
-            #endif
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(16)
@@ -279,8 +235,7 @@ struct VerdictBanner: View {
                 .fill(LinearGradient(colors: [tint.opacity(0.22), tint.opacity(0.06)],
                                      startPoint: .topLeading, endPoint: .bottomTrailing))
                 .background {
-                    // On the card alone: on the whole banner it is drawn for every label and box in the
-                    // open flow chart, and mottled the card.
+                    // On the card alone: on the whole banner it is drawn for every label.
                     RoundedRectangle(cornerRadius: radius, style: .continuous).fill(palette.card)
                         .shadow(color: tint.opacity(scheme == .dark ? 0.35 : 0.15), radius: 18, y: 4)
                 }
@@ -288,8 +243,6 @@ struct VerdictBanner: View {
         .overlay(RoundedRectangle(cornerRadius: radius, style: .continuous).strokeBorder(tint.opacity(0.55), lineWidth: max(1, palette.borderWidth)))
         .animation(.smooth, value: lead)
     }
-
-    private var open: Bool { expanded || preview != nil }
 
     private var symbol: String {
         switch dashboard.state {
@@ -300,14 +253,7 @@ struct VerdictBanner: View {
         }
     }
 }
-
-extension EnvironmentValues {
-    /// Screenshots only: the Verdict's flow chart open, since CI has no finger.
-    @Entry var verdictChartPreview: VerdictChartPreview?
-}
-
-/// `open` shows the top of the chart; `detail` scrolls to the selected step's graph, once per shot name.
-enum VerdictChartPreview: Equatable { case open, detail(String) }
+#endif
 
 extension FaultDomain {
     /// The banner's label for the domain; Siri says the same.
@@ -345,16 +291,9 @@ struct ConnectionChips: View {
     @Environment(\.palette) private var palette
 
     var body: some View {
-        #if os(tvOS)
-        // The Siri Remote can't scroll a row that takes no focus, so the chips wrap instead.
+        // Wrapped, not scrolled sideways: the Siri Remote can't scroll a row that takes no focus, and
+        // in a card on iPhone the row ran past the card's edge.
         FlowLayout(spacing: 8) { chips }
-        #else
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) { chips }
-                .padding(.vertical, 2)
-        }
-        .scrollClipDisabled()
-        #endif
     }
 
     @ViewBuilder private var chips: some View {
