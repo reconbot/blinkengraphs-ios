@@ -21,6 +21,8 @@ final class ScreenshotRun {
         case settingsPresented
         /// Apple TV: a Theme list, pushed in presented Settings.
         case themeList(Theme.ColorSet)
+        /// Apple TV: the Privacy Policy as Settings pushes it.
+        case privacy
     }
 
     struct Shot {
@@ -102,6 +104,8 @@ final class ScreenshotRun {
                         theme: "synthwave-84", resumed: 35))
         out.append(Shot(name: "paused-light", demo: .wifi, dark: false, bottom: false, range: .oneMinute, resumed: 35))
         #if os(tvOS)
+        out.append(Shot(name: "privacy-dark", demo: .wifi, dark: true, bottom: false, range: .fifteenMinutes, screen: .privacy))
+        out.append(Shot(name: "privacy-light", demo: .wifi, dark: false, bottom: false, range: .fifteenMinutes, screen: .privacy))
         // Last, so no later shot catches the cover's dismissal.
         for dark in [true, false] {
             out.append(Shot(name: "settings-presented-\(dark ? "dark" : "light")", demo: .wifi, dark: dark, bottom: false,
@@ -189,6 +193,12 @@ struct ShotView: View {
             // left up from the dark shot, its section headers kept dark-mode colors.
             DashboardView(dashboard: run.dashboard, anchorBottom: false, showSettings: true)
                 .id(run.current?.name)
+            #else
+            SettingsView()
+            #endif
+        case .privacy:
+            #if os(tvOS)
+            NavigationStack { PrivacyPolicyView() }
             #else
             SettingsView()
             #endif

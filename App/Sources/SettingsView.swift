@@ -93,6 +93,11 @@ struct SettingsView: View {
                     Section("App") {
                         LabeledContent("Version", value: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "?")
                         LabeledContent("Spec", value: SpecResources.specVersion)
+                        #if os(tvOS)
+                        NavigationLink("Privacy Policy") { PrivacyPolicyView() }
+                        #else
+                        Link("Privacy Policy", destination: PrivacyPolicy.url)
+                        #endif
                         Button("Reset Probes to defaults", role: .destructive) { probes = "" }
                             .disabled(probes.isEmpty)
                     }
