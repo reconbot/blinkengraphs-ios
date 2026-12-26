@@ -141,7 +141,7 @@ jobs:
               cells = "".join(f'<td><img src="tv-details-isp-loss-{look}-{anchor}.png" width="360"></td>' for look in ("dark", "light"))
               out.append(f"<tr><th>Details, {anchor}</th>{cells}</tr>")
           for name, caption in [("settings-presented", "Settings, as presented"), ("theme-list", "Theme list"), ("settings", "Settings, scrolled"),
-                                ("probes", "Probes"), ("other", "Other…"), ("probe-edit", "A Diagnostics member"), ("probe-new", "New Probe"),
+                                ("probes", "Probes"), ("other", "Check a site"), ("probe-edit", "A Diagnostics member"), ("probe-new", "New Probe"),
                                 ("privacy", "Privacy Policy")]:
               cells = "".join(f'<td><img src="tv-{name}-{look}.png" width="360"></td>' for look in ("dark", "light"))
               out.append(f"<tr><th>{caption}</th>{cells}</tr>")

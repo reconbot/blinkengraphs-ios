@@ -70,12 +70,13 @@ struct DashboardView: View {
         HStack(spacing: 14) {
             Text("What isn't working?").font(.callout).foregroundStyle(palette.textWeak).lineLimit(1).fixedSize()
                 .padding(.trailing, 8)
-            choice("Everything", .cloudflare)
-            ForEach(PingTarget.services, id: \.self) { choice($0.name, $0) }
-            let own = target != .cloudflare && !PingTarget.services.contains(target)
-            Button(own ? target.name : "Other…") { cover = .other }
-                .buttonStyle(ChromeButtonStyle(chosen: own))
-                .lineLimit(1).truncationMode(.middle)
+            choice("The internet", .cloudflare).fixedSize()
+            // The one checked now leads them, since picking it put it first.
+            ForEach(store.recents.used.prefix(2), id: \.self) { choice($0.name, $0) }
+            if target != .cloudflare, !store.recents.used.prefix(2).contains(target) { choice(target.name, target) }
+            Button("Check a site…") { cover = .other }
+                .buttonStyle(ChromeButtonStyle())
+                .fixedSize()
             Spacer(minLength: 0)
             Button { cover = .settings } label: { Image(systemName: "gearshape") }
                 .buttonStyle(ChromeButtonStyle())
@@ -87,7 +88,7 @@ struct DashboardView: View {
     private func choice(_ name: String, _ choice: PingTarget) -> some View {
         Button(name) { use(choice) }
             .buttonStyle(ChromeButtonStyle(chosen: target == choice))
-            .fixedSize()
+            .lineLimit(1).truncationMode(.middle)
             .accessibilityAddTraits(target == choice ? .isSelected : [])
     }
 
@@ -95,7 +96,7 @@ struct DashboardView: View {
         withAnimation(.smooth) { store.use(target) }
     }
 
-    /// The app can be left up for days, and a service shouldn't be asked every second for all of
+    /// The app can be left up for days, and a site shouldn't be asked every second for all of
     /// them because someone once wondered about it.
     private func letGo() async {
         guard dashboard.live, store.target != .cloudflare else { return }
@@ -167,7 +168,7 @@ struct OtherTarget: View {
                     }
                 }
             }
-            .navigationTitle("What isn't working?")
+            .navigationTitle("Check a site")
         }
         .background(palette.background.ignoresSafeArea())
     }

@@ -32,9 +32,9 @@ An app installed this way expires after 7 days unless the tool refreshes it ([Al
 
 ## Apple TV
 
-<p align="center"><img src="https://raw.githubusercontent.com/reconbot/blinkengraphs-ios/ci-screenshots/main/tv-wifi-loss-dark.png" width="640" alt="Apple TV saying the Wi-Fi is dropping data, what to try, the path to Netflix and 15 minutes of latency"></p>
+<p align="center"><img src="https://raw.githubusercontent.com/reconbot/blinkengraphs-ios/ci-screenshots/main/tv-wifi-loss-dark.png" width="640" alt="Apple TV saying the Wi-Fi is dropping data, what to try, the path and 15 minutes of latency"></p>
 
-On Apple TV (tvOS 18 or later) the app answers one question: why isn't the internet working? Pick what isn't: everything, Netflix, YouTube, Disney+, Prime Video, or any address. It says whether the fault is your Wi-Fi, your provider or the service, how it can tell, and what to try, with the path and the last 15 minutes beside it ([ADR 0036](docs/adr/0036-apple-tv-answers-why.md)). It checks that data gets through, not how fast, and a service's web address, not its video servers.
+On Apple TV (tvOS 18 or later) the app answers one question: why isn't the internet working? It says whether the fault is your Wi-Fi, your provider or a site you name, how it can tell, and what to try, with the path and the last 15 minutes beside it ([ADR 0036](docs/adr/0036-apple-tv-answers-why.md)). It checks that data gets through, not how fast.
 
 Details holds everything measured on the network the TV is on, Ethernet or Wi-Fi ([ADR 0023](docs/adr/0023-apple-tv-in-this-repo.md)): the Verdict and its steps, the latency chart, Networks, your Probes and Hop Traces. Settings → Display → Keep the screen on holds off the screen saver. It keeps up to a year of history on the TV, with graphs from 1 minute to all of it. Probes are edited in Settings with the remote; a long press on one of your Probes moves or deletes it. Apple TV has no Local Network Privacy, cellular, reports or Theme import. There is no Apple TV download yet: build it from source below, choosing your Apple TV as the run destination.
 

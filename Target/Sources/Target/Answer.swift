@@ -107,7 +107,7 @@ private struct Words {
         }
     }
 
-    /// "Netflix", or everything when no one service is asked about.
+    /// "example.com", or the internet when no one site is asked about.
     private var subject: String { target == .cloudflare ? "The internet" : target.name }
 
     private var routerFine: String {
@@ -152,7 +152,7 @@ private struct Words {
             return Answer(f.severity, "Your internet provider is losing data", "\(routerFine)The loss starts past it.",
                           try: "Restart the modem. If that doesn't help, call your provider.")
         case .dns:
-            return Answer(f.severity, "Apps can't find their servers", "Your DNS server, which turns names like netflix.com into addresses, is slow or not answering.",
+            return Answer(f.severity, "Apps can't find their servers", "Your DNS server, which turns names like example.com into addresses, is slow or not answering.",
                           try: "Restart the router. If that doesn't help, set another DNS server, such as 1.1.1.1, in Settings, then Network.")
         default:
             return Answer(f.severity, "One site is having trouble", "Your internet is fine: other sites answer.")
@@ -164,7 +164,7 @@ private struct Words {
             return Answer(f.severity, f.headline, "\(local) is fine, so the problem is at \(target.name).", try: "Restart it, or check its cable.")
         }
         return Answer(f.severity, f.headline, "Your internet is fine, so the problem is at \(target.name).",
-                      try: "There's nothing to fix here. Try another app, and \(target.name) again later.")
+                      try: "There's nothing to fix here. Try \(target.name) again later.")
     }
 
     func waiting(unresolved: Bool) -> Answer {
@@ -176,13 +176,8 @@ private struct Words {
     /// Says what it doesn't measure: a stream can still stutter on a slow connection that loses nothing.
     func fine(_ stats: ProbeStats?) -> Answer {
         let answered = stats?.rttMs.map { "\(subject) answers in \(RTT.display($0)) ms" } ?? "\(subject) answers"
-        let advice = switch target.name {
-        case "Cloudflare": "If one app still has trouble, pick it above."
-        // Its own test reaches its video servers, which this check doesn't. tvOS has no browser.
-        // The speeds are Netflix's: https://help.netflix.com/en/node/306
-        case "Netflix": "If Netflix still has trouble, open fast.com, its own speed test, on a phone on this network. It needs 5 Mbps for HD and 15 for 4K."
-        default: "If \(target.name) still has trouble, close its app and open it again."
-        }
+        let advice = target == .cloudflare ? "If video still stutters, run a speed test on a phone on this network. If one site has trouble, check it above."
+            : "If \(target.name) still has trouble, close its app and open it again."
         return Answer(.ok, target.isLocal ? "\(target.name) is working" : "Your internet is working",
                       "\(answered). This checks that data gets through, not how fast it is.",
                       try: advice)

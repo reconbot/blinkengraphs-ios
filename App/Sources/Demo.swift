@@ -32,7 +32,6 @@ enum Demo: String, CaseIterable {
         let target: PingTarget = switch self {
         case .targetDown: PingTarget("shop.example.com")!
         case .targetWaiting: PingTarget("nas.local")!
-        case .wifiLoss: PingTarget("Netflix")!
         default: .cloudflare
         }
         return TargetPlan(target, defaults: SpecResources.defaults.probeConfig)

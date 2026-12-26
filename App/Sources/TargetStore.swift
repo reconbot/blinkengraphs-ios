@@ -30,8 +30,8 @@ final class TargetStore {
         #if os(iOS)
         UserDefaults.standard.set(new.text, forKey: Key.target)
         #else
-        // They have buttons of their own.
-        if new == .cloudflare || PingTarget.services.contains(new) { return }
+        // It has a button of its own.
+        if new == .cloudflare { return }
         #endif
         recents.use(new)
         Self.save(recents, Key.recents)

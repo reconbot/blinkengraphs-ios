@@ -4,7 +4,7 @@ import Testing
 
 /// What the app would say, with the Verdict's own rules run on these losses and the target following
 /// the internet's unless given.
-private func answer(_ target: String = "Netflix", router: Double? = 0, internet: Double = 0, https: Double? = nil, target own: Double? = nil,
+private func answer(_ target: String = "shop.example.com", router: Double? = 0, internet: Double = 0, https: Double? = nil, target own: Double? = nil,
                     dns: Double = 0, portal: Bool = false, vpn: Bool = false, on connection: Answer.Connection = .wifi) -> Answer {
     func stats(_ loss: Double) -> ProbeStats { ProbeStats(loss: loss, rttMs: loss < 1 ? 20 : nil, baselineMs: 20, jitterMs: nil) }
     let web = https ?? internet
@@ -73,22 +73,20 @@ private func answer(_ target: String = "Netflix", router: Double? = 0, internet:
 
     @Test func theServiceIsBlamedOnlyOnAGoodNetwork() {
         let a = answer(target: 1)
-        #expect(a.headline == "Netflix stopped answering")
-        #expect(a.reason == "Your internet is fine, so the problem is at Netflix.")
+        #expect(a.headline == "shop.example.com stopped answering")
+        #expect(a.reason == "Your internet is fine, so the problem is at shop.example.com.")
         #expect(answer(internet: 1, target: 1).headline == "Your internet is down")
     }
 
     @Test func workingSaysWhatIsNotMeasured() {
         let a = answer()
         #expect(a.severity == .ok)
-        #expect(a.reason == "Netflix answers in 20 ms. This checks that data gets through, not how fast it is.")
-        #expect(a.advice?.contains("fast.com") == true)
-        #expect(answer("YouTube").advice?.contains("fast.com") == false)
+        #expect(a.reason == "shop.example.com answers in 20 ms. This checks that data gets through, not how fast it is.")
         #expect(answer("Cloudflare").reason.hasPrefix("The internet answers"))
     }
 
     @Test func nothingJudgedTakesNoSeverity() {
-        let reading = TargetReading(plan("Netflix"), stats: [:], notSent: [:], answered: { _ in false })
+        let reading = TargetReading(plan("shop.example.com"), stats: [:], notSent: [:], answered: { _ in false })
         func said(_ state: VerdictState) -> Answer {
             Answer(state: state, findings: [], shown: .network, reading: reading, device: "Apple TV", connection: .wifi) { _ in nil }
         }
@@ -96,7 +94,7 @@ private func answer(_ target: String = "Netflix", router: Double? = 0, internet:
         #expect(said(.off).advice != nil)
         #expect(said(.offline("No network")).headline == "This Apple TV isn't connected")
         let waiting = Answer(state: .judged, findings: [.allClear], shown: .waiting, reading: reading, device: "Apple TV", connection: .wifi) { _ in nil }
-        #expect(waiting.headline == "No answer from Netflix yet")
+        #expect(waiting.headline == "No answer from shop.example.com yet")
         #expect(waiting.severity == nil)
     }
 }
