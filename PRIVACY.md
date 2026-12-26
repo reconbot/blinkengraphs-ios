@@ -1,0 +1,59 @@
+# Privacy Policy
+
+Last updated: December 26, 2026
+
+This policy covers the blinkengraphs app for iPhone, iPad and Apple TV, made by reconbot (https://github.com/reconbot).
+
+## In short
+
+blinkengraphs has no account, no ads, no analytics and no tracking. The developer runs no server that the app sends data to. Your measurements stay on your device unless you share them. The checks that measure your connection do contact outside servers, and those servers see your IP address. TestFlight versions also send crash and usage data through Apple, described below.
+
+## What the app sends
+
+blinkengraphs tests your network by sending small requests while it is measuring: while it is open, and for a few seconds when you ask Siri to check the network. They carry no name, account or device identifier. As with any internet connection, whoever receives one sees the IP address it came from. By default the app contacts:
+
+- Your router, with pings.
+- Cloudflare, with pings, web requests and DNS lookups that measure your connection, check for a Wi-Fi sign-in page, and find your public IP address. The hosts are 1.1.1.1, 2606:4700:4700::1111, cp.cloudflare.com, ns3.cloudflare.com, ipv4.icanhazip.com and ipv6.icanhazip.com.
+- Your DNS resolver, usually run by your internet provider, with lookups of the hosts above, of random names under microsoft.com that test it, and of the names of routers on the way to Cloudflare.
+- The routers between you and Cloudflare, which answer the pings that trace the route.
+
+If you add your own checks, called Probes, the app also contacts the hosts you enter.
+
+Cloudflare handles what it receives under its own policies: https://www.cloudflare.com/privacypolicy/ and, for 1.1.1.1, https://developers.cloudflare.com/1.1.1.1/privacy/public-dns-resolver/
+
+## What stays on your device
+
+- Your settings, including the Probes, Themes and SIM names you add.
+- A history of results for up to a year: times, latency, loss, faults found, and which connection was in use, identified by its type, your router's local address and, on cellular, an identifier iOS gives the SIM.
+- Crash and hang reports from iOS, on iPhone and iPad.
+- A log of how the app behaves in use, only if you turn on Device tests.
+
+The app shows your public IP address and does not save it. It does not ask for your location, contacts, photos, camera or microphone. If you back up your device, the backup may include the app's data.
+
+## What you choose to share
+
+The Report menu on iPhone and iPad copies or shares a report only when you tap it. A report can include your public IP address and the names and addresses of routers near you; "Copy redacted report" masks the public addresses and hides the router names. Crash and hang reports, and the Device tests log, leave the app the same way, only when you copy or share them. Whoever you send one to receives what is in it. The developer uses reports sent to them only to fix and improve the app. GitHub issues are public, so read a report before you post it.
+
+## Data from Apple
+
+If you install through TestFlight, Apple collects crash logs, usage information and any feedback you send, and shares them with the developer. They may include your name and email address, and Apple offers no opt-out while you use TestFlight. Apple explains this at https://www.apple.com/legal/privacy/data/en/test-flight/
+
+If you install from the App Store, the developer receives crash and usage data from Apple only if you allow sharing with app developers in your device's settings.
+
+The developer uses this data only to fix and improve the app, and does not sell it or pass it to anyone else. If you ask Siri to check the network, Apple handles that request under its own privacy policy.
+
+## Your choices
+
+- Change or switch off any of the built-in checks in Settings, or switch off Diagnostics to stop them all.
+- Decline Local Network access, or change it later in iOS Settings, Privacy & Security, Local Network. The app still works, but some checks of devices on your own network will not run.
+- Delete the app to delete everything it stored on the device. Clear diagnostics in the Report menu deletes saved crash and hang reports. Copies in your backups follow your backup settings.
+- To stop sharing data through TestFlight, stop testing the app in TestFlight.
+- To have a report or feedback you sent to the developer deleted, ask at the address below. Reports and feedback are otherwise kept only as long as they help fix the app.
+
+## Changes
+
+Changes to this policy are published on this page, and every earlier version is at https://github.com/reconbot/blinkengraphs-ios/commits/main/PRIVACY.md
+
+## Contact
+
+Ask a question or make a request at https://github.com/reconbot/blinkengraphs-ios/issues. Issues are public, so leave out anything private.
