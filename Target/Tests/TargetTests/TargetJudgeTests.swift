@@ -1,0 +1,63 @@
+import BlinkengraphsCore
+import Testing
+@testable import Target
+
+private let timing = SettlingTiming(sustainS: 3, holdS: 10)
+private func stats(_ loss: Double) -> ProbeStats { ProbeStats(loss: loss, rttMs: loss < 1 ? 20 : nil, baselineMs: nil, jitterMs: nil) }
+
+/// `losses` by row; nil has never answered.
+private func reading(_ text: String, _ losses: [Double?]) -> TargetReading {
+    let p = plan(text) { $0.ipVersion = .ip4 }
+    let by = Dictionary(uniqueKeysWithValues: zip(p.items.map(\.probe), losses))
+    return TargetReading(p, stats: by.mapValues { stats($0 ?? 1) }, notSent: [:], answered: { by[$0]! != nil })
+}
+
+private func settled(_ r: TargetReading, _ findings: [Finding] = [.allClear], state: VerdictState = .judged) -> TargetJudge.Shown {
+    var j = TargetJudge()
+    _ = j.judge(r, state: state, findings: findings, clock: 0, timing: timing)
+    return j.judge(r, state: state, findings: findings, clock: 3, timing: timing)
+}
+
+private let isp = Finding(rule: .ispLoss, domain: .isp, severity: .crit, headline: "ISP")
+
+@Suite struct TargetJudgeTests {
+    @Test func aCheckThatNeverAnsweredCountsForNothing() {
+        #expect(settled(reading("shop.example.com", [nil, 0, nil])) == .fine)
+        #expect(reading("shop.example.com", [nil, 0, nil]).rows.map(\.state)[0] == .waiting)
+    }
+
+    @Test func nothingAnsweredYetIsNotAllClear() {
+        #expect(settled(reading("shop.example.com", [nil, nil, nil])) == .waiting)
+    }
+
+    @Test func oneThatAnsweredAndStoppedIsAFault() {
+        guard case .fault(let f) = settled(reading("shop.example.com", [nil, 1, nil])) else { Issue.record("no fault"); return }
+        #expect(f.headline == "shop.example.com stopped answering")
+        #expect(f.severity == .crit)
+        guard case .fault(let part) = settled(reading("shop.example.com", [0, 0, 1])) else { Issue.record("no fault"); return }
+        #expect(part.headline == "shop.example.com stopped answering DNS")
+        #expect(part.severity == .warn)
+        guard case .fault(let loss) = settled(reading("shop.example.com", [0.1, 0, nil])) else { Issue.record("no fault"); return }
+        #expect(loss.headline == "shop.example.com is losing 10% of Ping")
+    }
+
+    @Test func aNetworkFaultExplainsAnInternetTargetButNotTheLAN() {
+        #expect(settled(reading("shop.example.com", [1, 1, 1]), [isp]) == .network)
+        guard case .fault = settled(reading("nas.local", [1, 1, 1]), [isp]) else { Issue.record("no fault"); return }
+        let lan = Finding(rule: .gatewayUnreachable, domain: .lan, severity: .crit, headline: "LAN")
+        #expect(settled(reading("nas.local", [1, 1, 1]), [lan]) == .network)
+    }
+
+    @Test func aBlipWaitsAndPausesDropIt() {
+        var j = TargetJudge()
+        let down = reading("shop.example.com", [1, 1, 1])
+        #expect(j.judge(down, state: .judged, findings: [.allClear], clock: 0, timing: timing) == .fine)
+        #expect(j.judge(down, state: .paused, findings: [], clock: 3, timing: timing) == .network)
+        #expect(j.judge(down, state: .judged, findings: [.allClear], clock: 4, timing: timing) == .fine)
+    }
+
+    @Test func thePathFollowsACheckThatStillAnswers() {
+        #expect(reading("shop.example.com", [1, 0, nil]).lead?.item.check == .web)
+        #expect(reading("shop.example.com", [nil, nil, nil]).lead == nil)
+    }
+}
