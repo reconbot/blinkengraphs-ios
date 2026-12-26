@@ -159,7 +159,8 @@ extension EnvironmentValues {
 // MARK: - Path
 
 /// The Path down the screen (spec rules/path.md): this device, the Gateway, the ISP and the
-/// target, each segment in the color of the stop it reaches.
+/// target, each segment in the color of the stop it reaches. A stop with nothing measured yet keeps
+/// its row, and every row its two lines, so what is below never moves.
 struct PathColumn: View {
     let dashboard: Dashboard
     @Environment(\.palette) private var palette
@@ -206,7 +207,7 @@ struct PathColumn: View {
         HStack(spacing: 10) {
             VStack(alignment: .leading, spacing: 1) {
                 Text(stop.name).font(.body.weight(.semibold)).foregroundStyle(palette.text)
-                if !stop.detail.isEmpty { Text(stop.detail).font(.caption).foregroundStyle(palette.textWeak) }
+                Text(stop.detail.isEmpty ? " " : stop.detail).font(.caption).foregroundStyle(palette.textWeak)
             }
             .lineLimit(1).truncationMode(.middle)
             Spacer(minLength: 0)
@@ -220,9 +221,8 @@ struct PathColumn: View {
             .frame(width: 76, height: 26)
             VStack(alignment: .trailing, spacing: 1) {
                 Text(stop.value).font(.body).foregroundStyle(palette.text)
-                if let loss = stop.loss {
-                    Text("\(percent(loss)) loss").font(.caption).foregroundStyle(loss > 0 ? palette.loss : palette.textWeak)
-                }
+                Text(stop.loss.map { "\(percent($0)) loss" } ?? " ").font(.caption)
+                    .foregroundStyle(stop.loss ?? 0 > 0 ? palette.loss : palette.textWeak)
             }
             .lineLimit(1).minimumScaleFactor(0.8)
             .monospacedDigit()
@@ -244,21 +244,27 @@ struct PathColumn: View {
         let hops = trace.flatMap { dashboard.hops[$0] }?.answering
         // The spec's own line, for its choice of ISP hop and its colors.
         // It blames the way there for the target's loss, so with the network fine it is told of none.
-        let line = lead?.stats.map { stats in
-            var stats = stats
-            if dashboard.targetShown != .network { stats.loss = 0 }
-            return PathLine(gateway: gateway, target: stats, label: plan.target.name, hops: hops)
-        }
+        var stats = lead?.stats ?? ProbeStats(loss: 0, rttMs: nil, baselineMs: nil, jitterMs: nil)
+        if dashboard.targetShown != .network { stats.loss = 0 }
+        let line = PathLine(gateway: gateway, target: stats, label: plan.target.name, hops: hops)
         var out = [Stop(name: Platform.deviceName, detail: auto ? dashboard.path.addresses.first ?? "" : "",
                         value: dashboard.connectionName ?? "Offline", color: palette.severity(up ? .ok : .crit))]
         let address = auto ? dashboard.path.gateway : dashboard.adapters[plan.options.via]?.gateway
+        let router = address.map { dashboard.hopNames[$0] ?? $0 } ?? ""
         if plan.target != .router, let gateway, let entry = gatewayEntry {
-            out.append(Stop(name: "Router", detail: address.map { dashboard.hopNames[$0] ?? $0 } ?? "", value: figure(gateway.rttMs),
+            out.append(Stop(name: "Router", detail: router, value: figure(gateway.rttMs),
                             loss: gateway.loss, color: palette.severity(PathLine.severity(gateway.loss)), graph: recent(entry.probe, gateway.loss)))
+        // Cellular has none; before the path is known, or with none, it may.
+        } else if plan.target != .router, address != nil || dashboard.path.interfaceName == nil {
+            out.append(Stop(name: "Router", detail: router, value: up ? "waiting" : "—", color: palette.textWeak))
         }
-        if let isp = line?.stops.first(where: { $0.kind == .isp }), let hop = isp.hop {
+        if let isp = line.stops.first(where: { $0.kind == .isp }), let hop = isp.hop {
             out.append(Stop(name: "Provider", detail: hop.addr.map { dashboard.hopNames[$0] ?? $0 } ?? "", value: figure(isp.rttMs),
-                            loss: isp.loss, color: palette.severity(isp.severity), graph: .sweeps(hop, period: trace.flatMap(dashboard.period))))
+                            // Its loss is judged by the target's, so not before that has answered.
+                            loss: lead == nil ? nil : isp.loss, color: lead == nil ? palette.textWeak : palette.severity(isp.severity), graph: .sweeps(hop, period: trace.flatMap(dashboard.period))))
+        } else if !plan.target.isLocal {
+            // A finished trace with no router past the home network has none to show.
+            out.append(Stop(name: "Provider", detail: "", value: up && hops == nil ? "waiting" : "—", color: palette.textWeak))
         }
         let target = plan.target
         let detail = target == .router ? address ?? "" : target.name == target.host ? "" : target.host
@@ -353,7 +359,7 @@ struct ChecksCard: View {
             VStack(alignment: .trailing, spacing: 1) {
                 switch row.state {
                 case .measured(let s):
-                    Text(s.loss >= 1 ? "no answer" : "\(ms(s.rttMs)) ms").foregroundStyle(palette.text)
+                    Text(s.loss >= 1 ? "no answer" : s.rttMs.map { "\(ms($0)) ms" } ?? "—").foregroundStyle(palette.text)
                     Text("\(percent(s.loss)) loss").font(.caption).foregroundStyle(s.loss > 0 ? palette.loss : palette.textWeak)
                 // Between a Pause and the next result, one that has answered has no stats.
                 case .waiting where !dashboard.path.satisfied: Text("paused").foregroundStyle(palette.textWeak)

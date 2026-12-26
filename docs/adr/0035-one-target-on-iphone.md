@@ -14,7 +14,7 @@ The app is open for a minute when something is wrong, never long enough for a ba
 - **15 minutes, in memory.** No History is written, and the first launch of this version deletes what earlier ones kept.
 - **One connection at a time.** Advanced picks the default route, Wi-Fi, cellular or Ethernet, the interval, the IP version and which checks run.
 - **One card for the connection, Public Address:** Wi-Fi or cellular, and the IPv4 and IPv6 addresses the internet sees. A missing address says whether the network doesn't support it or the lookup failed. The router, DNS server and sign-in rows went: the Path and the Verdict's steps have them.
-- **The provider is a hop that answers.** The spec's rule can pick a silent router, 100% lost, while the target loses a little; hops that never answered are left out before it runs.
+- **The provider is a hop that answers.** The spec's rule can pick a silent router, 100% lost, while the target loses a little; hops that never answered are left out before it runs. The router and the provider keep their rows while nothing is measured, so the graph below doesn't jump when they arrive.
 - **Settings holds the look and Debug** (reports, diagnostics, Device Tests), behind a button at the bottom right.
 
 `Target/` is a Swift package with no UI, so its rules are tested on Linux: what counts as a target, the Probes it takes, how they stand, and who is to blame.
