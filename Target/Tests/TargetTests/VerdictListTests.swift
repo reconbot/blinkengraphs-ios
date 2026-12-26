@@ -34,7 +34,7 @@ private func list(_ lost: [Role: Double] = [:], without: Set<Role> = [], state: 
 
     @Test func theInternetRowSaysItIsNotTheTarget() {
         #expect(list().rows.first { $0.check == "Internet works" }?.detail
-            == "0% lost. A fault from 5%. Checked with Cloudflare and Quad9, not your target; one answering is enough.")
+            == "0% lost. A fault from 5% past your router. Checked with Cloudflare and Quad9, not your target; one answering is enough.")
     }
 
     @Test func bothRouterRulesMarkTheOneRow() {
@@ -51,6 +51,12 @@ private func list(_ lost: [Role: Double] = [:], without: Set<Role> = [], state: 
         let row = list([.icmpIP4: 0.2, .icmpIP6: 0.3, .httpsIP4: 0.2, .httpsIP6: 0.25], shown: .network).rows.first { $0.check == "Internet works" }
         #expect(row?.mark == .fault(.crit))
         #expect(row?.detail.hasPrefix("20% lost") == true)
+    }
+
+    @Test func lossTheRouterExplainsIsNotTheProviders() {
+        let rows = list([.gateway: 0.28, .icmpIP4: 0.28, .icmpIP6: 0.28, .httpsIP4: 0.28, .httpsIP6: 0.28], shown: .network).rows
+        #expect(rows.first { $0.check == "Router answers" }?.mark == .fault(.crit))
+        #expect(rows.first { $0.check == "Internet works" }?.mark == .passed)
     }
 
     @Test func aReferencesOwnLossHasNoRow() {
