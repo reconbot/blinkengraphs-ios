@@ -14,10 +14,11 @@ blinkengraphs tests your network by sending small requests while it is measuring
 
 - Your router, with pings.
 - Cloudflare, with pings, web requests and DNS lookups that measure your connection, check for a Wi-Fi sign-in page, and find your public IP address. The hosts are 1.1.1.1, 2606:4700:4700::1111, cp.cloudflare.com, ns3.cloudflare.com, ipv4.icanhazip.com and ipv6.icanhazip.com.
+- Google (8.8.8.8 and 2001:4860:4860::8888), with pings and web requests that show whether your internet works, unless Google is the host you are checking. The web requests ask for no page and carry no cookie.
 - Your DNS resolver, usually run by your internet provider, with lookups of the hosts above, of random names under microsoft.com that test it, of the host you check, and of the names of routers on the way to it.
 - The routers between you and the host you check, which answer the pings that trace the route.
 
-On iPhone and iPad you choose the host to check in the box at the top. The app sends it pings, web requests, DNS lookups and, if you give a port, a connection to that port. If you paste a link, only its host and port are used; the rest is dropped. Until you choose another, the host is Cloudflare. The app also offers your router and Google (8.8.8.8 and 2001:4860:4860::8888), and contacts Google only if you pick it; Google's policy for that service is https://developers.google.com/speed/public-dns/privacy
+On iPhone and iPad you choose the host to check in the box at the top. The app sends it pings, web requests, DNS lookups and, if you give a port, a connection to that port. If you paste a link, only its host and port are used; the rest is dropped. Until you choose another, the host is Cloudflare. The app also offers your router and Google. Google gets DNS lookups from this app only if you pick it.
 
 When you open Domain or Email on iPhone and iPad, the app looks up the domain of the host you typed:
 
@@ -33,7 +34,7 @@ If you press Test speed on iPhone, iPad or Apple TV, the app downloads up to 200
 
 On Apple TV you choose the host under Target in Settings, and it gets the same checks while the app is open. If you add your own checks, called Probes, the app also contacts the hosts you enter.
 
-Cloudflare handles what it receives under its own policies: https://www.cloudflare.com/privacypolicy/ and, for 1.1.1.1, https://developers.cloudflare.com/1.1.1.1/privacy/public-dns-resolver/
+Cloudflare handles what it receives under its own policies: https://www.cloudflare.com/privacypolicy/ and, for 1.1.1.1, https://developers.cloudflare.com/1.1.1.1/privacy/public-dns-resolver/ Google's policy for its DNS service at these addresses is https://developers.google.com/speed/public-dns/privacy and its general policy is https://policies.google.com/privacy
 
 ## What stays on your device
 
@@ -59,7 +60,7 @@ The developer uses this data only to fix and improve the app, and does not sell 
 
 ## Your choices
 
-- On iPhone and iPad, choose the host and which checks it gets under Advanced. The checks of Cloudflare that judge your connection keep running while the app is open.
+- On iPhone and iPad, choose the host and which checks it gets under Advanced. The checks of Cloudflare and Google that judge your connection keep running while the app is open.
 - On Apple TV, change or switch off any of the built-in checks in Settings, or switch off Diagnostics to stop them all. Change the host under Target.
 - Decline Local Network access, or change it later in iOS Settings, Privacy & Security, Local Network. The app still works, but some checks of devices on your own network will not run.
 - Delete the app to delete everything it stored on the device. Clear diagnostics in Settings deletes saved crash and hang reports. Copies in your backups follow your backup settings.

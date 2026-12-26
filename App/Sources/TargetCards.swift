@@ -76,6 +76,7 @@ struct VerdictSteps: View {
     var body: some View {
         let list = VerdictList(dashboard.walk, findings: dashboard.findings, judging: dashboard.state.isVerdict,
                                connection: dashboard.connectionKind, reading: reading, shown: dashboard.targetShown,
+                               references: dashboard.layout.referenceNames,
                                timing: SpecResources.defaults.verdict, stats: dashboard.stats)
         Card(title: "How the Verdict was reached", accent: palette.color("color.section.latency")) {
             VStack(alignment: .leading, spacing: 12) {

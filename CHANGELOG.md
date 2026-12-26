@@ -1,5 +1,14 @@
 # Changelog
 
+## [5.2.0](https://github.com/reconbot/blinkengraphs-ios/compare/v5.1.0...v5.2.0) (2026-12-26)
+
+
+### Features
+
+* Domain and Email views, the target's addresses, and a speed test ([#119](https://github.com/reconbot/blinkengraphs-ios/issues/119)) ([580aa34](https://github.com/reconbot/blinkengraphs-ios/commit/580aa34d1d35cc6cbf1d4db2ac5604211bcc7f8e))
+* plain Verdict, a graph that scrolls back, and one address card ([#116](https://github.com/reconbot/blinkengraphs-ios/issues/116)) ([9016de8](https://github.com/reconbot/blinkengraphs-ios/commit/9016de8e936a578dac9743789fd2e09e46497b24))
+* read a domain's DNS, registration and mail records ([#118](https://github.com/reconbot/blinkengraphs-ios/issues/118)) ([9295d82](https://github.com/reconbot/blinkengraphs-ios/commit/9295d82149538864efdadcfd48c693c83959deba))
+
 ## [5.1.0](https://github.com/reconbot/blinkengraphs-ios/compare/v5.0.0...v5.1.0) (2026-12-26)
 
 

@@ -4,10 +4,10 @@ import Foundation
 /// The network's Findings as the person looking at one target reads them (ADR 0035). The rules
 /// are the spec's; only what is worth saying, and the words, are chosen here.
 public enum PlainVerdict {
-    /// Without one that says only that a host Diagnostics compares with is losing: the target has
-    /// its own checks, and nobody asked about that host.
-    public static func relevant(_ findings: [Finding], to target: PingTarget) -> [Finding] {
-        guard target != .cloudflare, findings.contains(where: { $0.rule == .remoteLoss }) else { return findings }
+    /// Without one that says only that a reference is losing: the target has its own checks, and
+    /// nobody asked about that host.
+    public static func relevant(_ findings: [Finding]) -> [Finding] {
+        guard findings.contains(where: { $0.rule == .remoteLoss }) else { return findings }
         let rest = findings.filter { $0.rule != .remoteLoss }
         return rest.isEmpty ? [.allClear] : rest
     }
@@ -26,8 +26,6 @@ public enum PlainVerdict {
         case .internetUnreachable: return vpn ? "No internet through your VPN" : "No internet from your provider"
         case .icmpFiltered: return vpn ? "Your VPN blocks ping; the web works" : "This network blocks ping; the web works"
         case .ispLoss: return "Your \(vpn ? "VPN" : "provider") is losing \(lost)"
-        // A target's own fault is worded by its reading; the network's has addresses in it.
-        case .remoteLoss where f.headline.contains("://"): return "\(PingTarget.cloudflare.name) is losing \(lost)"
         case .dns: return f.headline.components(separatedBy: ";")[0]
         default: return f.headline
         }

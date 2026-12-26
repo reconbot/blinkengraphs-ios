@@ -90,9 +90,7 @@ public struct TargetJudge: Sendable {
             settler.reset()
             return .network
         }
-        // Diagnostics' hosts are Cloudflare's, so the network's Verdict already judged it.
-        let fault = reading.target == .cloudflare ? nil : reading.fault
-        if let shown = settler.settle(at: clock, findings: fault.map { [$0] } ?? [], timing: timing).first(where: { $0.rule != nil }) {
+        if let shown = settler.settle(at: clock, findings: reading.fault.map { [$0] } ?? [], timing: timing).first(where: { $0.rule != nil }) {
             return .fault(shown)
         }
         return reading.rows.contains { $0.stats != nil } ? .fine : .waiting
@@ -101,13 +99,12 @@ public struct TargetJudge: Sendable {
     /// Whether a network fault would silence the target too.
     private static func explains(_ f: Finding, _ target: PingTarget) -> Bool {
         switch f.rule {
-        case nil, .icmpFiltered, .uploadSaturated, .cpuPinned, .memoryExhausted, .paging, .diskSaturated: false
+        // `remoteLoss` is a reference's own loss.
+        case nil, .remoteLoss, .icmpFiltered, .uploadSaturated, .cpuPinned, .memoryExhausted, .paging, .diskSaturated: false
         case .offline, .resuming, .checking, .gatewayUnreachable, .lanUnstable: true
         // Past the router, or the DNS that finds a name: neither stops a host on the LAN by address.
         case .dns: target.isName
         case .captivePortal, .ipv6Broken, .ipv4Broken, .internetUnreachable, .ispLoss: !target.isLocal
-        // Another host's loss.
-        case .remoteLoss: target == .cloudflare
         }
     }
 }

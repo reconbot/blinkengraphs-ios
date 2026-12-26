@@ -66,7 +66,7 @@ extension Dashboard {
         layout = plan.layout(schedule)
         #else
         // Details lists the target's checks apart from the person's own Probes.
-        layout.entries.removeAll { e in e.role == nil && plan.items.contains { $0.probe == e.probe } }
+        layout = plan.details(layout, diagnostics: SpecResources.defaults.diagnostics)
         #endif
         let raw = history?.raw ?? [:]
         let reading = TargetReading(plan, stats: stats, notSent: notSent) { probe in
@@ -74,13 +74,23 @@ extension Dashboard {
         }
         self.reading = reading
         targetShown = judge.judge(reading, state: state, findings: findings, clock: clock, timing: SpecResources.defaults.verdict)
-        findings = PlainVerdict.relevant(findings, to: plan.target)
+        findings = PlainVerdict.relevant(findings)
         if case .fault(let fault) = targetShown {
             findings = ([fault] + findings.filter { $0.rule != nil }).sorted { $0.severity < $1.severity }
         }
     }
 
     #if os(tvOS)
+    /// Details' Path. It ends at the host Diagnostics traces, not at a reference that stands in for
+    /// it while it is the target: the hops lead there.
+    var pathLine: PathLine? {
+        let builtIn = SpecResources.defaults.diagnostics.members.filter(\.role.isInternet).map(\.entry.url)
+        let end = layout.graphed.first { e in stats[e.probe] != nil && (e.role?.isInternet == true || builtIn.contains(e.probe)) }
+        guard let end, let target = stats[end.probe] else { return nil }
+        let table = layout.entries.filter { $0.role == .traceIP4 || $0.role == .traceIP6 }.compactMap { hops[$0.probe] }.first { !$0.isEmpty }
+        return PathLine(gateway: stats(.gateway), target: target, label: end.label, hops: table)
+    }
+
     /// The same moment with only the target's checks graphed, for the answer's screen.
     var aroundTarget: Dashboard {
         var d = self
@@ -149,8 +159,6 @@ extension Dashboard {
         return AddressField(publicAddress[family], supported: family == .ipv4 ? path.ipv4 : path.ipv6, blocked: blocked)
     }
 
-    /// The Probe that stands for a Diagnostics role, with its stats.
-    func stats(_ role: Role) -> ProbeStats? {
-        layout.entries.first { $0.role == role }.flatMap { stats[$0.probe] }
-    }
+    /// The stats the Verdict read for a Diagnostics role.
+    func stats(_ role: Role) -> ProbeStats? { judged[role] }
 }

@@ -97,6 +97,9 @@ public struct PingTarget: Hashable, Codable, Sendable {
         return family == .ip4 ? host : Self.known.first { $0.target.host == host }?.ip6
     }
 
+    /// Whether `host` is this target, at either of its addresses.
+    func isHost(_ host: String) -> Bool { Self.name(host) == name }
+
     var isName: Bool { host != Probe.gateway && PublicAddress.canonical(host) == nil }
 }
 
