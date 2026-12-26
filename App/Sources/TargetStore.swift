@@ -81,6 +81,16 @@ extension Dashboard {
     }
 
     #if os(tvOS)
+    /// Details' Path. It ends at the host Diagnostics traces, not at a reference that stands in for
+    /// it while it is the target: the hops lead there.
+    var pathLine: PathLine? {
+        let builtIn = SpecResources.defaults.diagnostics.members.filter(\.role.isInternet).map(\.entry.url)
+        let end = layout.graphed.first { e in stats[e.probe] != nil && (e.role?.isInternet == true || builtIn.contains(e.probe)) }
+        guard let end, let target = stats[end.probe] else { return nil }
+        let table = layout.entries.filter { $0.role == .traceIP4 || $0.role == .traceIP6 }.compactMap { hops[$0.probe] }.first { !$0.isEmpty }
+        return PathLine(gateway: stats(.gateway), target: target, label: end.label, hops: table)
+    }
+
     /// The same moment with only the target's checks graphed, for the answer's screen.
     var aroundTarget: Dashboard {
         var d = self
