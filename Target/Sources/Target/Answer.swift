@@ -12,6 +12,8 @@ public struct Answer: Equatable, Sendable {
     public var advice: String?
     /// What was measured, where `reason` goes on to say what wasn't.
     var evidence = ""
+    /// What to try once a speed test has passed, in place of `advice`.
+    var adviceOnceFast: String?
     /// A second fault that fixing the first won't cure.
     public var also: String?
 
@@ -145,13 +147,13 @@ private struct Words {
             return Answer(.warn, "This network wants you to sign in", "A sign-in page is holding back the internet.",
                           try: "Open Settings, then Network, and choose Continue on iPhone or iPad.")
         case .internetUnreachable:
-            return Answer(.crit, "Your internet is down", "\(routerFine)Nothing past it answers.",
+            return Answer(.crit, "Your internet is down", routerFine.isEmpty ? "Nothing past your router answers." : "\(routerFine)Nothing past it answers.",
                           try: "Restart the modem. If its internet light stays off, check your provider's app for an outage.")
         case .ipv4Broken:
             return Answer(.crit, "Your internet is half down", "\(routerFine)Only addresses of the newer kind, IPv6, answer, and many apps need the older kind.",
                           try: "Restart the modem and the router. If that doesn't help, tell your provider that IPv4 is down.")
         case .ispLoss:
-            return Answer(f.severity, "Your internet provider is losing data", "\(routerFine)The loss starts past it.",
+            return Answer(f.severity, "Your internet provider is losing data", routerFine.isEmpty ? "Data sent past your router gets lost." : "\(routerFine)The loss starts past it.",
                           try: "Restart the modem. If that doesn't help, call your provider.")
         case .dns:
             return Answer(f.severity, "Apps can't find their servers", "Your DNS server, which turns names like example.com into addresses, is slow or not answering.",
@@ -184,6 +186,7 @@ private struct Words {
                       "\(answered). That shows data gets through, not how fast.",
                       try: advice)
         a.evidence = "\(answered)."
+        a.adviceOnceFast = target == .cloudflare ? "If one site or app still has trouble, the fault is probably at its end. Set it as the target in Settings to check." : advice
         return a
     }
 }

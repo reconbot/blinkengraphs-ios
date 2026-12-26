@@ -60,5 +60,6 @@ private func fine(_ severity: Severity = .ok) -> Answer {
         let fast = fine().with(speed(95), device: "Apple TV", connection: .wifi)
         #expect(fast.headline == "Your internet is working")
         #expect(fast.reason == "The internet answers in 20 ms. It downloads at 95 Mbps.")
+        #expect(fast.advice?.contains("Test speed") == false, "it was just tested")
     }
 }

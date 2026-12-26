@@ -47,7 +47,8 @@ struct DashboardView: View {
                         .accessibilityLabel("Settings")
                 }
                 .buttonStyle(ChromeButtonStyle())
-                .lineLimit(1)
+                // A monospaced Theme's labels are wider than the column.
+                .lineLimit(1).minimumScaleFactor(0.7)
             }
             .frame(width: 660)
         }

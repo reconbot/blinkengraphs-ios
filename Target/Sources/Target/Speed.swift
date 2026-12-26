@@ -64,6 +64,7 @@ extension Answer {
         var a = self
         guard speed.isSlow else {
             a.reason = "\(evidence) It downloads at \(speed.text)."
+            a.advice = adviceOnceFast
             return a
         }
         a.severity = .warn

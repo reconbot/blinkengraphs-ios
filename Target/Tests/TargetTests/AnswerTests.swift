@@ -42,6 +42,8 @@ private func answer(_ target: String = "shop.example.com", router: Double? = 0, 
     @Test func aProviderThatLosesMoreThanTheWiFiIsBlamed() {
         #expect(answer(router: 0.06, internet: 1).headline == "Your internet is down")
         #expect(answer(router: 0.06, internet: 0.4).headline == "Your internet provider is losing data")
+        #expect(answer(router: 0.06, internet: 1).reason == "Nothing past your router answers.")
+        #expect(answer(router: 0.06, internet: 0.4).reason == "Data sent past your router gets lost.")
     }
 
     @Test func bothAtFaultNamesTheNearestAndTheOther() {
