@@ -25,9 +25,7 @@ extension Headline {
     public static let expirySoon = 30
 
     public static func domain(_ zone: String, registration: RegistrationReading, servers: [NameServerReading], now: Date) -> Headline {
-        var registry: [String]?
         if case .found(let r) = registration {
-            registry = r.nameServers
             if let expires = r.expires {
                 let days = daysLeft(expires, now)
                 if days < 0 { return Headline(.bad, "The registration has expired", "\(zone) ran out \(count(-days, "day")) ago") }
@@ -36,23 +34,11 @@ extension Headline {
                 }
             }
         }
-        switch NameServerProblem.find(servers, registry: registry).first {
-        // The system's resolver found them, so somebody can reach them.
-        case .noneAnswer:
-            return Headline(.unknown, "Name servers couldn't be tested", "None answered this device directly. Some networks block that.")
-        case .silent(let hosts):
-            return Headline(.warn, hosts.count == 1 ? "One name server isn't answering" : "\(hosts.count) name servers aren't answering", hosts.joined(separator: ", "))
-        case .lame(let hosts):
-            return Headline(.warn, hosts.count == 1 ? "One name server doesn't know this domain" : "\(hosts.count) name servers don't know this domain",
-                            hosts.joined(separator: ", "))
-        case .registryDiffers:
-            return Headline(.warn, "The registry lists other name servers", "\(zone) and its registry disagree on who answers for it")
-        case .versionsDiffer:
-            return Headline(.fine, "The domain is working", "Its name servers hold different versions, which is normal just after a change")
-        case nil:
-            if servers.isEmpty { return Headline(.unknown, "Name servers couldn't be found", zone) }
-            return Headline(.fine, "The domain is working", "All \(count(servers.count, "name server")) of \(zone) answered")
+        if case .found(let r) = registration, RegistryMismatch(registry: r.nameServers, domain: servers.map(\.host)) != nil {
+            return Headline(.warn, "The registry lists other name servers", "\(zone)'s registration and its NS records don't match")
         }
+        let up = servers.count { if case .answered = $0.outcome { true } else { false } }
+        return Headline(.fine, "The domain is working", servers.isEmpty ? zone : "\(up) of \(count(servers.count, "name server")) answered")
     }
 
     public static func email(_ domain: String, route: MailRoute, reach: MailReach?, sending: SendingReading, spf: SPF?, dmarc: DMARC.Reading) -> Headline {

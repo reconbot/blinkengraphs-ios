@@ -180,15 +180,13 @@ private func table(_ txt: [String: [String]] = [:], mx: [String: [(UInt16, Strin
 }
 
 @Suite struct NameServerTests {
-    @Test func problems() {
-        func r(_ h: String, _ o: NameServerReading.Outcome) -> NameServerReading { .init(host: h, outcome: o) }
-        let a = r("a.test", .answered(ms: 1, serial: 5)), b = r("b.test", .answered(ms: 1, serial: 5))
-        #expect(NameServerProblem.find([a, b], registry: ["B.test.", "a.test"]) == [])
-        #expect(NameServerProblem.find([a, r("b.test", .silent)], registry: nil) == [.silent(["b.test"])])
-        #expect(NameServerProblem.find([r("a.test", .silent)], registry: nil) == [.noneAnswer])
-        #expect(NameServerProblem.find([a, r("b.test", .lame(ms: 1))], registry: ["a.test"])
-            == [.lame(["b.test"]), .registryDiffers(onlyRegistry: [], onlyDomain: ["b.test"])])
-        #expect(NameServerProblem.find([a, r("b.test", .answered(ms: 1, serial: 6))], registry: []) == [.versionsDiffer])
+    @Test func registryAgainstRecords() {
+        #expect(RegistryMismatch(registry: ["B.test.", "a.test"], domain: ["a.test", "b.test"]) == nil)
+        let m = RegistryMismatch(registry: ["a.test", "old.test"], domain: ["a.test", "new.test"])
+        #expect(m?.onlyRegistry == ["old.test"] && m?.onlyDomain == ["new.test"])
+        // Nothing to compare is no mismatch.
+        #expect(RegistryMismatch(registry: [], domain: ["a.test"]) == nil)
+        #expect(RegistryMismatch(registry: ["a.test"], domain: []) == nil)
     }
 }
 
@@ -227,13 +225,13 @@ private func table(_ txt: [String: [String]] = [:], mx: [String: [(UInt16, Strin
     @Test func domains() {
         func title(_ r: RegistrationReading, _ s: [NameServerReading]) -> Headline { .domain("a.test", registration: r, servers: s, now: now) }
         #expect(title(registration(days: 90), up).level == .fine)
-        #expect(title(registration(days: 90), up).note == "All 1 name server of a.test answered")
+        #expect(title(registration(days: 90), up).note == "1 of 1 name server answered")
         #expect(title(registration(days: 12), up).title == "The registration ends in 12 days")
         #expect(title(registration(days: -3), up).level == .bad)
-        // Silence from all of them is the network's as likely as theirs.
-        #expect(title(.unanswered, [.init(host: "a", outcome: .silent), .init(host: "b", outcome: .silent)]).level == .unknown)
-        #expect(title(.noRDAP, up + [.init(host: "b", outcome: .silent)]).title == "One name server isn't answering")
-        #expect(title(.missing, []).level == .unknown)
+        // A silent server is shown, not warned of.
+        #expect(title(.noRDAP, up + [.init(host: "b", outcome: .silent)]) == Headline(.fine, "The domain is working", "1 of 2 name servers answered"))
+        #expect(title(.found(Registration(nameServers: ["other.test"])), up).title == "The registry lists other name servers")
+        #expect(title(.found(Registration(nameServers: ["NS.test."])), up).level == .fine)
     }
 
     @Test func email() async {
