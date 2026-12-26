@@ -132,7 +132,7 @@ struct ForwardCard: View {
 
     var body: some View {
         if !target.isLocal {
-            Card(title: "Address", accent: palette.color("color.section.network")) {
+            Card(title: "Target address", accent: palette.color("color.section.network")) {
                 if let n = store.address?.forward?.addresses.count, n > 1 {
                     Text("\(n) addresses").font(.caption).foregroundStyle(palette.textWeak)
                 }

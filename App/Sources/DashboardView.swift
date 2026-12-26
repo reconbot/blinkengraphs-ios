@@ -3,6 +3,7 @@ import SwiftUI
 import Target
 import UIKit
 
+#if os(tvOS)
 extension Dashboard {
     /// A Public Address lookup can't reach its server offline or behind a sign-in page.
     var publicAddressBlocked: String? {
@@ -12,10 +13,11 @@ extension Dashboard {
         return nil
     }
 }
+#endif
 
 #if os(iOS)
 /// One screen around one target (ADR 0035): the target, the Verdict, the Path to it, its checks,
-/// then what tells the network's faults from the target's.
+/// then how this network reaches the internet.
 struct DashboardView: View {
     let dashboard: Dashboard
     /// `-anchor bottom` opens scrolled to the end, so screenshots can reach the Hop Traces.
@@ -59,12 +61,8 @@ struct DashboardView: View {
                         results
                         TargetLatencyCard(dashboard: dashboard, series: series)
                         if let reading = dashboard.reading { ChecksCard(reading: reading, dashboard: dashboard, series: series) }
-                        ConnectionCard(dashboard: dashboard)
-                        if !dashboard.publicFamilies.isEmpty {
-                            PublicAddressCard(readings: dashboard.publicAddress, families: dashboard.publicFamilies,
-                                              blocked: dashboard.publicAddressBlocked)
-                        }
                         ForwardCard(target: plan.target, measured: dashboard.targetAddresses, live: dashboard.live)
+                        AddressCard(dashboard: dashboard)
                         SpeedCard(dashboard: dashboard)
                         ForEach(dashboard.traces) { entry in
                             HopTraceCard(title: "to \(entry.name)",
@@ -236,7 +234,7 @@ struct VerdictBanner: View {
                     }
                 }
                 ForEach(Array(rest.enumerated()), id: \.offset) { _, f in
-                    Label(dashboard.plain(f.headline), systemImage: icon(f.severity))
+                    Label(PlainVerdict.headline(f), systemImage: icon(f.severity))
                         .font(.subheadline)
                         .foregroundStyle(palette.severity(f.severity))
                 }
@@ -301,6 +299,7 @@ func icon(_ s: Severity) -> String {
 
 // MARK: - Connection
 
+#if os(tvOS)
 struct ConnectionChips: View {
     let path: PathState
     @Environment(\.palette) private var palette
@@ -409,6 +408,7 @@ struct PublicAddressCard: View {
         if let asn { Text("AS\(asn)").font(.caption).foregroundStyle(palette.textWeak) }
     }
 }
+#endif
 
 // MARK: - Shared card chrome
 
@@ -480,7 +480,7 @@ func percent(_ loss: Double) -> String { "\(Int((loss * 100).rounded()))%" }
 #endif
 
 /// An address a tap copies, confirmed in place for a moment.
-private struct CopyableAddress: View {
+struct CopyableAddress: View {
     let address: String
     var prefix = ""
     var font: Font = .callout
@@ -500,9 +500,11 @@ private struct CopyableAddress: View {
                 copied = false
             }
         } label: {
-            Text(copied ? "Copied" : prefix + address)
-                .font(font).foregroundStyle(color).lineLimit(1).minimumScaleFactor(0.7)
-                .contentTransition(.opacity)
+            // Over the address rather than in its place: a long one is shrunk to fit, so the word
+            // alone was taller and the card grew while it showed.
+            Text(prefix + address).lineLimit(1).minimumScaleFactor(0.7).opacity(copied ? 0 : 1)
+                .overlay(alignment: .leading) { if copied { Text("Copied").lineLimit(1).fixedSize() } }
+                .font(font).foregroundStyle(color)
         }
         .buttonStyle(.plain)
         .sensoryFeedback(.success, trigger: copied) { _, now in now }
@@ -512,6 +514,7 @@ private struct CopyableAddress: View {
     }
 }
 
+#if os(tvOS)
 /// Rows of views, left to right, starting a new row when one is full.
 struct FlowLayout: Layout {
     var spacing: CGFloat
@@ -551,3 +554,4 @@ struct FlowLayout: Layout {
         return rows
     }
 }
+#endif

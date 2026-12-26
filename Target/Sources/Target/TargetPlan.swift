@@ -95,7 +95,9 @@ public struct TargetPlan: Equatable, Sendable {
             config.diagnostics.members[i].entry.intervalMs = max(own ?? 0, options.intervalMs)
             // Only the target is traced.
             let other: Probe.Family? = switch options.ipVersion { case .both: nil; case .ip4: .ip6; case .ip6: .ip4 }
-            if role == .traceIP4 || role == .traceIP6 || (other != nil && role.family == other) {
+            // Both public addresses are shown whichever version is checked.
+            let address = role == .publicIP4 || role == .publicIP6
+            if role == .traceIP4 || role == .traceIP6 || (other != nil && role.family == other && !address) {
                 config.diagnostics.members[i].entry.enabled = false
             }
         }

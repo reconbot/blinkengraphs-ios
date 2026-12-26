@@ -45,11 +45,10 @@ Details holds everything measured on the network the TV is on, Ethernet or Wi-Fi
 - **Target:** any host name, address, `host:port` or pasted link, in the box at the top. Recent targets, Cloudflare, Google and your router are one tap away ([ADR 0035](docs/adr/0035-one-target-on-iphone.md)).
 - **Verdict:** names the fault, following the spec's rules: LAN or Wi-Fi, ISP, IPv4 or IPv6 broken, DNS, ping filtering, a VPN or its exit, a captive portal, or no network at all. When your network is fine and the target isn't, it says so. Tap it for every step it checked, in order, and what each one read.
 - **Path:** your phone, your router, your provider and the target, each with its latency and loss.
-- **Checks:** ping and HTTPS over IPv4 and IPv6, DNS, and a TCP port if you give one, on one graph of the last 15 minutes. A check that has never answered says "no answer yet" and keeps trying; it counts only once it has answered.
+- **Checks:** ping and HTTPS over IPv4 and IPv6, DNS, and a TCP port if you give one, on one graph of the last 5 minutes that scrolls back through 15. A check that has never answered says "no answer yet" and keeps trying; it counts only once it has answered.
 - **Advanced:** which connection to use (automatic, Wi-Fi or cellular), how often to check, the IP version, and which checks run.
-- **Your connection:** your router, your DNS server and any sign-in page, so you can tell your network's faults from the target's.
+- **Public Address:** Wi-Fi or cellular, and the IPv4 and IPv6 addresses the internet sees. If one is missing, it says whether the network doesn't support it or the lookup failed. A DNS and an HTTPS lookup are compared, and you are told when they disagree.
 - **Hop Trace:** mtr-style, to the target, with router names, a latency graph per hop that shows where a spike began, and each run of silent hops folded into one line.
-- **Public Address:** your IPv4 and IPv6 as the internet sees them, from a DNS and an HTTPS lookup, flagged when the two disagree.
 - **Siri:** "Check the network with blinkengraphs" says the Verdict without opening the app. With the app closed it measures for about 8 s first ([ADR 0024](docs/adr/0024-verdict-live-activity-and-siri.md)).
 - **Device tests:** Settings → Debug → Device tests records real use for a report you copy and paste back ([ADR 0025](docs/adr/0025-device-tests.md)).
 - **Reports:** Settings → Debug copies or shares a plain-text report, optionally redacted, for bug reports.
@@ -75,7 +74,7 @@ Screenshots are rendered by CI from demo data on every change to `main`.
 - On iPhone and iPad, results stay in memory and are gone when the app closes.
 - HTTPS needs a certificate iOS trusts. A router or NAS that signs its own reads "no answer yet"; check it with `http://` or a TCP port.
 - No system-wide CPU or memory: iOS doesn't expose them to apps.
-- After launch or a return to the app, measurements resume after a 2 s settle, and the Verdict reads "Resuming measurements" until they do, then "Checking the network" until the first result. After a network change, Probes wait for the route to hold for 1 s, so a Wi-Fi to cellular switch isn't recorded as loss ([ADR 0013](docs/adr/0013-probes-wait-for-the-path-to-settle.md), [ADR 0015](docs/adr/0015-history-follows-spec-5.md)).
+- After launch or a return to the app, measurements resume after a 2 s settle, and the Verdict reads "Taking measurements" until the first result. After a network change, Probes wait for the route to hold for 1 s, so a Wi-Fi to cellular switch isn't recorded as loss ([ADR 0013](docs/adr/0013-probes-wait-for-the-path-to-settle.md), [ADR 0015](docs/adr/0015-history-follows-spec-5.md)).
 - iOS Local Network Privacy asks before the app sends TCP, HTTPS or DNS to the Gateway; if you decline, those Probes show as `denied`, never as loss. ICMP isn't gated, and you can change the choice in Settings > Privacy & Security > Local Network ([research](docs/research/local-network-privacy.md)).
 
 ## Network traffic
