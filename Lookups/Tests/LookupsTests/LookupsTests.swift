@@ -1,0 +1,319 @@
+import Foundation
+import Testing
+@testable import Lookups
+
+/// A resolver that knows only these TXT and MX records; `down` names never answer.
+private func table(_ txt: [String: [String]] = [:], mx: [String: [(UInt16, String)]] = [:], down: Set<String> = []) -> Ask {
+    { name, type in
+        if down.contains(name) { return .failed }
+        let records: [Record] = switch type {
+        case .txt: (txt[name] ?? []).map { Record(name: name, type: .txt, ttl: 60, value: .text($0)) }
+        case .mx: (mx[name] ?? []).map { Record(name: name, type: .mx, ttl: 60, value: .mail(preference: $0.0, host: $0.1)) }
+        default: []
+        }
+        return records.isEmpty ? .none : .records(records)
+    }
+}
+
+@Suite struct DNSMessageTests {
+    /// A reply to `www.example.com A`: a CNAME to `a.example.com` through a pointer, then its address.
+    private let reply: [UInt8] = {
+        let header: [UInt8] = [0x12, 0x34, 0x84, 0, 0, 1, 0, 2, 0, 0, 0, 0]
+        let question = DNSReply.query(id: 0, name: "www.example.com", type: .a)!.dropFirst(12)
+        let alias: [UInt8] = [0xC0, 12, 0, 5, 0, 1, 0, 0, 0, 60, 0, 4, 1, 0x61, 0xC0, 16]
+        let address: [UInt8] = [0xC0, 45, 0, 1, 0, 1, 0, 0, 0, 30, 0, 4, 192, 0, 2, 10]
+        return header + question + alias + address
+    }()
+
+    @Test func readsCompressedNames() throws {
+        let r = try #require(DNSReply(reply, id: 0x1234))
+        #expect(r.authoritative && !r.truncated && r.code == 0)
+        #expect(r.answers.map(\.value) == [.host("a.example.com"), .address("192.0.2.10")])
+        let forward = Forward("WWW.example.com.", r.answers)
+        #expect(forward.chain == ["www.example.com", "a.example.com"])
+        #expect(forward.addresses == ["192.0.2.10"] && forward.ttl == 30)
+    }
+
+    @Test func refusesWhatIsNotAWholeReply() {
+        #expect(DNSReply(reply, id: 1) == nil)
+        for n in 0..<reply.count { #expect(DNSReply(Array(reply.prefix(n)), id: 0x1234) == nil) }
+        // A name that points at itself.
+        #expect(DNSReply([0, 1, 0x80, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0xC0, 12, 0, 1, 0, 1], id: 1) == nil)
+    }
+
+    @Test func readsRecordData() {
+        func value(_ type: RecordType, _ d: [UInt8]) -> Record.Value? { Record(name: "x", type: type.rawValue, ttl: 1, data: d)?.value }
+        #expect(value(.txt, [2, 0x61, 0x62, 1, 0x63]) == .text("abc"))
+        #expect(value(.txt, [5, 0x61]) == nil)
+        #expect(value(.mx, [0, 0, 0]) == .mail(preference: 0, host: ""))
+        #expect(value(.caa, [0, 5] + Array("issueca.org".utf8)) == .issuer(tag: "issue", value: "ca.org"))
+        #expect(value(.soa, [1, 0x61, 0, 1, 0x62, 0, 0, 0, 1, 0]) == .authority(primary: "a", serial: 256))
+        #expect(value(.aaaa, [0x20, 1, 0xd, 0xb8] + [UInt8](repeating: 0, count: 11) + [1]) == .address("2001:db8::1"))
+        #expect(value(.aaaa, [UInt8](repeating: 0, count: 16)) == .address("::"))
+        // One zero group alone isn't shortened.
+        #expect(value(.aaaa, [0, 1, 0, 0, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1]) == .address("1:0:1:1:1:1:1:1"))
+    }
+
+    @Test func writesAQuery() {
+        #expect(DNSReply.query(id: 1, name: "a.b", type: .caa) == [0, 1, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 1, 0x61, 1, 0x62, 0, 1, 1, 0, 1])
+        #expect(DNSReply.query(id: 1, name: "a..b", type: .a) == nil)
+    }
+}
+
+@Suite struct SPFTests {
+    @Test func countsLookupsThroughIncludes() async {
+        let spf = await SPF.read("example.com", ask: table([
+            "example.com": ["other", "v=spf1 a mx include:_spf.one.test ip4:192.0.2.0/24 ~all"],
+            "_spf.one.test": ["v=spf1 include:two.test -all"], "two.test": ["v=spf1 ip4:198.51.100.1 -all"],
+        ]))
+        #expect(spf?.lookups == 4)
+        #expect(spf?.includes == ["_spf.one.test"])
+        #expect(spf?.rest == .softFail)
+        #expect(spf?.problems == [])
+    }
+
+    @Test func aRedirectDecidesTheRest() async {
+        let spf = await SPF.read("a.test", ask: table(["a.test": ["v=spf1 redirect=b.test"], "b.test": ["v=spf1 mx -all"]]))
+        #expect(spf?.rest == .fail)
+        #expect(spf?.lookups == 2)
+        let ignored = await SPF.read("a.test", ask: table(["a.test": ["v=spf1 redirect=b.test ?all"]]))
+        #expect(ignored?.lookups == 0 && ignored?.rest == .neutral)
+    }
+
+    @Test func findsWhatBreaksIt() async {
+        let many = "v=spf1 " + (0..<11).map { "exists:h\($0).test " }.joined() + "-all"
+        #expect(await SPF.read("a.test", ask: table(["a.test": [many]]))?.problems == [.tooManyLookups])
+        #expect(await SPF.read("a.test", ask: table(["a.test": ["v=spf1 -all", "v=spf1 ~all"]]))?.problems == [.severalRecords])
+        #expect(await SPF.read("a.test", ask: table(["a.test": ["v=spf1 include:gone.test -all"]]))?.problems == [.broken(include: "gone.test")])
+        #expect(await SPF.read("a.test", ask: table(["a.test": ["v=spf1 include:a.test -all"]]))?.problems == [.broken(include: "a.test")])
+    }
+
+    @Test func silenceIsNotAbsence() async {
+        #expect(await SPF.read("a.test", ask: table(down: ["a.test"])) == nil)
+        #expect(await SPF.read("a.test", ask: table(["a.test": ["v=spf10 -all"]]))?.record == nil)
+        let half = await SPF.read("a.test", ask: table(["a.test": ["v=spf1 include:b.test -all"]], down: ["b.test"]))
+        #expect(half?.problems == [.unanswered(name: "b.test")])
+    }
+}
+
+@Suite struct DMARCTests {
+    private func found(_ r: DMARC.Reading) -> DMARC? { if case .found(let d) = r { d } else { nil } }
+
+    @Test func readsItsOwnRecord() async {
+        let d = found(await DMARC.read("Example.com", ask: table(["_dmarc.example.com": ["v=DMARC1; p=Reject; t=y; rua=mailto:a@example.com"]])))
+        #expect(d?.policy == .reject && d?.testing == true && d?.reports == true && d?.from == "example.com")
+        // Without a policy it counts as none.
+        #expect(found(await DMARC.read("a.test", ask: table(["_dmarc.a.test": ["v=DMARC1; rua=mailto:a@a.test"]])))?.policy == DMARC.Policy.none)
+    }
+
+    @Test func aSubdomainInherits() async {
+        let d = found(await DMARC.read("mail.example.com", ask: table(["_dmarc.example.com": ["v=DMARC1; p=reject; sp=quarantine"]])))
+        #expect(d?.policy == .quarantine && d?.from == "example.com")
+        // The Organizational Domain's record goes before its public suffix's.
+        let bank = found(await DMARC.read("www.my.bank", ask: table(["_dmarc.my.bank": ["v=DMARC1; p=none"], "_dmarc.bank": ["v=DMARC1; p=reject; psd=y"]])))
+        #expect(bank?.from == "my.bank")
+        let bare = found(await DMARC.read("my.bank", ask: table(["_dmarc.bank": ["v=DMARC1; p=reject; psd=y"]])))
+        #expect(bare?.from == "bank" && bare?.policy == .reject)
+    }
+
+    @Test func missingSeveralAndSilent() async {
+        #expect(await DMARC.read("a.test", ask: table()) == .missing)
+        #expect(await DMARC.read("a.test", ask: table(["_dmarc.a.test": ["v=DMARC1; p=none", "v=DMARC1; p=reject"]])) == .several(at: "a.test"))
+        #expect(await DMARC.read("a.test", ask: table(down: ["_dmarc.a.test"])) == .unanswered)
+    }
+
+    @Test func asksAtMostEightNames() {
+        #expect(DMARC.treeWalk("mail.example.com") == ["mail.example.com", "example.com", "com"])
+        let long = DMARC.treeWalk("a.b.c.d.e.f.g.h.i.j.mail.example.com")
+        #expect(long.count == 8 && long[1] == "g.h.i.j.mail.example.com" && long.last == "com")
+    }
+}
+
+@Suite struct DKIMTests {
+    @Test func findsCommonKeys() async throws {
+        let keys = await DKIMKey.find("a.test", nonsense: "zz", ask: table([
+            "google._domainkey.a.test": ["v=DKIM1; k=rsa; p=MIGf"], "k1._domainkey.a.test": ["k=rsa; t=y:s; p="],
+            "s1._domainkey.a.test": ["hello"],
+        ]))
+        #expect(keys == [try #require(DKIMKey("google", "p=MIGf")), try #require(DKIMKey("k1", "t=y; p="))])
+        #expect(keys?.last?.revoked == true && keys?.last?.testing == true)
+    }
+
+    @Test func aWildcardIsNoKey() async {
+        let ask: Ask = { name, _ in .records([Record(name: name, type: .txt, ttl: 1, value: .text("v=DKIM1; p="))]) }
+        #expect(await DKIMKey.find("a.test", nonsense: "zz", ask: ask) == [])
+        #expect(await DKIMKey.find("a.test", nonsense: "zz") { _, _ in .failed } == nil)
+    }
+
+    @Test func selectorNames() {
+        #expect(DKIMKey.isSelector("mail-2026.eu"))
+        #expect(!DKIMKey.isSelector("") && !DKIMKey.isSelector("a b") && !DKIMKey.isSelector("a."))
+    }
+}
+
+@Suite struct MailServerTests {
+    @Test func routes() async {
+        #expect(await MailRoute.read("a.test", ask: table(mx: ["a.test": [(20, "b.a.test"), (10, "c.a.test")]]))
+            == .servers([.init(host: "c.a.test", preference: 10), .init(host: "b.a.test", preference: 20)]))
+        #expect(await MailRoute.read("a.test", ask: table(mx: ["a.test": [(0, "")]])) == .refused)
+        #expect(await MailRoute.read("a.test", ask: table()) == .itself)
+        #expect(await MailRoute.read("a.test", ask: table(down: ["a.test"])) == .unanswered)
+    }
+
+    @Test func aBlockedPortIsNotTheirFault() {
+        let up = MailServerReading.greeted(ms: 1, encrypts: true)
+        #expect(MailReach.judge([.silent, .silent], control: false) == .networkBlocks)
+        #expect(MailReach.judge([.silent, .refused], control: true) == .noneAnswer)
+        #expect(MailReach.judge([.noAddress], control: false) == .noneAnswer)
+        #expect(MailReach.judge([up, .silent], control: false) == .some(down: 1))
+        #expect(MailReach.judge([up, .turnedAway(ms: 2)], control: false) == .allAnswer)
+    }
+
+    @Test func smtpReplies() {
+        #expect(SMTPReply("220 mx.test ESMTP\r\n")?.code == 220)
+        #expect(SMTPReply("250-mx.test\r\n250-SIZE 1\r\n") == nil)
+        #expect(SMTPReply("250 mx.te") == nil)
+        #expect(SMTPReply("250-mx.test\r\n250-STARTTLS\r\n250 SIZE 1\r\n")?.offersSTARTTLS == true)
+        #expect(SMTPReply("250 STARTTLS.test\r\n")?.offersSTARTTLS == false)
+        #expect(SMTPReply("HTTP/1.1 400\r\n") == nil)
+    }
+}
+
+@Suite struct NameServerTests {
+    @Test func problems() {
+        func r(_ h: String, _ o: NameServerReading.Outcome) -> NameServerReading { .init(host: h, outcome: o) }
+        let a = r("a.test", .answered(ms: 1, serial: 5)), b = r("b.test", .answered(ms: 1, serial: 5))
+        #expect(NameServerProblem.find([a, b], registry: ["B.test.", "a.test"]) == [])
+        #expect(NameServerProblem.find([a, r("b.test", .silent)], registry: nil) == [.silent(["b.test"])])
+        #expect(NameServerProblem.find([r("a.test", .silent)], registry: nil) == [.noneAnswer])
+        #expect(NameServerProblem.find([a, r("b.test", .lame(ms: 1))], registry: ["a.test"])
+            == [.lame(["b.test"]), .registryDiffers(onlyRegistry: [], onlyDomain: ["b.test"])])
+        #expect(NameServerProblem.find([a, r("b.test", .answered(ms: 1, serial: 6))], registry: []) == [.versionsDiffer])
+    }
+}
+
+@Suite struct RegistrationTests {
+    private let day = Registration.date("2033-02-17T22:07:54Z")
+
+    @Test func rdap() throws {
+        let json = #"""
+        {"objectClassName":"domain","status":["client transfer prohibited"],
+         "entities":[{"roles":["registrant"],"vcardArray":["vcard",[["fn",{},"text","A Person"]]]},
+          {"roles":["registrar"],"vcardArray":["vcard",[["version",{},"text","4.0"],["adr",{},"text",["",""]],["fn",{},"text","Cloudflare, Inc."]]]}],
+         "events":[{"eventAction":"registration","eventDate":"2009-02-17T22:07:54Z"},{"eventAction":"expiration","eventDate":"2033-02-17T22:07:54Z"}],
+         "nameservers":[{"ldhName":"NS4.EXAMPLE.COM."},{"ldhName":"ns3.example.com"}]}
+        """#
+        let r = try #require(Registration(rdap: Data(json.utf8)))
+        #expect(r.registrar == "Cloudflare, Inc." && r.expires == day && r.registered != nil)
+        #expect(r.nameServers == ["ns3.example.com", "ns4.example.com"])
+        #expect(Registration(rdap: Data(#"{"objectClassName":"error"}"#.utf8)) == nil)
+    }
+
+    @Test func bootstrap() throws {
+        let s = try #require(RDAPServers(Data(#"{"services":[[["com"],["https://r.test/com/v1/"]],[["kg"],["http://k.test/"]]]}"#.utf8)))
+        #expect(s.url(for: "Example.com")?.absoluteString == "https://r.test/com/v1/domain/example.com")
+        #expect(s.url(for: "a.io") == nil && s.url(for: "a.kg") == nil && s.url(for: "com") == nil)
+    }
+}
+
+@Suite struct HeadlineTests {
+    private let now = Date(timeIntervalSince1970: 1_800_000_000)
+    private let up = [NameServerReading(host: "ns.test", outcome: .answered(ms: 1, serial: 1))]
+
+    private func registration(days: Double) -> RegistrationReading {
+        .found(Registration(expires: now + days * 86400))
+    }
+
+    @Test func domains() {
+        func title(_ r: RegistrationReading, _ s: [NameServerReading]) -> Headline { .domain("a.test", registration: r, servers: s, now: now) }
+        #expect(title(registration(days: 90), up).level == .fine)
+        #expect(title(registration(days: 90), up).note == "All 1 name server of a.test answered")
+        #expect(title(registration(days: 12), up).title == "The registration ends in 12 days")
+        #expect(title(registration(days: -3), up).level == .bad)
+        // Silence from all of them is the network's as likely as theirs.
+        #expect(title(.unanswered, [.init(host: "a", outcome: .silent), .init(host: "b", outcome: .silent)]).level == .unknown)
+        #expect(title(.noRDAP, up + [.init(host: "b", outcome: .silent)]).title == "One name server isn't answering")
+        #expect(title(.missing, []).level == .unknown)
+    }
+
+    @Test func email() async {
+        let spf = await SPF.read("a.test", ask: table(["a.test": ["v=spf1 -all"]]))
+        let reject = await DMARC.read("a.test", ask: table(["_dmarc.a.test": ["v=DMARC1; p=reject"]]))
+        let none = await DMARC.read("a.test", ask: table(["_dmarc.a.test": ["v=DMARC1; p=none"]]))
+        let route = MailRoute.servers([.init(host: "mx.a.test", preference: 1)])
+        func line(_ route: MailRoute, _ reach: MailReach?, _ spf: SPF?, _ dmarc: DMARC.Reading, _ sending: SendingReading = .notFound) -> Headline {
+            .email("a.test", route: route, reach: reach, sending: sending, spf: spf, dmarc: dmarc)
+        }
+        #expect(line(route, .allAnswer, spf, reject) == Headline(.fine, "Email is set up well", "a.test"))
+        #expect(line(route, .noneAnswer, spf, none).level == .bad)
+        #expect(line(route, .allAnswer, spf, none).title == "Anyone can send as this domain")
+        #expect(line(route, .networkBlocks, spf, reject).level == .unknown)
+        let smtp = SendingServer(host: "smtp.a.test", port: 465, security: .tls, source: .published)
+        #expect(line(route, .networkBlocks, spf, reject, .secure(smtp, ms: 9)).level == .fine)
+        #expect(line(route, .allAnswer, spf, reject, .badCertificate(smtp)).level == .warn)
+        #expect(line(route, .allAnswer, spf, reject, .silent(smtp)).title == "The sending server isn't answering")
+        #expect(line(.refused, nil, spf, reject).title == "Takes no email, on purpose")
+        #expect(line(route, .allAnswer, nil, reject).level == .unknown)
+        #expect(line(route, .some(down: 1), spf, reject).title == "One mail server isn't answering")
+    }
+
+    @Test func zones() async {
+        let ask: Ask = { name, type in
+            switch name {
+            // An alias into another zone.
+            case "www.a.test": .records([Record(name: "cdn.test", type: .soa, ttl: 1, value: .authority(primary: "x", serial: 1))])
+            case "a.test": .records([Record(name: "a.test", type: .soa, ttl: 1, value: .authority(primary: "x", serial: 1))])
+            case "down.b.test": .failed
+            default: .none
+            }
+        }
+        #expect(await Zone.find("WWW.a.test", ask: ask) == .zone("a.test"))
+        #expect(await Zone.find("c.test", ask: ask) == .missing)
+        #expect(await Zone.find("down.b.test", ask: ask) == .unanswered)
+    }
+}
+
+@Suite struct SendingServerTests {
+    private func ask(_ srv: [String: [(UInt16, UInt16, String)]] = [:]) -> Ask {
+        { name, _ in
+            guard let found = srv[name] else { return .none }
+            return .records(found.map { Record(name: name, type: .srv, ttl: 1, value: .service(priority: $0.0, port: $0.1, host: $0.2)) })
+        }
+    }
+
+    private func names(_ servers: [SendingServer]) -> [String] { servers.map { "\($0.host):\($0.port)" } }
+
+    @Test func whatTheDomainPublishesComesFirst() async {
+        let route = MailRoute.servers([.init(host: "aspmx.l.google.com", preference: 1)])
+        let found = await SendingServer.candidates("a.test", route: route, ask: ask([
+            "_submission._tcp.a.test": [(1, 587, "out.a.test")], "_submissions._tcp.a.test": [(5, 465, "b.a.test"), (1, 465, "a.a.test")],
+        ]))
+        #expect(names(found) == ["a.a.test:465", "b.a.test:465", "out.a.test:587"])
+        #expect(await SendingServer.candidates("a.test", route: route, ask: ask(["_submission._tcp.a.test": [(0, 0, "")]])).isEmpty)
+    }
+
+    @Test func thenTheProvidersThenGuesses() async {
+        func found(_ mx: String) async -> [String] {
+            names(await SendingServer.candidates("a.test", route: .servers([.init(host: mx, preference: 1)]), ask: ask()))
+        }
+        #expect(await found("a-test.mail.protection.outlook.com") == ["smtp.office365.com:587"])
+        #expect(await found("aspmx.l.google.com") == ["smtp.gmail.com:465", "smtp.gmail.com:587"])
+        #expect(await found("mx.notgoogle.test").first == "smtp.a.test:465")
+        #expect(await found("mx.a.test").suffix(2) == ["mx.a.test:465", "mx.a.test:587"])
+    }
+
+    @Test func aGuessIsNeverBlamed() async {
+        let guess = SendingServer(host: "g", port: 465, security: .tls, source: .guess)
+        let known = SendingServer(host: "k", port: 465, security: .tls, source: .provider)
+        let other = SendingServer(host: "k", port: 587, security: .startTLS, source: .provider)
+        #expect(await SendingReading.first(of: [guess]) { .badCertificate($0) } == .notFound)
+        #expect(await SendingReading.first(of: [known, other]) { .silent($0) } == .silent(known))
+        #expect(await SendingReading.first(of: [known, other]) { $0 == known ? .silent($0) : .secure($0, ms: 1) } == .secure(other, ms: 1))
+        #expect(await SendingReading.first(of: [known, other]) { $0 == known ? .silent($0) : .noTLS($0) } == .noTLS(other))
+        #expect(await SendingReading.first(of: []) { .silent($0) } == SendingReading.none)
+    }
+
+    @Test func readsSRV() {
+        #expect(Record(name: "x", type: 33, ttl: 1, data: [0, 1, 0, 2, 1, 0xD1, 1, 0x61, 0])?.value == .service(priority: 1, port: 465, host: "a"))
+    }
+}

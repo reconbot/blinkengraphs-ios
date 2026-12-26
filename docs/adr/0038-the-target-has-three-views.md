@@ -1,0 +1,20 @@
+# 38. The target has three views: Connection, Domain and Email
+
+**Status:** accepted; builds on [ADR 0035](0035-one-target-on-iphone.md). iPhone and iPad only.
+
+The owner wanted diagnostics about the target itself, not the way to it, with [MXToolbox](https://mxtoolbox.com) as the model: forward and reverse DNS, registration, name servers, SPF, DMARC, DKIM, the mail servers and a speed test.
+
+- **Three views under the one target box, not a tab bar.** Every lookup is about the same target, so it is typed once. Each view opens with one line, as the Connection opens with the Verdict.
+- **The target's addresses are on the Connection view**: its aliases, every address, each one's reverse name, and which ones the checks go to. A name with several addresses is measured at one per IP version.
+- **Lookups run once, when their view is opened** for a target, and again when pulled down. They take no part in the Verdict.
+- **Silence is never read as absence.** A lookup that went unanswered says so; "No record" needs an answer.
+- **Registration is RDAP only**, from the registry [IANA lists](https://data.iana.org/rdap/dns.json). The owner chose to leave whois out. IANA lists no server for .io, .de, .us or .co (December 2026), and the app says so. The registrant is not shown.
+- **Name servers are asked directly** for the zone's SOA over UDP. When none answers, the network is the likelier cause, since the system's resolver found the domain, so none is blamed.
+- **Sending is tested over TLS, on 465 and then 587** ([RFC 8314](https://www.rfc-editor.org/rfc/rfc8314.html)), up to where a password would be sent. The server is seldom the MX. It is the one the domain publishes in SRV records, else the one Microsoft or Google documents for its customers, else a guess at `smtp.` and `mail.`. A guess that fails is "not found", never a fault.
+- **Receiving is tested on port 25**, the only port mail between servers uses. Many networks block it, so when no MX answers, the app tries a mail server known to be up (Cloudflare Email Routing's). If that is silent too, the network is named, not the domain.
+- **DKIM selectors can't be listed**, so common ones are tried and one can be typed. Finding none is not a fault. A made-up selector is asked first, since a wildcard record would answer for every one.
+- **DMARC follows [RFC 9989](https://datatracker.ietf.org/doc/rfc9989/)**, which walks up the DNS tree and needs no Public Suffix List.
+
+`Lookups/` is a Swift package with no UI and no sockets, so what the records mean is tested on Linux. `LookupSockets` sends. Mail runs over `URLSessionStreamTask`, since [Network.framework can't start TLS on an open connection](https://developer.apple.com/forums/thread/109149).
+
+Limits: lookups leave by the default route, whatever connection Advanced names. Blocklists aren't checked. A zone larger than a datagram's SOA answer isn't retried over TCP.
