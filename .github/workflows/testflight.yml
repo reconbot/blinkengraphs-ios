@@ -138,10 +138,12 @@ jobs:
           GH_REPO: ${{ github.repository }}
           TAG: ${{ inputs.tag }}
         run: |
-          # The release's notes without the screenshots, link targets and commit hashes.
+          # The release's notes without the screenshots, link targets and commit hashes, or symbols:
+          # App Store Connect refused 5.0.0's note for release-please's warning sign.
           gh release view "$TAG" --json body --jq .body > body.md
           sed -e '/<!-- screenshots -->/,$d' body.md \
-            | sed -E -e 's/ \(\[[0-9a-f]{7}\]\([^)]*\)\)//g' -e 's/\[([^]]*)\]\([^)]*\)/\1/g' -e 's/^#+ //' \
+            | perl -CSD -pe 's/[\p{So}\x{FE0F}\x{200D}]//g' \
+            | sed -E -e 's/ \(\[[0-9a-f]{7}\]\([^)]*\)\)//g' -e 's/\[([^]]*)\]\([^)]*\)/\1/g' -e 's/^#+ +//' \
             | cat -s > notes.txt
           cat notes.txt
       # Waits for Apple to process the build, which can take most of an hour.
