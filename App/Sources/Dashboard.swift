@@ -41,7 +41,16 @@ struct Dashboard: Sendable {
 
     /// A Probe's stats window: `max(recent_window_s, 3 × interval)` (spec rules/probe-stats.md).
     func windowSeconds(_ probe: Probe) -> Double {
-        let recent = Double(SpecResources.defaults.history.recentWindowS)
+        windowSeconds(probe, recent: SpecResources.defaults.history.recentWindowS)
+    }
+
+    /// The shorter window its latency reads, from `latency_window_s`.
+    func latencySeconds(_ probe: Probe) -> Double {
+        windowSeconds(probe, recent: SpecResources.defaults.history.latencyWindowS)
+    }
+
+    private func windowSeconds(_ probe: Probe, recent: Int) -> Double {
+        let recent = Double(recent)
         return schedule.first { $0.probe == probe }?.windowSeconds(recent: recent) ?? recent
     }
 

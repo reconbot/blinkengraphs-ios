@@ -181,7 +181,7 @@ struct SettingsView: View {
         } header: {
             Text("Look")
         } footer: {
-            Text("Graph values: what a point shows when it covers several samples. Card values: the latency on each Probe's card. The Verdict always uses the median.")
+            Text("Graph values: what a point shows when it covers several samples. Card values: the latency on each Probe's card. The Verdict and the Path always use p95 of the last 10 seconds.")
         }
     }
 

@@ -59,7 +59,7 @@ Screenshots are rendered by CI from demo data on every change to `main`.
 ## Settings
 
 - **Probes:** a Probe is a URL, such as `icmp://1.1.1.1`, `tcp://example.com:443`, `dns://9.9.9.9`, `https://example.com/` or `trace://example.com`. Diagnostics holds the Probes the Verdict reads: each can be changed or switched off, not removed, and switching Diagnostics off leaves no Verdict. Your own Probes go in the Default group ([ADR 0019](docs/adr/0019-spec-10-probes-as-urls-on-the-shared-kit.md)). Reset returns to the spec's defaults.
-- **Graph values** and **Card values:** p50, p95, p99, average or maximum, for the graph lines and the latency on each card. The Verdict always uses the median.
+- **Graph values** and **Card values:** p50, p95, p99, average or maximum, for the graph lines and the latency on each card. The Verdict and the Path always use p95 of the last 10 seconds.
 - **Measure cellular while on Wi-Fi:** off by default, since it spends your data plan while the app is open.
 - **Appearance:** System, Light or Dark. **Light Theme** and **Dark Theme** pick the colors and graph style for each.
 
