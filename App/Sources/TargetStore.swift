@@ -66,7 +66,7 @@ extension Dashboard {
         layout = plan.layout(schedule)
         #else
         // Details lists the target's checks apart from the person's own Probes.
-        layout.entries.removeAll { e in e.role == nil && plan.items.contains { $0.probe == e.probe } }
+        layout = plan.details(layout, diagnostics: SpecResources.defaults.diagnostics)
         #endif
         let raw = history?.raw ?? [:]
         let reading = TargetReading(plan, stats: stats, notSent: notSent) { probe in
@@ -74,7 +74,7 @@ extension Dashboard {
         }
         self.reading = reading
         targetShown = judge.judge(reading, state: state, findings: findings, clock: clock, timing: SpecResources.defaults.verdict)
-        findings = PlainVerdict.relevant(findings, to: plan.target)
+        findings = PlainVerdict.relevant(findings)
         if case .fault(let fault) = targetShown {
             findings = ([fault] + findings.filter { $0.rule != nil }).sorted { $0.severity < $1.severity }
         }
@@ -149,8 +149,6 @@ extension Dashboard {
         return AddressField(publicAddress[family], supported: family == .ipv4 ? path.ipv4 : path.ipv6, blocked: blocked)
     }
 
-    /// The Probe that stands for a Diagnostics role, with its stats.
-    func stats(_ role: Role) -> ProbeStats? {
-        layout.entries.first { $0.role == role }.flatMap { stats[$0.probe] }
-    }
+    /// The stats the Verdict read for a Diagnostics role.
+    func stats(_ role: Role) -> ProbeStats? { judged[role] }
 }

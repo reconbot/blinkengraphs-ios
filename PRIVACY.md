@@ -14,6 +14,7 @@ blinkengraphs tests your network by sending small requests while it is measuring
 
 - Your router, with pings.
 - Cloudflare, with pings, web requests and DNS lookups that measure your connection, check for a Wi-Fi sign-in page, and find your public IP address. The hosts are 1.1.1.1, 2606:4700:4700::1111, cp.cloudflare.com, ns3.cloudflare.com, ipv4.icanhazip.com and ipv6.icanhazip.com.
+- Quad9 (9.9.9.9 and 2620:fe::fe) and OpenDNS, run by Cisco (208.67.222.222 and 2620:119:35::35), with pings and web requests that show whether your internet works. The app uses two of Cloudflare, Quad9 and OpenDNS for this, and leaves out the one you are checking.
 - Your DNS resolver, usually run by your internet provider, with lookups of the hosts above, of random names under microsoft.com that test it, of the host you check, and of the names of routers on the way to it.
 - The routers between you and the host you check, which answer the pings that trace the route.
 
@@ -21,7 +22,7 @@ On iPhone and iPad you choose the host to check in the box at the top. The app s
 
 On Apple TV you choose the host under Target in Settings, and it gets the same checks while the app is open. If you press Test speed, the app downloads up to 200 MB from Cloudflare (speed.cloudflare.com) to measure your connection. It sends no result anywhere. If you add your own checks, called Probes, the app also contacts the hosts you enter.
 
-Cloudflare handles what it receives under its own policies: https://www.cloudflare.com/privacypolicy/ and, for 1.1.1.1, https://developers.cloudflare.com/1.1.1.1/privacy/public-dns-resolver/
+Cloudflare handles what it receives under its own policies: https://www.cloudflare.com/privacypolicy/ and, for 1.1.1.1, https://developers.cloudflare.com/1.1.1.1/privacy/public-dns-resolver/ Quad9's policy is https://quad9.net/privacy/policy and Cisco's is https://www.cisco.com/c/en/us/about/legal/privacy-full.html
 
 ## What stays on your device
 
@@ -47,7 +48,7 @@ The developer uses this data only to fix and improve the app, and does not sell 
 
 ## Your choices
 
-- On iPhone and iPad, choose the host and which checks it gets under Advanced. The checks of Cloudflare that judge your connection keep running while the app is open.
+- On iPhone and iPad, choose the host and which checks it gets under Advanced. The checks of Cloudflare, Quad9 and OpenDNS that judge your connection keep running while the app is open.
 - On Apple TV, change or switch off any of the built-in checks in Settings, or switch off Diagnostics to stop them all. Change the host under Target.
 - Decline Local Network access, or change it later in iOS Settings, Privacy & Security, Local Network. The app still works, but some checks of devices on your own network will not run.
 - Delete the app to delete everything it stored on the device. Clear diagnostics in Settings deletes saved crash and hang reports. Copies in your backups follow your backup settings.

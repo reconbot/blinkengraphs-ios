@@ -7,22 +7,19 @@ private func finding(_ rule: Rule, _ domain: FaultDomain, _ headline: String) ->
 }
 
 @Suite struct PlainVerdictTests {
-    private let shop = PingTarget("shop.example.com")!
-    private let cloudflare = finding(.remoteLoss, .remote, "icmp://1.1.1.1 losing 5%, icmp://[2606:4700:4700::1111] fine: problem is on their side")
+    private let reference = finding(.remoteLoss, .remote, "icmp://1.1.1.1 losing 5%, icmp://[2606:4700:4700::1111] fine: problem is on their side")
     private let isp = finding(.ispLoss, .isp, "Gateway OK, https://[2606:4700:4700::1111]/ losing 28%: ISP problem")
 
-    @Test func cloudflaresOwnLossIsNewsOnlyWhenItIsTheTarget() {
-        #expect(PlainVerdict.relevant([cloudflare], to: shop) == [.allClear])
-        #expect(PlainVerdict.relevant([cloudflare], to: .cloudflare) == [cloudflare])
-        #expect(PlainVerdict.relevant([isp, cloudflare], to: shop) == [isp])
-        #expect(PlainVerdict.relevant([.allClear], to: shop) == [.allClear])
+    @Test func aReferencesOwnLossIsNoNews() {
+        #expect(PlainVerdict.relevant([reference]) == [.allClear])
+        #expect(PlainVerdict.relevant([isp, reference]) == [isp])
+        #expect(PlainVerdict.relevant([.allClear]) == [.allClear])
     }
 
     @Test func headlinesNameNoAddress() {
         #expect(PlainVerdict.headline(isp) == "Your provider is losing 28% of packets")
         #expect(PlainVerdict.headline(finding(.ispLoss, .vpn, "icmp://1.1.1.1 losing 9% through VPN: VPN or its exit problem"))
             == "Your VPN is losing 9% of packets")
-        #expect(PlainVerdict.headline(cloudflare) == "Cloudflare is losing 5% of packets")
         #expect(PlainVerdict.headline(finding(.lanUnstable, .lan, "Local network unstable: gateway losing 12%"))
             == "Losing 12% of packets on the way to your router")
         #expect(PlainVerdict.headline(finding(.dns, .dns, "Your DNS server is slow (310 ms); dns://1.1.1.1 answers fine"))
