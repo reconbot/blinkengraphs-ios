@@ -18,8 +18,7 @@ final class TargetStore {
     var isDefault: Bool { target == .cloudflare && options == TargetOptions() && recents == Recents() }
 
     private init() {
-        // Also settable at launch: `-target example.com`. Only iPhone and iPad store it: on Apple TV
-        // "What isn't working?" is asked afresh each time (ADR 0036).
+        // Also settable at launch: `-target example.com`.
         target = UserDefaults.standard.string(forKey: Key.target).flatMap { PingTarget($0) } ?? .cloudflare
         options = Self.load(Key.options) ?? TargetOptions()
         recents = Self.load(Key.recents) ?? Recents()
@@ -27,13 +26,8 @@ final class TargetStore {
 
     func use(_ new: PingTarget) {
         target = new
-        #if os(iOS)
-        UserDefaults.standard.set(new.text, forKey: Key.target)
-        #else
-        // It has a button of its own.
-        if new == .cloudflare { return }
-        #endif
         recents.use(new)
+        UserDefaults.standard.set(new.text, forKey: Key.target)
         Self.save(recents, Key.recents)
     }
 
@@ -92,19 +86,22 @@ extension Dashboard {
         if let plan { d.layout = plan.layout(schedule) }
         return d
     }
+    #endif
 
     /// Why the internet isn't working, in plain words (ADR 0036). Nil until something was read.
-    var answer: Answer? {
+    @MainActor var answer: Answer? {
         guard let reading else { return nil }
-        let connection: Answer.Connection = switch path.link.kindName {
+        return Answer(state: state, findings: findings, shown: targetShown, reading: reading, device: Platform.deviceName,
+                      connection: connection, stats: stats)
+    }
+
+    var connection: Answer.Connection {
+        switch path.link.kindName {
         case "Wi-Fi": .wifi
         case "Ethernet": .ethernet
         default: .other
         }
-        return Answer(state: state, findings: findings, shown: targetShown, reading: reading, device: Platform.deviceName,
-                      connection: connection, stats: stats)
     }
-    #endif
 
     /// The connection the checks go out on, as a person calls it.
     var connectionName: String? {

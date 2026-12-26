@@ -81,7 +81,7 @@ private func answer(_ target: String = "shop.example.com", router: Double? = 0, 
     @Test func workingSaysWhatIsNotMeasured() {
         let a = answer()
         #expect(a.severity == .ok)
-        #expect(a.reason == "shop.example.com answers in 20 ms. This checks that data gets through, not how fast it is.")
+        #expect(a.reason == "shop.example.com answers in 20 ms. That shows data gets through, not how fast.")
         #expect(answer("Cloudflare").reason.hasPrefix("The internet answers"))
     }
 

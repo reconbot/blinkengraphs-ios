@@ -10,6 +10,8 @@ public struct Answer: Equatable, Sendable {
     public var reason: String
     /// Nil where there is nothing the person can do.
     public var advice: String?
+    /// What was measured, where `reason` goes on to say what wasn't.
+    var evidence = ""
     /// A second fault that fixing the first won't cure.
     public var also: String?
 
@@ -176,10 +178,12 @@ private struct Words {
     /// Says what it doesn't measure: a stream can still stutter on a slow connection that loses nothing.
     func fine(_ stats: ProbeStats?) -> Answer {
         let answered = stats?.rttMs.map { "\(subject) answers in \(RTT.display($0)) ms" } ?? "\(subject) answers"
-        let advice = target == .cloudflare ? "If video still stutters, run a speed test on a phone on this network. If one site has trouble, check it above."
+        let advice = target == .cloudflare ? "If video still stutters, press Test speed. If one site has trouble, set it as the target in Settings."
             : "If \(target.name) still has trouble, close its app and open it again."
-        return Answer(.ok, target.isLocal ? "\(target.name) is working" : "Your internet is working",
-                      "\(answered). This checks that data gets through, not how fast it is.",
+        var a = Answer(.ok, target.isLocal ? "\(target.name) is working" : "Your internet is working",
+                      "\(answered). That shows data gets through, not how fast.",
                       try: advice)
+        a.evidence = "\(answered)."
+        return a
     }
 }

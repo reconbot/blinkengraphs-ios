@@ -68,7 +68,14 @@ struct SettingsView: View {
             Form {
                 Group {
                     #if os(tvOS)
-                    if !probesFirst { look }
+                    if !probesFirst {
+                        Section {
+                            NavigationLink { TargetList() } label: {
+                                LabeledContent("Target", value: TargetStore.shared.target.name)
+                            }
+                        }
+                        look
+                    }
                     #else
                     look
                     #endif
@@ -100,7 +107,7 @@ struct SettingsView: View {
                         LabeledContent("Spec", value: SpecResources.specVersion)
                         #if os(tvOS)
                         NavigationLink("Privacy Policy") { PrivacyPolicyView() }
-                        Button("Reset Probes and recent sites", role: .destructive) {
+                        Button("Reset target, recents and Probes", role: .destructive) {
                             probes = ""
                             TargetStore.shared.reset()
                         }

@@ -134,6 +134,7 @@ final class Monitor {
         startedAt = nil
         FieldTest.shared.measuring(started: false, settle: settle)
         judging?.cancel()
+        SpeedTest.shared.cancel()
         pathWatcher?.stop()
         pathWatcher = nil
         linkWatcher?.stop()

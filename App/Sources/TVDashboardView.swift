@@ -12,7 +12,7 @@ struct DashboardView: View {
     @State private var cover: Cover?
 
     enum Cover: Identifiable {
-        case details, settings, other
+        case details, settings
         var id: Self { self }
     }
 
@@ -25,32 +25,31 @@ struct DashboardView: View {
         _cover = State(initialValue: cover)
     }
 
-    private var store: TargetStore { .shared }
-    private var target: PingTarget { dashboard.plan?.target ?? store.target }
-
     var body: some View {
         let around = dashboard.aroundTarget
         // A check that has never answered has no line to draw.
         let series = Series.all(around, range: .fifteenMinutes, palette: palette, aggregate: .p95)
             .filter { s in s.points.contains { $0.value != nil } }
-        VStack(alignment: .leading, spacing: 36) {
-            choices
-            HStack(alignment: .top, spacing: 40) {
-                VStack(alignment: .leading, spacing: 32) {
-                    if let answer = dashboard.answer { AnswerText(answer: answer) }
-                    TargetLatencyCard(dashboard: around, series: series, chartHeight: nil)
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                VStack(alignment: .trailing, spacing: 32) {
-                    PathColumn(dashboard: around)
-                    Spacer(minLength: 0)
-                    Button("Details", systemImage: "list.bullet") { cover = .details }
-                        .buttonStyle(ChromeButtonStyle())
-                }
-                .frame(width: 660)
+        HStack(alignment: .top, spacing: 40) {
+            VStack(alignment: .leading, spacing: 32) {
+                if let answer = SpeedTest.shared.answer(dashboard) { AnswerText(answer: answer) }
+                TargetLatencyCard(dashboard: around, series: series, chartHeight: nil)
             }
-            // The remote finds Details from any button above it, not only the one over it.
-            .focusSection()
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            VStack(alignment: .trailing, spacing: 32) {
+                PathColumn(dashboard: around)
+                SpeedCard(dashboard: dashboard)
+                Spacer(minLength: 0)
+                HStack(spacing: 16) {
+                    Button("Test speed", systemImage: "gauge.with.needle") { SpeedTest.shared.start { Monitor.shared.dashboard } }
+                    Button("Details", systemImage: "list.bullet") { cover = .details }
+                    Button { cover = .settings } label: { Image(systemName: "gearshape") }
+                        .accessibilityLabel("Settings")
+                }
+                .buttonStyle(ChromeButtonStyle())
+                .lineLimit(1)
+            }
+            .frame(width: 660)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(palette.background.ignoresSafeArea())
@@ -60,48 +59,8 @@ struct DashboardView: View {
             switch cover {
             case .details: DetailsView(dashboard: dashboard)
             case .settings: SettingsView(opening: settingsPath.first).background(palette.background.ignoresSafeArea())
-            case .other: OtherTarget(recents: store.recents) { use($0) }
             }
         }
-        .task(id: store.target) { await letGo() }
-    }
-
-    private var choices: some View {
-        HStack(spacing: 14) {
-            Text("What isn't working?").font(.callout).foregroundStyle(palette.textWeak).lineLimit(1).fixedSize()
-                .padding(.trailing, 8)
-            choice("The internet", .cloudflare).fixedSize()
-            // The one checked now leads them, since picking it put it first.
-            ForEach(store.recents.used.prefix(2), id: \.self) { choice($0.name, $0) }
-            if target != .cloudflare, !store.recents.used.prefix(2).contains(target) { choice(target.name, target) }
-            Button("Check a site…") { cover = .other }
-                .buttonStyle(ChromeButtonStyle())
-                .fixedSize()
-            Spacer(minLength: 0)
-            Button { cover = .settings } label: { Image(systemName: "gearshape") }
-                .buttonStyle(ChromeButtonStyle())
-                .accessibilityLabel("Settings")
-        }
-        .focusSection()
-    }
-
-    private func choice(_ name: String, _ choice: PingTarget) -> some View {
-        Button(name) { use(choice) }
-            .buttonStyle(ChromeButtonStyle(chosen: target == choice))
-            .lineLimit(1).truncationMode(.middle)
-            .accessibilityAddTraits(target == choice ? .isSelected : [])
-    }
-
-    private func use(_ target: PingTarget) {
-        withAnimation(.smooth) { store.use(target) }
-    }
-
-    /// The app can be left up for days, and a site shouldn't be asked every second for all of
-    /// them because someone once wondered about it.
-    private func letGo() async {
-        guard dashboard.live, store.target != .cloudflare else { return }
-        try? await Task.sleep(for: .seconds(30 * 60))
-        if !Task.isCancelled { use(.cloudflare) }
     }
 }
 
@@ -130,51 +89,54 @@ private struct AnswerText: View {
     }
 }
 
-/// Any other site or device: typed, or used before.
-struct OtherTarget: View {
-    let recents: Recents
-    let use: (PingTarget) -> Void
+/// The target, in Settings: Cloudflare, or any site or device typed or used before.
+struct TargetList: View {
     @State private var text = ""
     @State private var refused = false
     @Environment(\.dismiss) private var dismiss
     @Environment(\.palette) private var palette
 
+    private var store: TargetStore { .shared }
+
     var body: some View {
-        NavigationStack {
-            Form {
-                Section {
-                    TextField("Site or address, such as example.com", text: $text)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                        .keyboardType(.URL)
-                        .onChange(of: text) { refused = false }
-                        .onSubmit {
-                            guard !text.isEmpty else { return }
-                            if let read = PingTarget(text) { pick(read) } else { refused = true }
+        Form {
+            Section {
+                TextField("Site or address, such as example.com", text: $text)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .keyboardType(.URL)
+                    .onChange(of: text) { refused = false }
+                    .onSubmit {
+                        guard !text.isEmpty else { return }
+                        if let read = PingTarget(text) { pick(read) } else { refused = true }
+                    }
+            } footer: {
+                Text(refused ? "That isn't a name, an address or a link." : "The checks go here. Cloudflare suits finding a fault in your own connection.")
+            }
+            Section("Or pick one") {
+                ForEach(store.recents.list, id: \.self) { target in
+                    Button { pick(target) } label: {
+                        HStack(spacing: 24) {
+                            Text(target.name)
+                            Spacer()
+                            if target.name != target.host, target != .router { Text(target.host).foregroundStyle(.secondary) }
+                            if target == store.target { Image(systemName: "checkmark") }
                         }
-                } footer: {
-                    if refused { Text("That isn't a name, an address or a link.") }
-                }
-                Section("Or pick one") {
-                    ForEach(recents.list.filter { $0 != .cloudflare }, id: \.self) { target in
-                        Button { pick(target) } label: {
-                            LabeledContent(target.name, value: target.name == target.host || target == .router ? "" : target.host)
-                        }
-                        .contextMenu {
-                            if recents.used.contains(target) {
-                                Button("Remove", systemImage: "trash", role: .destructive) { TargetStore.shared.forget(target) }
-                            }
+                    }
+                    .contextMenu {
+                        if store.recents.used.contains(target) {
+                            Button("Remove", systemImage: "trash", role: .destructive) { store.forget(target) }
                         }
                     }
                 }
             }
-            .navigationTitle("Check a site")
         }
+        .navigationTitle("Target")
         .background(palette.background.ignoresSafeArea())
     }
 
     private func pick(_ target: PingTarget) {
-        use(target)
+        store.use(target)
         dismiss()
     }
 }
@@ -274,14 +236,10 @@ struct DetailsView: View {
 /// A button drawn in the Theme's colors, focused or not. The system styles drew it blank: on a
 /// device the focused fill and the label took the same color.
 private struct ChromeButtonStyle: ButtonStyle {
-    /// The one in use among several.
-    var chosen = false
-
-    func makeBody(configuration: Configuration) -> some View { Chrome(configuration: configuration, chosen: chosen) }
+    func makeBody(configuration: Configuration) -> some View { Chrome(configuration: configuration) }
 
     private struct Chrome: View {
         let configuration: Configuration
-        let chosen: Bool
         @Environment(\.isFocused) private var focused
         @Environment(\.palette) private var palette
 
@@ -291,7 +249,6 @@ private struct ChromeButtonStyle: ButtonStyle {
                 .foregroundStyle(focused ? palette.background : palette.text)
                 .padding(.horizontal, 26).padding(.vertical, 14)
                 .background(Capsule().fill(focused ? palette.text : palette.card))
-                .overlay { Capsule().strokeBorder(palette.accent, lineWidth: chosen && !focused ? 4 : 0) }
                 .scaleEffect(focused ? 1.06 : configuration.isPressed ? 0.97 : 1)
                 .animation(.smooth(duration: 0.2), value: focused)
         }

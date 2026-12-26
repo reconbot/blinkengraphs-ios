@@ -16,8 +16,8 @@ final class ScreenshotRun {
         #if os(tvOS)
         /// Everything measured, behind the answer.
         case details
-        /// Typing a target, or picking a recent one.
-        case other
+        /// The target's list in Settings.
+        case target
         case probes
         /// A Diagnostics member's editor.
         case member(Role)
@@ -53,6 +53,8 @@ final class ScreenshotRun {
         var hopsRead: Int?
         /// Seconds since a Pause ended, so the chart shows its band.
         var resumed: Double?
+        /// A speed test finished two minutes ago, at this many Mbps.
+        var mbps: Double?
     }
 
     static var requested: Bool { UserDefaults.standard.bool(forKey: "capture") }
@@ -76,6 +78,9 @@ final class ScreenshotRun {
             let look = dark ? "dark" : "light"
             for demo in [Demo.wifiLoss, .ispLoss, .wifi, .offline, .captive, .vpn, .checking, .lanAndISP, .targetDown, .targetWaiting] {
                 out.append(Shot(name: "\(demo.rawValue)-\(look)", demo: demo, dark: dark, bottom: false, range: .fifteenMinutes))
+            }
+            for (name, mbps) in [("speed-slow", 3.4), ("speed-fast", 94)] {
+                out.append(Shot(name: "\(name)-\(look)", demo: .wifi, dark: dark, bottom: false, range: .fifteenMinutes, mbps: mbps))
             }
             for bottom in [false, true] {
                 out.append(Shot(name: "details-isp-loss-\(look)-\(bottom ? "bottom" : "top")", demo: .ispLoss, dark: dark, bottom: bottom,
@@ -120,7 +125,7 @@ final class ScreenshotRun {
         #else
         // A Diagnostics member, and a new Probe typed as a bare host so the suggestions show.
         let screens: [(String, Screen)] = [
-            ("settings", .settings), ("probes", .probes), ("other", .other),
+            ("settings", .settings), ("probes", .probes), ("target", .target),
             ("probe-edit", .member(.httpsIP4)), ("probe-new", .newProbe("example.com")),
             ("probe-trace-via", .newProbe("trace://1.1.1.1?via=\(Platform.adapters[1].rawValue)")),
         ]
@@ -174,6 +179,11 @@ final class ScreenshotRun {
                 UserDefaults.standard.set(shot.theme ?? Theme.builtIn, forKey: key)
             }
             dashboard = shot.demo.dashboard(resumed: shot.resumed)
+            SpeedTest.shared.preview(shot.mbps.map { mbps in
+                let end = dashboard.now - 120
+                return Speed(mbps: mbps, began: end - 8, at: end, link: dashboard.path.link,
+                             pings: [ProbeResult(at: end - 20, rttMs: 4), ProbeResult(at: end - 4, rttMs: mbps < 8 ? 212 : 9)])
+            })
             window?.overrideUserInterfaceStyle = shot.dark ? .dark : .light
             #if os(tvOS)
             let presents = switch shot.screen {
@@ -229,7 +239,7 @@ struct ShotView: View {
         #else
         case .dashboard: DashboardView(dashboard: run.dashboard)
         case .details: DetailsView(dashboard: run.dashboard, anchorBottom: run.current?.bottom ?? false)
-        case .other: OtherTarget(recents: Recents()) { _ in }
+        case .target: NavigationStack { TargetList() }
         case .settings: SettingsView()
         case .probes: SettingsView(probesFirst: true)
         case .member(let role):
