@@ -827,7 +827,7 @@ struct HopLatencyGraph: View {
 
     var body: some View {
         let style = palette.style, weak = palette.textWeak
-        let rtts = rtts, motion = motion, window = window, color = color, age = age, scale = Platform.textScale
+        let rtts = rtts, motion = motion, window = window, color = color, age = age, filled = filled, scale = Platform.textScale
         // Half a pixel a frame at one sweep a second, on the widest phone.
         EasedScale(top: top) { top in
             TimelineView(.animation(minimumInterval: 1.0 / 30, paused: motion == nil)) { @Sendable context in
