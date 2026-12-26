@@ -24,6 +24,11 @@ on:
 permissions:
   contents: read
 
+# A newer push to a pull request supersedes its archive check. A release's upload is never cancelled.
+concurrency:
+  group: testflight-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   # Refuses anything but a published release: a branch, a commit, a bare tag, the rolling main-latest.
   release:
