@@ -185,9 +185,34 @@ struct SpeedCard: View {
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityElement(children: .combine)
+            #if os(iOS)
+            button
+            #endif
         }
-        .accessibilityElement(children: .combine)
     }
+
+    #if os(iOS)
+    @State private var asking = false
+
+    /// Apple TV has its own, in the row the remote moves along.
+    private var button: some View {
+        Button {
+            if test.isRunning { test.cancel() } else if dashboard.path.expensive { asking = true } else { start() }
+        } label: {
+            Text(test.isRunning ? "Stop" : "Test speed").font(.subheadline.weight(.semibold)).frame(maxWidth: .infinity, minHeight: 32)
+        }
+        .buttonStyle(.bordered)
+        .disabled(!dashboard.path.satisfied && !test.isRunning)
+        .confirmationDialog("Use mobile data?", isPresented: $asking, titleVisibility: .visible) {
+            Button("Test speed") { start() }
+        } message: {
+            Text("This connection is metered. The test can use up to \(SpeedTest.byteLimit / 1_000_000) MB.")
+        }
+    }
+
+    private func start() { test.start { Monitor.shared.dashboard } }
+    #endif
 
     private func figure(_ text: String, _ color: Color) -> some View {
         Text(text).font(.system(.title2, design: palette.design, weight: .bold)).monospacedDigit().foregroundStyle(color)

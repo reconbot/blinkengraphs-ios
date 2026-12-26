@@ -19,7 +19,19 @@ blinkengraphs tests your network by sending small requests while it is measuring
 
 On iPhone and iPad you choose the host to check in the box at the top. The app sends it pings, web requests, DNS lookups and, if you give a port, a connection to that port. If you paste a link, only its host and port are used; the rest is dropped. Until you choose another, the host is Cloudflare. The app also offers your router and Google (8.8.8.8 and 2001:4860:4860::8888), and contacts Google only if you pick it; Google's policy for that service is https://developers.google.com/speed/public-dns/privacy
 
-On Apple TV you choose the host under Target in Settings, and it gets the same checks while the app is open. If you press Test speed, the app downloads up to 200 MB from Cloudflare (speed.cloudflare.com) to measure your connection. It sends no result anywhere. If you add your own checks, called Probes, the app also contacts the hosts you enter.
+When you open Domain or Email on iPhone and iPad, the app looks up the domain of the host you typed:
+
+- Your DNS resolver gets lookups of the domain's records.
+- IANA (data.iana.org) is asked for the list of domain registries, and the domain's registry for its registration.
+- The domain's own name servers get a DNS query each.
+- The domain's mail servers, and the server its people send mail through, get a connection that ends before any password or message. For a domain that uses Microsoft's or Google's mail, that server is Microsoft's or Google's.
+- If none of the mail servers answers, a Cloudflare mail server (route1.mx.cloudflare.net) is tried, to tell whether your network blocks mail.
+
+The results are held in memory only.
+
+If you press Test speed on iPhone, iPad or Apple TV, the app downloads up to 200 MB from Cloudflare (speed.cloudflare.com) to measure your connection. It sends no result anywhere.
+
+On Apple TV you choose the host under Target in Settings, and it gets the same checks while the app is open. If you add your own checks, called Probes, the app also contacts the hosts you enter.
 
 Cloudflare handles what it receives under its own policies: https://www.cloudflare.com/privacypolicy/ and, for 1.1.1.1, https://developers.cloudflare.com/1.1.1.1/privacy/public-dns-resolver/
 

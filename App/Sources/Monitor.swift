@@ -33,6 +33,7 @@ final class Monitor {
                          publicAddress: snapshot.publicAddress, links: snapshot.links,
                          adapters: Dictionary(uniqueKeysWithValues: engine.linkPaths.map { ($0.key.rawValue, $0.value.link) }))
         let elapsed = ContinuousClock.now - launched
+        dashboard.targetAddresses = Set(plan.items.compactMap { engine.address(of: $0.probe) })
         dashboard.measure(plan, on: engine.route.link, judge: &judge, clock: elapsed / .seconds(1))
         return dashboard
     }
