@@ -9,7 +9,9 @@ enum Demo: String, CaseIterable {
     case wifi, ispLoss = "isp-loss", cellular, vpn, offline, captive
     /// The first moment after launch, and an unsteady LAN in front of a losing ISP: two Findings.
     case checking, lanAndISP = "lan-and-isp"
-    /// iPhone and iPad: a target that stopped answering on a good network, and one that never has.
+    /// Wi-Fi that started losing a few minutes ago.
+    case wifiLoss = "wifi-loss"
+    /// A target that stopped answering on a good network, and one that never has.
     case targetDown = "target-down", targetWaiting = "target-waiting"
 
     static var fromLaunchArguments: Demo? {
@@ -26,7 +28,6 @@ enum Demo: String, CaseIterable {
         #endif
     }
 
-    #if os(iOS)
     private var plan: TargetPlan {
         let target: PingTarget = switch self {
         case .targetDown: PingTarget("shop.example.com")!
@@ -35,7 +36,6 @@ enum Demo: String, CaseIterable {
         }
         return TargetPlan(target, defaults: SpecResources.defaults.probeConfig)
     }
-    #endif
 
     /// `-ready <token>`: once the first screen has drawn, write an empty file named `token` to
     /// Documents, so the screenshot script waits exactly as long as needed instead of a fixed sleep.
@@ -61,10 +61,11 @@ enum Demo: String, CaseIterable {
         // rules would really show.
         let link = d.path.link
         var m = Measurements(defaults: defaults, settle: 0)
+        let plan = self.plan
         #if os(iOS)
-        let plan = self.plan, config = plan.config
+        let config = plan.config
         #else
-        let config = defaults.probeConfig
+        let config = plan.config(beside: defaults.probeConfig)
         #endif
         m.setConfig(config, supports: SpecResources.supports)
         let schedule = m.schedule
@@ -124,11 +125,9 @@ enum Demo: String, CaseIterable {
         if ![.offline, .captive, .checking, .targetWaiting].contains(self) {
             let (v4, v6, names) = hops
             let traces = schedule.map(\.probe).filter { $0.scheme == .trace }
-            if let probe = traces.first(where: { $0.family != .ip6 }), let v4 { d.hops[probe] = v4 }
-            if let probe = traces.first(where: { $0.family == .ip6 }) { d.hops[probe] = v6 }
+            for probe in traces { d.hops[probe] = probe.family == .ip6 ? v6 : v4 }
             d.hopNames = names
         }
-        #if os(iOS)
         // Each second of the last minute, each from the network's own state, so the target's fault settles.
         var judge = TargetJudge()
         let network = d
@@ -136,7 +135,6 @@ enum Demo: String, CaseIterable {
             d = network
             d.measure(plan, on: link, judge: &judge, clock: Double(clock))
         }
-        #endif
         return d
     }
 
@@ -151,7 +149,7 @@ enum Demo: String, CaseIterable {
         // A web shop has no DNS server, and went silent a minute ago; the NAS never answered.
         if s.probe.host == "shop.example.com", s.probe.scheme == .dns || t > now - 60 { return .failure }
         if s.probe.host == "nas.local" { return .failure }
-        guard let shape = shape(s.probe) else { return nil }
+        guard let shape = (self == .wifiLoss && t < now - 400 ? .wifi : self).shape(s.probe) else { return nil }
         let spike = shape.spikeEvery > 0 && Int(t) % shape.spikeEvery < 20
         // Only the ISP scenario loses Probes in its spikes; elsewhere a spike is latency alone.
         let lost = rng.unit() < shape.loss + (spike && self == .ispLoss ? 0.25 : 0)
@@ -206,6 +204,10 @@ enum Demo: String, CaseIterable {
         case .ispLoss:
             if gw { return Shape(base: 3, jitter: 1.5, loss: 0) }
             return Shape(base: (v6 ? 78 : 86) * factor, jitter: 16, loss: 0.21, spikeEvery: 150)
+        case .wifiLoss:
+            // Everything past the router shares its loss and its delay.
+            if gw { return Shape(base: 48, jitter: 60, loss: 0.24) }
+            return Shape(base: 60 * factor, jitter: 60, loss: 0.25)
         case .cellular:
             if gw { return nil }
             return Shape(base: (v6 ? 31 : 38) * factor, jitter: 9, loss: 0, spikeEvery: 200)
@@ -227,7 +229,7 @@ enum Demo: String, CaseIterable {
         var p = PathState()
         p.ipv4 = true; p.ipv6 = true; p.dns = true; p.linkQuality = "Good"
         switch self {
-        case .wifi, .ispLoss, .captive, .checking, .lanAndISP, .targetDown, .targetWaiting:
+        case .wifi, .ispLoss, .captive, .checking, .lanAndISP, .targetDown, .targetWaiting, .wifiLoss:
             p.interfaces = ["Wi-Fi"]; p.interfaceName = "en0"; p.gateway = "192.168.1.1"
             p.addresses = ["192.168.1.20", "2001:db8:1:4000::20"]
         case .cellular:
@@ -262,7 +264,7 @@ enum Demo: String, CaseIterable {
             }
             return trace.table
         }
-        let loss = self == .ispLoss || self == .lanAndISP ? 0.22 : 0
+        let loss = [.ispLoss, .lanAndISP, .wifiLoss].contains(self) ? 0.22 : 0
         let scale = loss > 0 ? 6.5 : self == .vpn ? 3.4 : 1
         let v4 = table([("192.168.1.1", 2.4), ("100.64.0.1", 7.9 * scale), ("203.0.113.9", 9.6 * scale), (nil, 0), (nil, 0),
                         ("198.51.100.17", 12.1 * scale), (self == .targetDown ? nil : "1.1.1.1", 12.8 * scale)], loss: loss)

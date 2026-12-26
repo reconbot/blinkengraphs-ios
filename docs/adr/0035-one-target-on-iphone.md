@@ -1,6 +1,6 @@
 # 35. The iPhone and iPad app measures one target
 
-**Status:** accepted; for iPhone and iPad it replaces [ADR 0016](0016-history-on-disk.md), the second Link of [ADR 0017](0017-every-active-link-measured.md), the Probe editor of [ADR 0019](0019-spec-10-probes-as-urls-on-the-shared-kit.md) and the flow chart of [ADR 0026](0026-the-verdict-as-a-flow-chart.md). Apple TV keeps all but the flow chart, which it never had.
+**Status:** accepted; for iPhone and iPad it replaces [ADR 0016](0016-history-on-disk.md), the second Link of [ADR 0017](0017-every-active-link-measured.md), the Probe editor of [ADR 0019](0019-spec-10-probes-as-urls-on-the-shared-kit.md) and the flow chart of [ADR 0026](0026-the-verdict-as-a-flow-chart.md). Apple TV keeps all but the flow chart, which it never had, and has a target of its own since [ADR 0036](0036-apple-tv-answers-why.md).
 
 The app is open for a minute when something is wrong, never long enough for a baseline, so a week of graphs, Probe lists and per-graph settings earned little. The owner's description of what it is for: a graphical version of the command line, with better defaults, a Verdict and a Path.
 

@@ -110,6 +110,13 @@ public struct TargetPlan: Equatable, Sendable {
         self.config = config
     }
 
+    /// Apple TV: what the person set up keeps running as it is, with the target's checks beside it (ADR 0036).
+    public func config(beside own: ProbeConfig) -> ProbeConfig {
+        var both = own
+        both.groups += config.groups
+        return both
+    }
+
     /// The running Probes as the app shows them: the target's checks take the first colors and are
     /// the only ones graphed, under their own names even where Diagnostics lists them too.
     public func layout(_ schedule: [ScheduledProbe]) -> ProbeLayout {

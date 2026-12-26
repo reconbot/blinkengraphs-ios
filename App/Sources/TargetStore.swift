@@ -1,4 +1,3 @@
-#if os(iOS)
 import BlinkengraphsCore
 import Foundation
 import Observation
@@ -63,7 +62,12 @@ extension Dashboard {
     /// out on; `clock` is seconds that only move forward.
     mutating func measure(_ plan: TargetPlan, on link: Link, judge: inout TargetJudge, clock: Double) {
         self.plan = plan
+        #if os(iOS)
         layout = plan.layout(schedule)
+        #else
+        // Details lists the target's checks apart from the person's own Probes.
+        layout.entries.removeAll { e in e.role == nil && plan.items.contains { $0.probe == e.probe } }
+        #endif
         let raw = history?.raw ?? [:]
         let reading = TargetReading(plan, stats: stats, notSent: notSent) { probe in
             raw[HistoryKey(link: link, probe: probe)]?.contains { $0.rttMs != nil } == true
@@ -76,6 +80,30 @@ extension Dashboard {
         }
     }
 
+    #if os(tvOS)
+    /// The same moment with only the target's checks graphed, for the answer's screen.
+    var aroundTarget: Dashboard {
+        var d = self
+        if let plan { d.layout = plan.layout(schedule) }
+        return d
+    }
+    #endif
+
+    /// Why the internet isn't working, in plain words (ADR 0036). Nil until something was read.
+    @MainActor var answer: Answer? {
+        guard let reading else { return nil }
+        return Answer(state: state, findings: findings, shown: targetShown, reading: reading, device: Platform.deviceName,
+                      connection: connection, stats: stats)
+    }
+
+    var connection: Answer.Connection {
+        switch path.link.kindName {
+        case "Wi-Fi": .wifi
+        case "Ethernet": .ethernet
+        default: .other
+        }
+    }
+
     /// The connection the checks go out on, as a person calls it.
     var connectionName: String? {
         if let via = plan?.options.via, via != "auto" { return via }
@@ -84,7 +112,7 @@ extension Dashboard {
 
     /// The Verdict's words, with the target's part in them.
     var verdictTitle: String {
-        guard targetShown == .waiting, let reading else { 
+        guard targetShown == .waiting, let reading else {
             return findings.min { $0.severity < $1.severity }.map(PlainVerdict.headline) ?? "Taking measurements"
         }
         let unresolved = !reading.rows.isEmpty && reading.rows.allSatisfy { $0.state == .notSent(.unresolved) }
@@ -120,5 +148,9 @@ extension Dashboard {
             else { nil }
         return AddressField(publicAddress[family], supported: family == .ipv4 ? path.ipv4 : path.ipv6, blocked: blocked)
     }
+
+    /// The Probe that stands for a Diagnostics role, with its stats.
+    func stats(_ role: Role) -> ProbeStats? {
+        layout.entries.first { $0.role == role }.flatMap { stats[$0.probe] }
+    }
 }
-#endif

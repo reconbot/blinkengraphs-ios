@@ -1,5 +1,6 @@
 import BlinkengraphsCore
 import SwiftUI
+import Target
 
 extension GraphRange {
     /// Gridlines, counted back from now: the step of the shortest fixed range that covers `span`.
@@ -1056,7 +1057,7 @@ struct NetworksCard: View {
                     } else {
                         name
                     }
-                    Text((lead?.headline ?? (state.stats.isEmpty ? "Measuring…" : ""))
+                    Text((lead.map(PlainVerdict.headline) ?? (state.stats.isEmpty ? "Measuring…" : ""))
                          + (lossName.map { " · loss on \($0)" } ?? ""))
                         .font(.caption).foregroundStyle(palette.textWeak).lineLimit(1)
                 }

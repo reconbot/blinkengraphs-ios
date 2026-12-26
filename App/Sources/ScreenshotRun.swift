@@ -1,6 +1,7 @@
 import BlinkengraphsCore
 import BlinkengraphsNet
 import SwiftUI
+import Target
 import UIKit
 
 /// `-capture YES`: one launch renders every screenshot the CI publishes and writes them to
@@ -13,6 +14,10 @@ final class ScreenshotRun {
     enum Screen {
         case dashboard, settings
         #if os(tvOS)
+        /// Everything measured, behind the answer.
+        case details
+        /// The target's list in Settings.
+        case target
         case probes
         /// A Diagnostics member's editor.
         case member(Role)
@@ -48,6 +53,8 @@ final class ScreenshotRun {
         var hopsRead: Int?
         /// Seconds since a Pause ended, so the chart shows its band.
         var resumed: Double?
+        /// A speed test finished two minutes ago, at this many Mbps.
+        var mbps: Double?
     }
 
     static var requested: Bool { UserDefaults.standard.bool(forKey: "capture") }
@@ -65,8 +72,23 @@ final class ScreenshotRun {
     /// bottom, then the longer ranges, then Settings and its Probes screens in dark then light,
     /// then a few Themes.
     static let shots: [Shot] = {
-        let scenarios: [Demo] = [.ispLoss, .wifi, .cellular, .vpn, .offline, .captive]
         var out: [Shot] = []
+        #if os(tvOS)
+        for dark in [true, false] {
+            let look = dark ? "dark" : "light"
+            for demo in [Demo.wifiLoss, .ispLoss, .wifi, .offline, .captive, .vpn, .checking, .lanAndISP, .targetDown, .targetWaiting] {
+                out.append(Shot(name: "\(demo.rawValue)-\(look)", demo: demo, dark: dark, bottom: false, range: .fifteenMinutes))
+            }
+            for (name, mbps) in [("speed-slow", 3.4), ("speed-fast", 94)] {
+                out.append(Shot(name: "\(name)-\(look)", demo: .wifi, dark: dark, bottom: false, range: .fifteenMinutes, mbps: mbps))
+            }
+            for bottom in [false, true] {
+                out.append(Shot(name: "details-isp-loss-\(look)-\(bottom ? "bottom" : "top")", demo: .ispLoss, dark: dark, bottom: bottom,
+                                range: .fifteenMinutes, screen: .details))
+            }
+        }
+        #else
+        let scenarios: [Demo] = [.ispLoss, .wifi, .cellular, .vpn, .offline, .captive]
         for dark in [true, false] {
             for demo in scenarios {
                 for bottom in [false, true] {
@@ -75,10 +97,11 @@ final class ScreenshotRun {
                 }
             }
         }
+        #endif
         #if os(tvOS)
-        out.append(Shot(name: "range-1h-isp-loss-dark", demo: .ispLoss, dark: true, bottom: false, range: .oneHour))
-        out.append(Shot(name: "range-24h-isp-loss-dark", demo: .ispLoss, dark: true, bottom: false, range: .oneDay))
-        out.append(Shot(name: "range-7d-wifi-light", demo: .wifi, dark: false, bottom: false, range: .sevenDays))
+        out.append(Shot(name: "range-1h-isp-loss-dark", demo: .ispLoss, dark: true, bottom: false, range: .oneHour, screen: .details))
+        out.append(Shot(name: "range-24h-isp-loss-dark", demo: .ispLoss, dark: true, bottom: false, range: .oneDay, screen: .details))
+        out.append(Shot(name: "range-7d-wifi-light", demo: .wifi, dark: false, bottom: false, range: .sevenDays, screen: .details))
         #else
         for (demo, dark) in [(Demo.targetDown, true), (.targetWaiting, false)] {
             out.append(Shot(name: "\(demo.rawValue)-\(dark ? "dark" : "light")", demo: demo, dark: dark, bottom: false, range: .fifteenMinutes))
@@ -102,7 +125,7 @@ final class ScreenshotRun {
         #else
         // A Diagnostics member, and a new Probe typed as a bare host so the suggestions show.
         let screens: [(String, Screen)] = [
-            ("settings", .settings), ("probes", .probes),
+            ("settings", .settings), ("probes", .probes), ("target", .target),
             ("probe-edit", .member(.httpsIP4)), ("probe-new", .newProbe("example.com")),
             ("probe-trace-via", .newProbe("trace://1.1.1.1?via=\(Platform.adapters[1].rawValue)")),
         ]
@@ -117,9 +140,14 @@ final class ScreenshotRun {
                                     ("windows-95", false, .wifi), ("gruvbox", false, .ispLoss)] {
             out.append(Shot(name: "theme-\(theme)", demo: demo, dark: dark, bottom: false, range: .fifteenMinutes, theme: theme))
         }
-        out.append(Shot(name: "paused-synthwave-84", demo: .wifi, dark: true, bottom: false, range: .oneMinute,
+        #if os(tvOS)
+        let paused = Screen.details
+        #else
+        let paused = Screen.dashboard
+        #endif
+        out.append(Shot(name: "paused-synthwave-84", demo: .wifi, dark: true, bottom: false, range: .oneMinute, screen: paused,
                         theme: "synthwave-84", resumed: 35))
-        out.append(Shot(name: "paused-light", demo: .wifi, dark: false, bottom: false, range: .oneMinute, resumed: 35))
+        out.append(Shot(name: "paused-light", demo: .wifi, dark: false, bottom: false, range: .oneMinute, screen: paused, resumed: 35))
         #if os(tvOS)
         out.append(Shot(name: "privacy-dark", demo: .wifi, dark: true, bottom: false, range: .fifteenMinutes, screen: .privacy))
         out.append(Shot(name: "privacy-light", demo: .wifi, dark: false, bottom: false, range: .fifteenMinutes, screen: .privacy))
@@ -151,6 +179,11 @@ final class ScreenshotRun {
                 UserDefaults.standard.set(shot.theme ?? Theme.builtIn, forKey: key)
             }
             dashboard = shot.demo.dashboard(resumed: shot.resumed)
+            SpeedTest.shared.preview(shot.mbps.map { mbps in
+                let end = dashboard.now - 120
+                return Speed(mbps: mbps, began: end - 8, at: end, link: dashboard.path.link,
+                             pings: [ProbeResult(at: end - 20, rttMs: 4), ProbeResult(at: end - 4, rttMs: mbps < 8 ? 212 : 9)])
+            })
             window?.overrideUserInterfaceStyle = shot.dark ? .dark : .light
             #if os(tvOS)
             let presents = switch shot.screen {
@@ -195,17 +228,18 @@ struct ShotView: View {
 
     var body: some View {
         switch run.current?.screen ?? .dashboard {
+        #if os(iOS)
         case .dashboard: DashboardView(dashboard: run.dashboard, anchorBottom: run.current?.bottom ?? false)
             .environment(\.hopReadingPreview, run.current?.hopsRead)
-            #if os(iOS)
             .environment(\.verdictStepsPreview, run.current?.steps ?? false)
-            #endif
-        #if os(iOS)
         case .settings: SettingsView(dashboard: run.dashboard)
         case .typing(let text): DashboardView(dashboard: run.dashboard, anchorBottom: false, draft: text)
         case .checks: DashboardView(dashboard: run.dashboard, anchorBottom: false, scrolled: 0.42)
         case .advanced: DashboardView(dashboard: run.dashboard, anchorBottom: false, advancedOpen: true)
         #else
+        case .dashboard: DashboardView(dashboard: run.dashboard)
+        case .details: DetailsView(dashboard: run.dashboard, anchorBottom: run.current?.bottom ?? false)
+        case .target: NavigationStack { TargetList() }
         case .settings: SettingsView()
         case .probes: SettingsView(probesFirst: true)
         case .member(let role):
@@ -214,11 +248,11 @@ struct ShotView: View {
         case .settingsPresented:
             // A new identity per shot, so the cover is presented afresh in the shot's Appearance;
             // left up from the dark shot, its section headers kept dark-mode colors.
-            DashboardView(dashboard: run.dashboard, anchorBottom: false, showSettings: true)
+            DashboardView(dashboard: run.dashboard, cover: .settings)
                 .id(run.current?.name)
         case .privacy: NavigationStack { PrivacyPolicyView() }
         case .themeList(let set):
-            DashboardView(dashboard: run.dashboard, anchorBottom: false, showSettings: true, settingsPath: [set])
+            DashboardView(dashboard: run.dashboard, cover: .settings, settingsPath: [set])
                 .id(run.current?.name)
         #endif
         }

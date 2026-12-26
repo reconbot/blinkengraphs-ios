@@ -7,7 +7,7 @@ struct Dashboard: Sendable {
     var findings: [Finding] = []
     /// The Verdict's one state (spec rules/verdict-state.md).
     var state = VerdictState.paused
-    /// The steps the Verdict was reached by, for the flow chart.
+    /// The steps the Verdict was reached by, for the list of them.
     var walk: [RuleStep] = []
     /// Diagnostics is switched off: there is no Verdict (spec rules/probe-group.md, "Off").
     var diagnosticsOff: Bool { state == .off }
@@ -38,7 +38,7 @@ struct Dashboard: Sendable {
     var links: [Measurements.LinkState] = []
     /// The Links that are up, by the adapter name a Probe's `via` takes.
     var adapters: [String: Link] = [:]
-    /// iPhone and iPad: the target, how its checks stand, and its part in the Verdict (ADR 0035).
+    /// The target, how its checks stand, and its part in the Verdict (ADR 0035).
     var plan: TargetPlan?
     var reading: TargetReading?
     var targetShown = TargetJudge.Shown.network

@@ -1,10 +1,10 @@
-#if os(iOS)
 import BlinkengraphsCore
 import SwiftUI
 import Target
 
 // MARK: - Verdict
 
+#if os(iOS)
 /// The Verdict as a headline beside a bar in its color. Tapped, it lists every step it was reached by.
 struct VerdictHeadline: View {
     let dashboard: Dashboard
@@ -65,6 +65,8 @@ struct VerdictHeadline: View {
     }
 }
 
+#endif
+
 /// Everything the Verdict asked, what came of it, and the numbers it read (`VerdictList`).
 struct VerdictSteps: View {
     let dashboard: Dashboard
@@ -74,15 +76,13 @@ struct VerdictSteps: View {
     var body: some View {
         let list = VerdictList(dashboard.walk, findings: dashboard.findings, judging: dashboard.state.isVerdict,
                                connection: dashboard.connectionKind, reading: reading, shown: dashboard.targetShown,
-                               timing: SpecResources.defaults.verdict) { role in
-            dashboard.layout.entries.first { $0.role == role }.flatMap { dashboard.stats[$0.probe] }
-        }
+                               timing: SpecResources.defaults.verdict, stats: dashboard.stats)
         Card(title: "How the Verdict was reached", accent: palette.color("color.section.latency")) {
             VStack(alignment: .leading, spacing: 12) {
                 ForEach(list.rows) { row in
                     let (symbol, color, strong) = look(row.mark)
                     HStack(alignment: .firstTextBaseline, spacing: 10) {
-                        Image(systemName: symbol).foregroundStyle(color).font(.subheadline).frame(width: 20)
+                        Image(systemName: symbol).foregroundStyle(color).font(.subheadline).frame(width: 20 * Platform.textScale)
                         VStack(alignment: .leading, spacing: 2) {
                             Text(row.check).font(.subheadline.weight(strong ? .bold : .medium))
                                 .foregroundStyle(strong ? color : palette.text)
@@ -142,14 +142,14 @@ struct PathColumn: View {
             VStack(spacing: 0) {
                 ForEach(Array(stops.enumerated()), id: \.element.id) { i, stop in
                     row(stop)
-                        .padding(.leading, 32)
-                        .padding(.bottom, i == stops.count - 1 ? 0 : 16)
+                        .padding(.leading, 32 * Platform.textScale)
+                        .padding(.bottom, i == stops.count - 1 ? 0 : 16 * Platform.textScale)
                         // Behind the row, so it is exactly as tall.
                         .background(alignment: .topLeading) {
                             VStack(spacing: 3) {
-                                Circle().fill(stop.color).frame(width: 18, height: 18)
+                                Circle().fill(stop.color).frame(width: 18 * Platform.textScale, height: 18 * Platform.textScale)
                                 if i < stops.count - 1 {
-                                    Capsule().fill(stops[i + 1].color).frame(width: 3).padding(.bottom, -1)
+                                    Capsule().fill(stops[i + 1].color).frame(width: 3 * Platform.textScale).padding(.bottom, -1)
                                 }
                             }
                             .padding(.top, 2)
@@ -174,7 +174,7 @@ struct PathColumn: View {
                 case nil: EmptyView()
                 }
             }
-            .frame(width: 76, height: 26)
+            .frame(width: 76 * Platform.textScale, height: 26 * Platform.textScale)
             VStack(alignment: .trailing, spacing: 1) {
                 Text(stop.value).font(.body).foregroundStyle(palette.text)
                 Text(stop.loss.map { "\(percent($0)) loss" } ?? " ").font(.caption)
@@ -182,7 +182,7 @@ struct PathColumn: View {
             }
             .lineLimit(1).minimumScaleFactor(0.8)
             .monospacedDigit()
-            .frame(minWidth: 78, alignment: .trailing)
+            .frame(minWidth: 78 * Platform.textScale, alignment: .trailing)
         }
         .accessibilityElement(children: .combine)
     }
@@ -263,20 +263,29 @@ private struct SweepSpark: View {
 
 // MARK: - The target's checks
 
-/// The one graph: five minutes of every check that has answered, and back through what memory holds.
+/// The one graph: the last 15 minutes of every check that has answered.
 struct TargetLatencyCard: View {
     let dashboard: Dashboard
     let series: [Series]
+    #if os(iOS)
+    /// Seconds across the screen; the rest is a scroll back.
+    static let shown: Double? = 300
+    #else
+    /// All of it: the Siri Remote can't scroll a graph that takes no focus.
+    static let shown: Double? = nil
+    #endif
+    /// Nil fills the height it is given.
+    var chartHeight: CGFloat? = 190
     @Environment(\.palette) private var palette
 
     var body: some View {
         Card(title: "Latency", accent: dashboard.severity.map(palette.severity) ?? palette.color("color.section.latency")) {
-            Text("last 5 minutes").font(.caption).foregroundStyle(palette.textWeak)
+            Text(Self.shown == nil ? "last 15 minutes" : "last 5 minutes").font(.caption).foregroundStyle(palette.textWeak)
         } content: {
             LatencyChart(series: series, now: dashboard.now, span: Double(GraphRange.fifteenMinutes.span ?? 900),
                          label: GraphRange.fifteenMinutes.rawValue, animate: dashboard.live,
-                         markers: Series.routeChanges(dashboard, range: .fifteenMinutes), shown: 300)
-                .frame(height: 190)
+                         markers: Series.routeChanges(dashboard, range: .fifteenMinutes), shown: Self.shown)
+                .frame(height: chartHeight)
                 .overlay {
                     if series.isEmpty {
                         Text(dashboard.path.satisfied ? "Waiting for the first answer" : "Paused: no network path")
@@ -307,11 +316,14 @@ struct ChecksCard: View {
         return HStack(spacing: 10) {
             Circle().fill(row.stats == nil ? Color.clear : line?.color ?? palette.textWeak)
                 .overlay(Circle().strokeBorder(line?.color ?? palette.textWeak, lineWidth: 1.5))
-                .frame(width: 9, height: 9)
+                .frame(width: 9 * Platform.textScale, height: 9 * Platform.textScale)
             Text(row.item.label).font(.subheadline).foregroundStyle(row.stats == nil ? palette.textWeak : palette.text)
                 .lineLimit(1)
             Spacer(minLength: 0)
-            if let line { Sparkline(series: line.last(300), animate: dashboard.live).frame(width: 84, height: 26) }
+            if let line {
+                Sparkline(series: TargetLatencyCard.shown.map(line.last) ?? line, animate: dashboard.live)
+                    .frame(width: 84 * Platform.textScale, height: 26 * Platform.textScale)
+            }
             VStack(alignment: .trailing, spacing: 1) {
                 switch row.state {
                 case .measured(let s):
@@ -330,7 +342,7 @@ struct ChecksCard: View {
             .font(.subheadline)
             .monospacedDigit()
             .lineLimit(1)
-            .frame(minWidth: 78, alignment: .trailing)
+            .frame(minWidth: 78 * Platform.textScale, alignment: .trailing)
         }
         .frame(minHeight: 36)
         .accessibilityElement(children: .combine)
@@ -339,6 +351,7 @@ struct ChecksCard: View {
 
 // MARK: - Public Address
 
+#if os(iOS)
 /// The addresses the internet sees on the connection named beside them, each with why it is missing.
 struct AddressCard: View {
     let dashboard: Dashboard
