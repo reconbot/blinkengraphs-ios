@@ -35,6 +35,10 @@ final class ScreenshotRun {
         case typing(String), advanced
         /// Scrolled to the checks and the connection, between the other shots' top and bottom.
         case checks
+        /// The target's Domain and Email views, with made-up answers.
+        case lookups(TargetView)
+        /// Scrolled to the target's addresses and the speed test.
+        case address
         #endif
     }
 
@@ -116,6 +120,13 @@ final class ScreenshotRun {
                                 range: .fifteenMinutes, steps: true))
             }
         }
+        for dark in [false, true] {
+            for (name, screen, bottom) in [("domain", Screen.lookups(.domain), false), ("domain", .lookups(.domain), true),
+                                           ("email", .lookups(.email), false), ("email", .lookups(.email), true), ("address", .address, false)] {
+                out.append(Shot(name: "\(name)-\(dark ? "dark" : "light")\(bottom ? "-bottom" : "")", demo: .targetDown, dark: dark, bottom: bottom,
+                                range: .fifteenMinutes, screen: screen, mbps: 94))
+            }
+        }
         out.append(Shot(name: "hops-read-wifi-dark", demo: .wifi, dark: true, bottom: true, range: .fifteenMinutes, hopsRead: 19))
         #endif
         #if os(iOS)
@@ -184,6 +195,9 @@ final class ScreenshotRun {
                 return Speed(mbps: mbps, began: end - 8, at: end, link: dashboard.path.link,
                              pings: [ProbeResult(at: end - 20, rttMs: 4), ProbeResult(at: end - 4, rttMs: mbps < 8 ? 212 : 9)])
             })
+            #if os(iOS)
+            LookupStore.shared.preview()
+            #endif
             window?.overrideUserInterfaceStyle = shot.dark ? .dark : .light
             #if os(tvOS)
             let presents = switch shot.screen {
@@ -235,6 +249,9 @@ struct ShotView: View {
         case .settings: SettingsView(dashboard: run.dashboard)
         case .typing(let text): DashboardView(dashboard: run.dashboard, anchorBottom: false, draft: text)
         case .checks: DashboardView(dashboard: run.dashboard, anchorBottom: false, scrolled: 0.42)
+        case .lookups(let view):
+            DashboardView(dashboard: run.dashboard, anchorBottom: run.current?.bottom ?? false, view: view).id(run.current?.name)
+        case .address: DashboardView(dashboard: run.dashboard, anchorBottom: false, scrolled: 0.72)
         case .advanced: DashboardView(dashboard: run.dashboard, anchorBottom: false, advancedOpen: true)
         #else
         case .dashboard: DashboardView(dashboard: run.dashboard)

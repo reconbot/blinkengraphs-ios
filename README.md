@@ -8,6 +8,8 @@
 
 Type a site or an address, or leave it on Cloudflare. blinkengraphs checks it every second, checks your router and provider beside it, and says in plain words where the connection is failing.
 
+The same box looks up the site's domain and email: registration, name servers, DNS records with every TXT record, SPF, DMARC, DKIM, and whether its mail servers answer.
+
 <p align="center">
   <img align="top" src="https://raw.githubusercontent.com/reconbot/blinkengraphs-ios/ci-screenshots/main/isp-loss-dark-top.png" width="230" alt="An ISP problem, with the path from iPhone to Cloudflare colored by loss">
   &nbsp;
@@ -77,7 +79,7 @@ Screenshots are rendered by CI from demo data on every change to `main`.
 
 ## Network traffic
 
-Besides your target, and on Apple TV your own Probes, the app contacts only these hosts, from the spec's [`defaults.json`](https://github.com/reconbot/blinkengraphs/blob/main/defaults.json) and [ADR 0039](docs/adr/0039-the-internet-is-judged-by-two-hosts.md):
+Besides your target, and on Apple TV your own Probes, the app contacts only these hosts. The Diagnostics and Public Address ones come from the spec's [`defaults.json`](https://github.com/reconbot/blinkengraphs/blob/main/defaults.json), and the ones that show whether the internet works from [ADR 0039](docs/adr/0039-the-internet-is-judged-by-two-hosts.md):
 
 | Host | Why |
 |---|---|
@@ -86,8 +88,11 @@ Besides your target, and on Apple TV your own Probes, the app contacts only thes
 | `cp.cloudflare.com` | Captive portal check: a plain-HTTP GET that a sign-in page intercepts |
 | `ns3.cloudflare.com` | Public Address: a TXT query for `whoami.cloudflare.com` |
 | `ipv4.icanhazip.com`, `ipv6.icanhazip.com` | Public Address over HTTPS, to compare with the DNS answer |
-| `speed.cloudflare.com` | The speed test on Apple TV, only when you press Test speed: a download of up to 200 MB |
-| Your DNS resolver | Name lookups for the target and Probes, System DNS (a random name under `microsoft.com`), and reverse DNS for Hop names |
+| `speed.cloudflare.com` | The speed test, only when you press Test speed: a download of up to 200 MB |
+| `data.iana.org`, and the registry it names for the domain | Domain view on iPhone and iPad: registration details over RDAP |
+| The domain's name servers and mail servers, and Microsoft's or Google's sending server where the domain uses their mail | Domain and Email views: one DNS query each, and a mail connection that ends before a password or message |
+| `route1.mx.cloudflare.net` | Email view: a mail server known to be up, tried only when none of the domain's answers |
+| Your DNS resolver | Name lookups for the target and Probes, the records the Domain and Email views show, System DNS (a random name under `microsoft.com`), and reverse DNS for Hop names |
 
 There is no analytics or account. MetricKit crash and hang reports stay on the device until you share them from Settings. TestFlight builds also send Apple's crash and usage data to the developer. The [privacy policy](PRIVACY.md) covers all of it.
 
