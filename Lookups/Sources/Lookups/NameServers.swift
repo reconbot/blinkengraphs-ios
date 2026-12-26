@@ -21,30 +21,19 @@ public struct NameServerReading: Equatable, Sendable {
     }
 }
 
-public enum NameServerProblem: Equatable, Sendable {
-    case noneAnswer
-    case silent([String])
-    case lame([String])
-    /// The registry sends the world to servers the domain doesn't list, or misses ones it does.
-    case registryDiffers(onlyRegistry: [String], onlyDomain: [String])
-    /// Copies of the zone differ. It passes on its own in minutes after an edit, so it is only a note.
-    case versionsDiffer
+/// Where a domain's registration and its own NS records name different servers. It is the one
+/// thing about name servers the app warns of: one that is silent may only be out of this
+/// network's reach, and the others cover for it (ADR 0038).
+public struct RegistryMismatch: Equatable, Sendable {
+    public let onlyRegistry: [String]
+    public let onlyDomain: [String]
 
-    /// Worst first. `registry` is nil where the registration didn't say.
-    public static func find(_ readings: [NameServerReading], registry: [String]?) -> [NameServerProblem] {
-        var out: [NameServerProblem] = []
-        let silent = readings.filter { $0.outcome == .silent || $0.outcome == .noAddress }.map(\.host)
-        let lame = readings.filter { if case .lame = $0.outcome { true } else { false } }.map(\.host)
-        let serials = Set(readings.compactMap { if case .answered(_, let s) = $0.outcome { s } else { nil } })
-        if !readings.isEmpty, serials.isEmpty, lame.isEmpty { return [.noneAnswer] }
-        if !silent.isEmpty { out.append(.silent(silent)) }
-        if !lame.isEmpty { out.append(.lame(lame)) }
-        if let registry, !registry.isEmpty {
-            let a = Set(registry.map(hostName)), b = Set(readings.map { hostName($0.host) })
-            if a != b { out.append(.registryDiffers(onlyRegistry: a.subtracting(b).sorted(), onlyDomain: b.subtracting(a).sorted())) }
-        }
-        if serials.count > 1 { out.append(.versionsDiffer) }
-        return out
+    /// Nil where they agree, or where either side is unknown.
+    public init?(registry: [String], domain: [String]) {
+        let a = Set(registry.map(hostName)), b = Set(domain.map(hostName))
+        guard !a.isEmpty, !b.isEmpty, a != b else { return nil }
+        onlyRegistry = a.subtracting(b).sorted()
+        onlyDomain = b.subtracting(a).sorted()
     }
 }
 
