@@ -89,7 +89,7 @@ struct PathState: Equatable, Sendable {
         interfaceName = path.availableInterfaces.first?.name
         addresses = interfaceName.map(InterfaceAddresses.read) ?? []
         vpn = interfaceName.map { $0.hasPrefix("utun") || $0.hasPrefix("ipsec") } ?? false
-        gateway = Self.gateway(of: path)
+        gateway = path.routerGateway
         expensive = path.isExpensive
         constrained = path.isConstrained
         ipv4 = path.supportsIPv4
@@ -110,18 +110,6 @@ struct PathState: Equatable, Sendable {
             dataSIM = DataSIM.shared.id
         }
         if path.availableInterfaces.first?.type == .cellular { sim = DataSIM.shared.id }
-    }
-
-    /// The path's IPv4 Gateway, when it is a router (not a 464XLAT translator). A cellular Link
-    /// has none: the carrier's first hop isn't the user's network and often ignores ping, which
-    /// read as "Gateway unreachable: Wi-Fi or LAN problem" with no Wi-Fi in sight (spec rules/probe.md, "Hosts").
-    static func gateway(of path: NWPath) -> String? {
-        guard path.availableInterfaces.first?.type != .cellular else { return nil }
-        return path.gateways.lazy.compactMap { endpoint -> String? in
-            guard case .hostPort(.ipv4(let a), _) = endpoint else { return nil }
-            let ip = a.rawValue.map(String.init).joined(separator: ".")
-            return Gateway.isRouter(ip) ? ip : nil
-        }.first
     }
 }
 
@@ -232,33 +220,16 @@ final class PathWatcher: Sendable {
     }
 }
 
-/// Watches each interface type on its own (docs/research/multi-link-probing.md, section 3), so
-/// cellular is seen while Wi-Fi carries the default route.
-final class LinkWatcher: Sendable {
-    private let monitors: [(LinkPath.Kind, NWPathMonitor)] = [
-        (.wifi, NWPathMonitor(requiredInterfaceType: .wifi)),
-        (.cellular, NWPathMonitor(requiredInterfaceType: .cellular)),
-        (.wired, NWPathMonitor(requiredInterfaceType: .wiredEthernet)),
-    ]
-
-    /// Reports each kind's Link, or nil when that kind has no working path.
-    func start(_ onChange: @escaping @Sendable (LinkPath.Kind, LinkPath?) -> Void) {
-        for (kind, monitor) in monitors {
-            let report: @Sendable (NWPath) -> Void = { path in
-                guard path.status == .satisfied, let i = path.availableInterfaces.first else { return onChange(kind, nil) }
-                InterfaceKinds.record(path.availableInterfaces)
-                let gateway = PathState.gateway(of: path)
-                let name = PathState.linkName(i.name, sim: kind == .cellular ? DataSIM.shared.id : nil)
-                onChange(kind, LinkPath(kind: kind, link: Link(interface: name, gateway: gateway), index: UInt32(i.index),
-                                        gateway: gateway, ipv4: path.supportsIPv4, ipv6: path.supportsIPv6))
-            }
-            monitor.pathUpdateHandler = report
-            if kind == .cellular { DataSIM.shared.onSwitch { [monitor] in report(monitor.currentPath) } }
-            monitor.start(queue: DispatchQueue(label: "blinkengraphs.link.\(kind.rawValue)"))
+extension LinkWatcher {
+    /// Watches each interface type on its own (docs/research/multi-link-probing.md, section 3), so
+    /// cellular is seen while Wi-Fi carries the default route. Each data SIM is its own Link (ADR 0014).
+    static func forThisDevice() -> LinkWatcher {
+        let watcher = LinkWatcher(kinds: [.wifi, .cellular, .wired]) { i in
+            PathState.linkName(i.name, sim: i.type == .cellular ? DataSIM.shared.id : nil)
         }
+        DataSIM.shared.onSwitch { [weak watcher] in watcher?.recheck(.cellular) }
+        return watcher
     }
-
-    func stop() { monitors.forEach { $0.1.cancel() } }
 }
 
 /// Each interface's kind as Network.framework reports it, by BSD name, so a Link (which carries
@@ -279,29 +250,10 @@ enum InterfaceKinds {
         }
     }
 
-    static func kind(of name: String) -> String? { kinds.withLock { $0[name] } }
-}
-
-/// The addresses an interface holds, as the macOS app reads them (its MacMetrics InterfaceAddresses).
-enum InterfaceAddresses {
-    static func read(_ name: String) -> [String] {
-        var head: UnsafeMutablePointer<ifaddrs>?
-        guard getifaddrs(&head) == 0 else { return [] }
-        defer { freeifaddrs(head) }
-        var v4: [String] = []
-        var v6: [String] = []
-        var cursor = head
-        while let ifa = cursor?.pointee {
-            defer { cursor = ifa.ifa_next }
-            guard String(cString: ifa.ifa_name) == name, let addr = ifa.ifa_addr else { continue }
-            let family = Int32(addr.pointee.sa_family)
-            guard family == AF_INET || family == AF_INET6 else { continue }
-            var host = [CChar](repeating: 0, count: Int(NI_MAXHOST))
-            guard getnameinfo(addr, socklen_t(addr.pointee.sa_len), &host, socklen_t(host.count), nil, 0, NI_NUMERICHOST) == 0
-            else { continue }
-            let text = String(cString: host)
-            if family == AF_INET { v4.append(text) } else if !text.hasPrefix("fe80") { v6.append(text) }
-        }
-        return v4 + v6
+    /// A Link's, by the name `PathState.linkName` gave it.
+    static func record(_ link: LinkPath) {
+        kinds.withLock { $0[String(link.link.interface.prefix { $0 != "#" })] = link.kind.rawValue }
     }
+
+    static func kind(of name: String) -> String? { kinds.withLock { $0[name] } }
 }
