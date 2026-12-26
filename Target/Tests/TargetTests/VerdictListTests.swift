@@ -1,0 +1,73 @@
+import BlinkengraphsCore
+import Testing
+@testable import Target
+
+private let timing = SettlingTiming(sustainS: 3, holdS: 10)
+
+private func stats(_ loss: Double, _ rtt: Double = 20) -> ProbeStats {
+    ProbeStats(loss: loss, rttMs: loss < 1 ? rtt : nil, baselineMs: 20, jitterMs: nil)
+}
+
+/// The list for a network whose members lose this much; every other member loses nothing.
+private func list(_ lost: [Role: Double] = [:], without: Set<Role> = [], state: VerdictState = .judged, evidence: Bool = true,
+                  findings: [Finding]? = nil, shown: TargetJudge.Shown = .fine, target: String = "shop.example.com") -> VerdictList {
+    let p = plan(target) { $0.ipVersion = .ip4 }
+    let roles = [Role.gateway, .icmpIP4, .icmpIP6, .httpsIP4, .httpsIP6, .systemDNS].filter { !without.contains($0) }
+    let members = Dictionary(uniqueKeysWithValues: roles.map { ($0, stats(lost[$0] ?? 0, 33)) })
+    let input = VerdictInput(diagnostics: roles.map { r in
+        VerdictInput.Member(role: r, url: defaults.diagnostics.member(r)!.entry.url, stat: members[r]!)
+    })
+    let walk = Verdict.walk(input, state: state, evidence: evidence)
+    let fired = walk.compactMap(\.finding)
+    let reading = TargetReading(p, stats: Dictionary(uniqueKeysWithValues: p.items.map { ($0.probe, stats(0)) }), notSent: [:], answered: { _ in true })
+    return VerdictList(walk, findings: findings ?? (fired.isEmpty ? [.allClear] : fired), judging: state.isVerdict, connection: "Wi-Fi",
+                       reading: reading, shown: shown, timing: timing, stats: { members[$0] })
+}
+
+@Suite struct VerdictListTests {
+    @Test func eachQuestionIsAskedOnce() {
+        #expect(list().rows.map(\.check) == ["Connected", "Router answers", "No sign-in page", "Internet works", "IPv4 and IPv6 both work",
+                                             "Ping isn't blocked", "Your DNS server answers", "shop.example.com answers"])
+        #expect(list().rows.first { $0.check == "Router answers" }?.detail == "0% lost. A fault from 5%.")
+        #expect(list().rows.first { $0.check == "Your DNS server answers" }?.detail == "0% lost, 33 ms. A fault from 30%, or over 250 ms.")
+    }
+
+    @Test func bothRouterRulesMarkTheOneRow() {
+        let unsteady = list([.gateway: 0.12]).rows.first { $0.check == "Router answers" }
+        #expect(unsteady?.mark == .fault(.warn))
+        #expect(unsteady?.detail.hasPrefix("12% lost.") == true)
+        let all: [Role: Double] = [.gateway: 1, .icmpIP4: 1, .icmpIP6: 1, .httpsIP4: 1, .httpsIP6: 1]
+        let down = list(all, shown: .network)
+        #expect(down.rows.first { $0.check == "Router answers" }?.mark == .fault(.crit))
+        #expect(down.rows.first { $0.check == "Internet works" }?.mark == .skipped)
+    }
+
+    @Test func theProvidersLossMarksInternetWorks() {
+        let row = list([.icmpIP4: 0.2, .icmpIP6: 0.3, .httpsIP4: 0.2, .httpsIP6: 0.25], shown: .network).rows.first { $0.check == "Internet works" }
+        #expect(row?.mark == .fault(.crit))
+        #expect(row?.detail.hasPrefix("20% lost") == true)
+    }
+
+    @Test func cloudflaresOwnLossHasNoRowForAnotherTarget() {
+        // As the app shows it: the Finding is dropped before the list is made.
+        let rows = list([.icmpIP6: 0.07], findings: [.allClear]).rows
+        #expect(rows.allSatisfy { $0.mark == .passed || $0.mark == .skipped })
+        #expect(!rows.contains { $0.check.contains("host") })
+        #expect(list([.icmpIP6: 0.07], target: "1.1.1.1").rows.last?.mark == .fault(.warn))
+    }
+
+    @Test func aFaultThatJustBeganIsPending() {
+        #expect(list([.gateway: 0.12], findings: [.allClear]).rows.first { $0.check == "Router answers" }?.mark == .pending)
+    }
+
+    @Test func beforeResultsItSaysSoOnce() {
+        let rows = list(state: .checking, evidence: false, findings: [Finding(rule: .checking, domain: .checking, severity: .warn, headline: "Checking the network")], shown: .network).rows
+        #expect(rows.filter { $0.mark == .waiting }.map(\.check) == ["Taking measurements"])
+    }
+
+    @Test func cellularHasNoRouter() {
+        let row = list(without: [.gateway]).rows.first { $0.check == "Router answers" }
+        #expect(row?.mark == .skipped)
+        #expect(row?.detail == "This connection has no router to check.")
+    }
+}

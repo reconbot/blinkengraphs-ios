@@ -59,36 +59,33 @@ struct VerdictHeadline: View {
                 .tint(tint)
                 .accessibilityHint("Opens the network's sign-in page in Safari")
             }
-            if open { VerdictSteps(dashboard: dashboard) }
+            if open, let reading = dashboard.reading { VerdictSteps(dashboard: dashboard, reading: reading) }
         }
         .animation(.smooth, value: lead)
     }
 }
 
-/// Every step of the Verdict in the order it is checked, what came of it, and the numbers it read
-/// (ADR 0035). The steps are the kit's own walk, so the list can't differ from the Verdict.
+/// Everything the Verdict asked, what came of it, and the numbers it read (`VerdictList`).
 struct VerdictSteps: View {
     let dashboard: Dashboard
+    let reading: TargetReading
     @Environment(\.palette) private var palette
 
-    private struct Row: Identifiable {
-        var id: String
-        var check: String
-        var symbol: String
-        var color: Color
-        var detail: String
-        var strong = false
-    }
-
     var body: some View {
+        let list = VerdictList(dashboard.walk, findings: dashboard.findings, judging: dashboard.state.isVerdict,
+                               connection: dashboard.connectionKind, reading: reading, shown: dashboard.targetShown,
+                               timing: SpecResources.defaults.verdict) { role in
+            dashboard.layout.entries.first { $0.role == role }.flatMap { dashboard.stats[$0.probe] }
+        }
         Card(title: "How the Verdict was reached", accent: palette.color("color.section.latency")) {
             VStack(alignment: .leading, spacing: 12) {
-                ForEach(rows) { row in
+                ForEach(list.rows) { row in
+                    let (symbol, color, strong) = look(row.mark)
                     HStack(alignment: .firstTextBaseline, spacing: 10) {
-                        Image(systemName: row.symbol).foregroundStyle(row.color).font(.subheadline).frame(width: 20)
+                        Image(systemName: symbol).foregroundStyle(color).font(.subheadline).frame(width: 20)
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(row.check).font(.subheadline.weight(row.strong ? .bold : .medium))
-                                .foregroundStyle(row.strong ? row.color : palette.text)
+                            Text(row.check).font(.subheadline.weight(strong ? .bold : .medium))
+                                .foregroundStyle(strong ? color : palette.text)
                             Text(row.detail).font(.caption).monospacedDigit().foregroundStyle(palette.textWeak)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
@@ -99,55 +96,14 @@ struct VerdictSteps: View {
         }
     }
 
-    private var rows: [Row] {
-        let shown = Set(dashboard.findings.compactMap(\.rule?.step))
-        let timing = SpecResources.defaults.verdict
-        let fault: String? = if case .fault(let f) = dashboard.targetShown { f.headline } else { nil }
-        // iOS measures no upload, CPU, memory or disk (ADR 0014).
-        var unused: Set<RuleStep.ID> = [.upload, .cpu, .memory, .disk]
-        // It compares Diagnostics' own hosts; another target has its own step.
-        if dashboard.plan?.target != .cloudflare { unused.insert(.hosts) }
-        var out = dashboard.walk.filter { !unused.contains($0.id) }.map { step in
-            let name = "\(step.id)"
-            switch step.outcome {
-            case .fired where shown.contains(step.id):
-                let severity = dashboard.state.isVerdict ? step.finding?.severity : nil
-                return Row(id: name, check: step.check, symbol: severity.map { $0 == .crit ? "xmark.circle.fill" : "exclamationmark.circle.fill" } ?? "ellipsis.circle.fill",
-                           color: severity.map(palette.severity) ?? palette.textWeak, detail: sentence(step.detail), strong: true)
-            case .fired:
-                return Row(id: name, check: step.check, symbol: "clock", color: palette.textWeak,
-                           detail: "\(sentence(step.detail)) It has to last \(Int(timing.sustainS)) s to count.")
-            case .passed:
-                let held = dashboard.findings.contains { $0.rule?.step == step.id && $0.headline != fault }
-                return Row(id: name, check: step.check, symbol: "checkmark.circle.fill", color: palette.severity(.ok),
-                           detail: sentence(step.detail) + (held ? " The Verdict keeps it until this has passed for \(Int(timing.holdS)) s." : ""))
-            case .skipped, .unreached:
-                return Row(id: name, check: step.check, symbol: "minus.circle", color: palette.textWeak, detail: "Not checked: \(step.detail).")
-            }
+    private func look(_ mark: VerdictList.Row.Mark) -> (symbol: String, color: Color, strong: Bool) {
+        switch mark {
+        case .passed: ("checkmark.circle.fill", palette.severity(.ok), false)
+        case .fault(let s): (s == .crit ? "xmark.circle.fill" : "exclamationmark.circle.fill", palette.severity(s), true)
+        case .pending: ("clock", palette.textWeak, false)
+        case .waiting: ("ellipsis.circle.fill", palette.textWeak, false)
+        case .skipped: ("minus.circle", palette.textWeak, false)
         }
-        if let target { out.append(target) }
-        return out
-    }
-
-    /// The target's own step, after the network's.
-    private var target: Row? {
-        guard let reading = dashboard.reading, reading.target != .cloudflare else { return nil }
-        let counted = reading.rows.compactMap { r in r.stats.map { "\(r.item.label) \(percent($0.loss)) lost" } }
-        let detail = counted.isEmpty ? "No check has answered yet." : counted.joined(separator: ", ") + "."
-        let check = "\(reading.target.name) answers"
-        return switch dashboard.targetShown {
-        case .network: Row(id: "target", check: check, symbol: "minus.circle", color: palette.textWeak, detail: "Not checked: the network comes first.")
-        case .waiting: Row(id: "target", check: check, symbol: "ellipsis.circle.fill", color: palette.textWeak, detail: detail)
-        case .fine: Row(id: "target", check: check, symbol: "checkmark.circle.fill", color: palette.severity(.ok), detail: detail)
-        case .fault(let f):
-            Row(id: "target", check: check, symbol: f.severity == .crit ? "xmark.circle.fill" : "exclamationmark.circle.fill",
-                color: palette.severity(f.severity), detail: detail, strong: true)
-        }
-    }
-
-    private func sentence(_ raw: String) -> String {
-        let text = dashboard.plain(raw)
-        return text.prefix(1).uppercased() + text.dropFirst() + "."
     }
 }
 
@@ -297,7 +253,7 @@ private struct SweepSpark: View {
     var body: some View {
         let window = SpecResources.defaults.hopTrace.hopWindow
         HopLatencyGraph(rtts: motion.rtts[hop.ttl] ?? hop.rtts, motion: period == nil ? nil : motion,
-                        top: HopTrace.latencyTop([hop]), window: window, color: color)
+                        top: HopTrace.latencyTop([hop]), window: window, color: color, filled: false)
             .onChange(of: [hop.ttl: hop.rtts], initial: true) { _, rtts in
                 guard let period else { return }
                 motion.update(rtts, at: Date().timeIntervalSince1970, period: period, window: window)

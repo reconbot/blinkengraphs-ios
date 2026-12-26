@@ -500,7 +500,9 @@ private struct ChartFrame: Sendable {
             ages.stroke(Path { $0.move(to: CGPoint(x: x, y: plot.minY)); $0.addLine(to: CGPoint(x: x, y: plot.maxY)) },
                        with: shading, style: StrokeStyle(lineWidth: 0.5, dash: [2, 3]))
             ages.draw(Text(axisLabel(-age)).font(.caption2).foregroundStyle(weak),
-                     at: CGPoint(x: x, y: plot.maxY + 3), anchor: age == 0 ? .topTrailing : age >= self.span - 0.001 ? .topLeading : .top)
+                     at: CGPoint(x: x, y: plot.maxY + 3),
+                     // On a strip any age can sit at the screen's left edge, which would cut a centered one.
+                     anchor: age == 0 ? .topTrailing : part == .strip || age >= self.span - 0.001 ? .topLeading : .top)
             age += ageStep
         }
     }
@@ -819,6 +821,8 @@ struct HopLatencyGraph: View {
     let color: Color
     /// The sweep being read, counted back from the newest.
     var age: Int?
+    /// Shades under the line, by the Theme.
+    var filled = true
     @Environment(\.palette) private var palette
 
     var body: some View {
@@ -830,7 +834,7 @@ struct HopLatencyGraph: View {
                 let lag = motion?.lag(at: max(context.date.timeIntervalSince1970, motion?.since ?? 0)) ?? 0
                 Canvas { @Sendable ctx, size in
                     Self.draw(&ctx, size: size, rtts: rtts, lag: lag, top: top, window: window, color: color, weak: weak,
-                              lineWidth: min(style.lineWidth, 1.5) * scale, fill: style.fillOpacity, age: age, scale: scale)
+                              lineWidth: min(style.lineWidth, 1.5) * scale, fill: filled ? style.fillOpacity : 0, age: age, scale: scale)
                 }
             }
         }
@@ -862,7 +866,7 @@ struct HopLatencyGraph: View {
             area.addLine(to: CGPoint(x: points[points.count - 1].x, y: size.height))
             area.addLine(to: CGPoint(x: points[0].x, y: size.height))
             area.closeSubpath()
-            ctx.fill(area, with: .color(color.opacity(fill)))
+            if fill > 0 { ctx.fill(area, with: .color(color.opacity(fill))) }
             ctx.stroke(line, with: .color(color), style: StrokeStyle(lineWidth: width, lineJoin: .round))
         }
         if let age, age < rtts.count {

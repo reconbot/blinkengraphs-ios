@@ -120,8 +120,5 @@ extension Dashboard {
             else { nil }
         return AddressField(publicAddress[family], supported: family == .ipv4 ? path.ipv4 : path.ipv6, blocked: blocked)
     }
-
-    /// A step's sentence with each Probe's address as a name. Reports keep the addresses.
-    func plain(_ text: String) -> String { layout.plain(text) }
 }
 #endif
