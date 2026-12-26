@@ -1,5 +1,16 @@
 # Changelog
 
+## [5.0.0](https://github.com/reconbot/blinkengraphs-ios/compare/v4.12.0...v5.0.0) (2026-12-26)
+
+
+### ⚠ BREAKING CHANGES
+
+* on iPhone and iPad the app no longer keeps History between launches, and Probe lists, longer ranges and side-by-side networks are gone. Apple TV is unchanged.
+
+### Features
+
+* the iPhone and iPad app measures one target ([#112](https://github.com/reconbot/blinkengraphs-ios/issues/112)) ([f246aab](https://github.com/reconbot/blinkengraphs-ios/commit/f246aaba9e7a55dc0fc08d8670528998965aa07f))
+
 ## [4.12.0](https://github.com/reconbot/blinkengraphs-ios/compare/v4.11.0...v4.12.0) (2026-12-26)
 
 
