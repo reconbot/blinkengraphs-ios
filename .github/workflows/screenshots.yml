@@ -113,6 +113,8 @@ jobs:
               out.append(f"<tr><th>{caption}</th>{cells}</tr>")
           out += ["</table>", "", "<table><tr>"]
           for name, caption in [("target-down-dark", "The target stopped answering"), ("target-waiting-light", "It never has"),
+                                ("checks-isp-loss-dark", "Checks, ISP loss"), ("checks-target-down-dark", "Checks, target down"),
+                                ("checks-target-waiting-light", "Checks, no answer yet"),
                                 ("paused-light", "After a Pause"), ("paused-synthwave-84", "The same, SynthWave '84"),
                                 ("hops-read-wifi-dark", "Hop Traces, one round read")]:
               out.append(f'<td align="center"><img src="{name}.png" width="180"><br><sub>{caption}</sub></td>')

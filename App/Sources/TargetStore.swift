@@ -83,7 +83,7 @@ extension Dashboard {
 
     /// The Verdict's words, with the target's part in them.
     var verdictTitle: String {
-        guard targetShown == .waiting, let reading else { return findings.min { $0.severity < $1.severity }?.headline ?? "Measuring…" }
+        guard targetShown == .waiting, let reading else { return plain(findings.min { $0.severity < $1.severity }?.headline ?? "Measuring…") }
         let unresolved = !reading.rows.isEmpty && reading.rows.allSatisfy { $0.state == .notSent(.unresolved) }
         return unresolved ? "No address found for \(reading.target.name)" : "No answer from \(reading.target.name) yet"
     }
@@ -99,6 +99,9 @@ extension Dashboard {
         case .network, .fine: route
         }
     }
+
+    /// The Verdict's sentences with each Probe's address as a name. Reports keep the addresses.
+    func plain(_ text: String) -> String { layout.plain(text) }
 
     /// The Probe that stands for a Diagnostics role, with its stats.
     func stats(_ role: Role) -> ProbeStats? {

@@ -32,7 +32,7 @@ struct VerdictHeadline: View {
                         Text(dashboard.verdictNote).font(.subheadline).foregroundStyle(palette.text)
                             .fixedSize(horizontal: false, vertical: true)
                         ForEach(Array(rest.enumerated()), id: \.offset) { _, f in
-                            Label(f.headline, systemImage: icon(f.severity))
+                            Label(dashboard.plain(f.headline), systemImage: icon(f.severity))
                                 .font(.subheadline).foregroundStyle(palette.severity(f.severity))
                                 .padding(.top, 4)
                         }
@@ -142,9 +142,9 @@ struct VerdictSteps: View {
         }
     }
 
-    /// Capitalized unless it opens with a Probe's address ("dns://system 0% lost").
     private func sentence(_ raw: String) -> String {
-        (raw.prefix { $0 != " " }.contains("://") ? raw : raw.prefix(1).uppercased() + raw.dropFirst()) + "."
+        let text = dashboard.plain(raw)
+        return text.prefix(1).uppercased() + text.dropFirst() + "."
     }
 }
 
@@ -229,7 +229,12 @@ struct PathColumn: View {
         let hops = plan.traces.first { $0.family == family }.flatMap { dashboard.hops[$0] }
             ?? plan.traces.lazy.compactMap { dashboard.hops[$0] }.first { !$0.isEmpty }
         // The spec's own line, for its choice of ISP hop and its colors.
-        let line = lead?.stats.map { PathLine(gateway: gateway, target: $0, label: plan.target.name, hops: hops) }
+        // It blames the way there for the target's loss, so with the network fine it is told of none.
+        let line = lead?.stats.map { stats in
+            var stats = stats
+            if dashboard.targetShown != .network { stats.loss = 0 }
+            return PathLine(gateway: gateway, target: stats, label: plan.target.name, hops: hops)
+        }
         var out = [Stop(name: Platform.deviceName, detail: auto ? dashboard.path.addresses.first ?? "" : "",
                         value: dashboard.connectionName ?? "Offline", color: palette.severity(up ? .ok : .crit))]
         let address = auto ? dashboard.path.gateway : dashboard.adapters[plan.options.via]?.gateway
@@ -247,7 +252,7 @@ struct PathColumn: View {
             out.append(Stop(name: target.name, detail: detail, value: stats.loss >= 1 ? "no answer" : figure(stats.rttMs), loss: stats.loss,
                             color: palette.severity(PathLine.severity(stats.loss)), rtts: recent(lead.item.probe)))
         } else {
-            out.append(Stop(name: target.name, detail: detail, value: "waiting", color: palette.textWeak))
+            out.append(Stop(name: target.name, detail: detail, value: up ? "waiting" : "—", color: palette.textWeak))
         }
         return out
     }
@@ -338,6 +343,9 @@ struct ChecksCard: View {
                 case .measured(let s):
                     Text(s.loss >= 1 ? "no answer" : "\(ms(s.rttMs)) ms").foregroundStyle(palette.text)
                     Text("\(percent(s.loss)) loss").font(.caption).foregroundStyle(s.loss > 0 ? palette.loss : palette.textWeak)
+                // Between a Pause and the next result, one that has answered has no stats.
+                case .waiting where !dashboard.path.satisfied: Text("paused").foregroundStyle(palette.textWeak)
+                case .waiting where line != nil: Text("—").foregroundStyle(palette.textWeak)
                 case .waiting: Text("no answer yet").foregroundStyle(palette.textWeak)
                 case .notSent(.denied): Text("Local Network is off").foregroundStyle(palette.severity(.warn))
                 case .notSent(.unresolved): Text("no address").foregroundStyle(palette.textWeak)

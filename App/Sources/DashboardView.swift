@@ -23,6 +23,8 @@ struct DashboardView: View {
     /// Screenshots only: text in the target box as if being typed, and Advanced open.
     var draft: String?
     var advancedOpen = false
+    /// Screenshots only: scrolled this far down, 0 to 1.
+    var scrolled: Double?
     @Environment(\.palette) private var palette
     @State private var typing = false
     @State private var showingSettings = false
@@ -52,7 +54,7 @@ struct DashboardView: View {
                                           blocked: dashboard.publicAddressBlocked)
                     }
                     ForEach(dashboard.traces) { entry in
-                        HopTraceCard(title: "Hops to \(entry.name)",
+                        HopTraceCard(title: "to \(entry.name)",
                                      rows: dashboard.hops[entry.probe] ?? [], names: dashboard.hopNames,
                                      missing: dashboard.missingAdapter(entry.probe), period: dashboard.period(entry.probe))
                     }
@@ -66,7 +68,7 @@ struct DashboardView: View {
             .frame(maxWidth: 720)
             .frame(maxWidth: .infinity)
         }
-        .defaultScrollAnchor(anchorBottom ? .bottom : .top)
+        .defaultScrollAnchor(anchorBottom ? .bottom : UnitPoint(x: 0.5, y: scrolled ?? 0))
         .scrollDismissesKeyboard(.immediately)
         // With no title bar, the cards would scroll through the clock.
         .safeAreaInset(edge: .top, spacing: 0) {

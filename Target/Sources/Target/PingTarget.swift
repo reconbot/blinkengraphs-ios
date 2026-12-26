@@ -62,8 +62,11 @@ public struct PingTarget: Hashable, Codable, Sendable {
 
     /// What the app calls it.
     public var name: String {
-        if let known = Self.known.first(where: { $0.target.host == host }) { return known.name }
-        return host
+        Self.name(host)
+    }
+
+    static func name(_ host: String) -> String {
+        known.first { $0.target.host == host || $0.ip6 == host }?.name ?? host
     }
 
     /// What the text box holds: typed again, it gives this target.

@@ -33,7 +33,7 @@ struct TargetField: View {
                 Button {
                     if focused { text = "" } else { focused = true }
                 } label: {
-                    Image(systemName: typing ? "xmark.circle.fill" : "chevron.down")
+                    Image(systemName: typing || draft != nil ? "xmark.circle.fill" : "chevron.down")
                         .font(.body.weight(.semibold))
                         .foregroundStyle(palette.textWeak)
                         .frame(width: 44, height: 44)
@@ -44,9 +44,9 @@ struct TargetField: View {
             }
             .padding(.leading, 16).padding(.trailing, 4)
             .frame(minHeight: 52)
-            .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(palette.card))
+            .background(RoundedRectangle(cornerRadius: min(16, palette.cardRadius), style: .continuous).fill(palette.card))
             .overlay {
-                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                RoundedRectangle(cornerRadius: min(16, palette.cardRadius), style: .continuous)
                     .strokeBorder(typing ? palette.accent : palette.cardEdge, lineWidth: typing ? 2 : 1)
             }
             if typing || draft != nil, let note {

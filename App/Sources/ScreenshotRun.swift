@@ -28,6 +28,8 @@ final class ScreenshotRun {
         #else
         /// The target box while typing this, and Advanced open.
         case typing(String), advanced
+        /// Scrolled to the checks and the connection, between the other shots' top and bottom.
+        case checks
         #endif
     }
 
@@ -80,7 +82,10 @@ final class ScreenshotRun {
         #else
         for (demo, dark) in [(Demo.targetDown, true), (.targetWaiting, false)] {
             out.append(Shot(name: "\(demo.rawValue)-\(dark ? "dark" : "light")", demo: demo, dark: dark, bottom: false, range: .fifteenMinutes))
+            out.append(Shot(name: "checks-\(demo.rawValue)-\(dark ? "dark" : "light")", demo: demo, dark: dark, bottom: false,
+                            range: .fifteenMinutes, screen: .checks))
         }
+        out.append(Shot(name: "checks-isp-loss-dark", demo: .ispLoss, dark: true, bottom: false, range: .fifteenMinutes, screen: .checks))
         // All the light ones, then all the dark: a change of appearance is slow on a CI runner.
         for (dark, demos) in [(false, [Demo.wifi, .checking, .lanAndISP]), (true, [.ispLoss, .targetDown, .offline])] {
             for demo in demos {
@@ -198,6 +203,7 @@ struct ShotView: View {
         #if os(iOS)
         case .settings: SettingsView(dashboard: run.dashboard)
         case .typing(let text): DashboardView(dashboard: run.dashboard, anchorBottom: false, draft: text)
+        case .checks: DashboardView(dashboard: run.dashboard, anchorBottom: false, scrolled: 0.42)
         case .advanced: DashboardView(dashboard: run.dashboard, anchorBottom: false, advancedOpen: true)
         #else
         case .settings: SettingsView()

@@ -1,6 +1,7 @@
 import AppIntents
 import BlinkengraphsCore
 import Foundation
+import Target
 import UIKit
 
 /// "Check the network with blinkengraphs": Siri says the Verdict without opening the app (ADR 0024).
@@ -71,8 +72,8 @@ enum NetworkCheck {
         case .paused, .checking: return "Still measuring. Try again in a few seconds."
         default:
             let head = [link, lead.domain.name].compactMap { $0 }.joined(separator: ", ")
-            let rest = sorted.dropFirst().map(\.headline)
-            return "\(head): \(lead.headline)." + (rest.isEmpty ? "" : " Also: " + rest.joined(separator: ". ") + ".")
+            let rest = sorted.dropFirst().map { d.layout.plain($0.headline) }
+            return "\(head): \(d.layout.plain(lead.headline))." + (rest.isEmpty ? "" : " Also: " + rest.joined(separator: ". ") + ".")
         }
     }
 }

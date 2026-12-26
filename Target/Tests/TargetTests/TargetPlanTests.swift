@@ -70,4 +70,15 @@ func plan(_ text: String, _ change: (inout TargetOptions) -> Void = { _ in }) ->
         #expect(Set(layout.entries.map(\.slot)).count == layout.entries.count)
         #expect(layout.traced.map(\.label) == ["Cloudflare IPv4", "Cloudflare IPv6"])
     }
+
+    @Test func theVerdictNamesProbesInPlainWords() {
+        for via in ["auto", "Wi-Fi"] {
+            let p = plan("example.com") { $0.via = via }
+            let layout = p.layout(p.config.schedule(maxTimeoutMs: defaults.maxTimeoutMs, supports: { !$0.scheme.isLocal }))
+            func url(_ role: Role) -> String { layout.entries.first { $0.role == role }!.probe.url }
+            #expect(layout.plain("Gateway OK, \(url(.httpsIP6)) losing 24%: ISP problem") == "Gateway OK, Cloudflare HTTPS IPv6 losing 24%: ISP problem")
+            #expect(layout.plain("ICMP: \(url(.icmpIP4)) 0%, \(url(.icmpIP6)) 0%") == "ICMP: Cloudflare ping 0%, Cloudflare ping IPv6 0%")
+            #expect(layout.plain("\(url(.gateway)) 0% lost") == "Router 0% lost")
+        }
+    }
 }
