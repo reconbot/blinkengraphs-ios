@@ -62,7 +62,7 @@ public struct VerdictList: Equatable, Sendable {
                 missing: "This connection has no router to check."),
             row([.signIn], "No sign-in page", findings.contains { $0.rule == .captivePortal }
                 ? "The network answers web requests with its own page." : "A test page came back unchanged."),
-            row([.internet, .isp], "Internet works", "\(best(internet)) lost to Cloudflare, used as the reference. A fault from 5%."),
+            row([.internet, .isp], "Internet works", "\(best(internet)) lost to Cloudflare, used as the reference. A fault from 5% past your router."),
             row([.families], "IPv4 and IPv6 both work",
                 "IPv4 \(best { $0.isInternet && $0.family == .ip4 }) lost, IPv6 \(best { $0.isInternet && $0.family == .ip6 }) lost. A fault from 50% on one.",
                 missing: "Only one of them has answered."),
