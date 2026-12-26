@@ -1,5 +1,12 @@
 # Changelog
 
+## [4.10.1](https://github.com/reconbot/blinkengraphs-ios/compare/v4.10.0...v4.10.1) (2026-12-26)
+
+
+### Bug Fixes
+
+* a Probe set to Wi-Fi, Cellular or Ethernet keeps running while iOS switches networks ([#103](https://github.com/reconbot/blinkengraphs-ios/issues/103)) ([ebf63df](https://github.com/reconbot/blinkengraphs-ios/commit/ebf63df19bcfaaa893a59dca56fef448d424c7e4))
+
 ## [4.10.0](https://github.com/reconbot/blinkengraphs-ios/compare/v4.9.2...v4.10.0) (2026-12-25)
 
 
