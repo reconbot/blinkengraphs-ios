@@ -253,7 +253,11 @@ struct DomainView: View {
                 if let servers = d.servers {
                     if servers.isEmpty { Waiting(text: "None were found.") }
                     ForEach(servers, id: \.host, content: server)
-                    if case .found(let r)? = d.registration, !r.nameServers.isEmpty, !servers.isEmpty { registry(servers, r.nameServers) }
+                    if case .found(let r)? = d.registration, let m = RegistryMismatch(registry: r.nameServers, domain: servers.map(\.host)) {
+                        let parts = [m.onlyRegistry.isEmpty ? nil : "Only in the registration: \(m.onlyRegistry.joined(separator: ", "))",
+                                     m.onlyDomain.isEmpty ? nil : "Only in the NS records: \(m.onlyDomain.joined(separator: ", "))"]
+                        CheckRow(level: .warn, name: "The registration doesn't match", detail: parts.compactMap { $0 }.joined(separator: ". "))
+                    }
                 } else {
                     Waiting()
                 }
@@ -264,19 +268,10 @@ struct DomainView: View {
     private func server(_ s: NameServerReading) -> some View {
         switch s.outcome {
         case .answered(let ms, let serial): CheckRow(level: .fine, name: s.host, detail: "Version \(serial)", value: figure(ms))
-        case .lame(let ms): CheckRow(level: .warn, name: s.host, detail: "Answers, but not for this domain", value: figure(ms))
-        case .silent: CheckRow(level: .warn, name: s.host, detail: "No answer")
-        case .noAddress: CheckRow(level: .warn, name: s.host, detail: "This name has no address")
+        case .lame(let ms): CheckRow(level: .unknown, name: s.host, detail: "Answers, but not for this domain", value: figure(ms))
+        case .silent: CheckRow(level: .unknown, name: s.host, detail: "No answer")
+        case .noAddress: CheckRow(level: .unknown, name: s.host, detail: "This name has no address")
         }
-    }
-
-    private func registry(_ servers: [NameServerReading], _ registry: [String]) -> some View {
-        for case .registryDiffers(let theirs, let ours) in NameServerProblem.find(servers, registry: registry) {
-            let parts = [theirs.isEmpty ? nil : "Only at the registry: \(theirs.joined(separator: ", "))",
-                         ours.isEmpty ? nil : "Missing there: \(ours.joined(separator: ", "))"]
-            return CheckRow(level: .warn, name: "The registry differs", detail: parts.compactMap { $0 }.joined(separator: ". "))
-        }
-        return CheckRow(level: .fine, name: "The registry agrees", detail: "It lists the same name servers")
     }
 
     private func records(_ rows: [LookupStore.Domain.Row]?) -> some View {

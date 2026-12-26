@@ -213,7 +213,7 @@ final class LookupStore {
         }
     }
 
-    /// Screenshots only: a domain with one dead name server, and email anyone can spoof.
+    /// Screenshots only: a domain whose registration lists an old name server, and email anyone can spoof.
     func preview() {
         func record(_ type: RecordType, _ value: Record.Value) -> Record { Record(name: "example.com", type: type, ttl: 300, value: value) }
         address = Address(forward: Forward("shop.example.com", [
@@ -225,7 +225,7 @@ final class LookupStore {
         let registration = Registration(
             registrar: "Example Registrar, Inc.", registered: Date(timeIntervalSince1970: 808_358_400),
             expires: Date(timeIntervalSince1970: 1_818_115_200),
-            nameServers: ["ns1.example.net", "ns2.example.net", "ns3.example.net"], status: ["client transfer prohibited"])
+            nameServers: ["ns1.example.net", "ns2.example.net", "ns-old.example.org"], status: ["client transfer prohibited"])
         let spf = "v=spf1 include:_spf.google.com include:servers.mcsv.net ~all"
         domain = Domain(
             zone: .zone("example.com"), registration: .found(registration),
