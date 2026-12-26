@@ -84,7 +84,7 @@ Besides your target, and on Apple TV your own Probes, the app contacts only thes
 | Host | Why |
 |---|---|
 | `1.1.1.1`, `2606:4700:4700::1111` | Diagnostics: ping, an HTTPS HEAD, a DNS query and a Hop Trace |
-| `9.9.9.9`, `2620:fe::fe` (Quad9); `208.67.222.222`, `2620:119:35::35` (OpenDNS) | Whether the internet works, whatever the target: ping and an HTTPS HEAD. Two of Cloudflare, Quad9 and OpenDNS run, never the target |
+| `8.8.8.8`, `2001:4860:4860::8888` (Google) | Whether the internet works, beside Cloudflare: an HTTPS HEAD, and no ping unless Google is the target. The target is never one of the hosts that decide |
 | `cp.cloudflare.com` | Captive portal check: a plain-HTTP GET that a sign-in page intercepts |
 | `ns3.cloudflare.com` | Public Address: a TXT query for `whoami.cloudflare.com` |
 | `ipv4.icanhazip.com`, `ipv6.icanhazip.com` | Public Address over HTTPS, to compare with the DNS answer |

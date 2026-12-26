@@ -100,7 +100,7 @@ public struct TargetPlan: Equatable, Sendable {
                 config.diagnostics.members[i].entry.enabled = false
             }
         }
-        config.references = References.standing(for: config.diagnostics, target: target)
+        _ = References.stand(in: &config, target: target)
         config.groups = [ProbeGroup(name: target.name, intervalMs: options.intervalMs,
                                     probes: items.map { ProbeEntry(url: $0.probe, label: $0.label) }
                                         + traces.map {
@@ -113,12 +113,9 @@ public struct TargetPlan: Equatable, Sendable {
     /// Apple TV: what the person set up keeps running as it is, with the target's checks beside it (ADR 0036).
     public func config(beside own: ProbeConfig) -> ProbeConfig {
         var both = own
-        both.references = References.standing(for: own.diagnostics, target: target)
         // A member the target displaced still runs and is graphed, under its own name.
-        let displaced = own.diagnostics.members.filter { m in
-            m.role.isInternet && own.diagnostics.enabled && both.references[m.role]?.contains { $0.url == m.entry.url } == false
-        }.map(\.entry)
-        if !displaced.isEmpty { both.groups.insert(ProbeGroup(name: target.name, intervalMs: own.diagnostics.intervalMs, probes: displaced), at: 0) }
+        let displaced = References.stand(in: &both, target: target)
+        if own.diagnostics.enabled, !displaced.isEmpty { both.groups.insert(ProbeGroup(name: target.name, intervalMs: own.diagnostics.intervalMs, probes: displaced), at: 0) }
         both.groups += config.groups
         return both
     }

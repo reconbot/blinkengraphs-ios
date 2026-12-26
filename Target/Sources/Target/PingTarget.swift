@@ -19,16 +19,12 @@ public struct PingTarget: Hashable, Codable, Sendable {
 
     public static let cloudflare = PingTarget(host: "1.1.1.1")
     public static let google = PingTarget(host: "8.8.8.8")
-    static let quad9 = PingTarget(host: "9.9.9.9")
-    static let openDNS = PingTarget(host: "208.67.222.222")
     public static let router = PingTarget(host: Probe.gateway)
 
     /// Hosts known by name, with their IPv6 twin: an address alone has only its own IP version.
     private static let known: [(target: PingTarget, name: String, ip6: String?)] = [
         (cloudflare, "Cloudflare", "2606:4700:4700::1111"),
         (google, "Google", "2001:4860:4860::8888"),
-        (quad9, "Quad9", "2620:fe::fe"),
-        (openDNS, "OpenDNS", "2620:119:35::35"),
         (router, "My router", nil),
     ]
 

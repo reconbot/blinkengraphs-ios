@@ -2,30 +2,40 @@ import BlinkengraphsCore
 import Testing
 @testable import Target
 
-private func hosts(_ target: String, _ role: Role = .icmpIP4) -> [String] {
+private func hosts(_ target: String, _ role: Role = .httpsIP4) -> [String] {
     plan(target).config.references[role]!.map(\.url.host)
 }
 
 @Suite struct ReferencesTests {
     @Test func twoHostsStandForTheInternetAndNeverTheTarget() {
-        #expect(hosts("shop.example.com") == ["1.1.1.1", "9.9.9.9"])
-        #expect(hosts("Cloudflare") == ["9.9.9.9", "208.67.222.222"])
-        #expect(hosts("Cloudflare", .icmpIP6) == ["2620:fe::fe", "2620:119:35::35"])
-        #expect(hosts("9.9.9.9") == ["1.1.1.1", "208.67.222.222"])
+        #expect(hosts("shop.example.com") == ["1.1.1.1", "8.8.8.8"])
+        #expect(hosts("shop.example.com", .httpsIP6) == ["2606:4700:4700::1111", "2001:4860:4860::8888"])
+        #expect(hosts("Google") == ["1.1.1.1"])
+        #expect(hosts("Cloudflare") == ["8.8.8.8"])
         // Named by its IPv6 address, it is the same host.
-        #expect(hosts("2606:4700:4700::1111") == ["9.9.9.9", "208.67.222.222"])
-        #expect(hosts("https://1.1.1.1:8443") == ["9.9.9.9", "208.67.222.222"])
+        #expect(hosts("2606:4700:4700::1111") == ["8.8.8.8"])
+        #expect(hosts("https://1.1.1.1:8443") == ["8.8.8.8"])
     }
 
-    @Test func eachKeepsItsMembersScheme() {
-        #expect(plan("Cloudflare").config.references[.httpsIP6]!.map(\.url.url) == ["https://[2620:fe::fe]/", "https://[2620:119:35::35]/"])
+    @Test func googleIsNeverPingedUnlessItIsTheTarget() {
+        func pinged(_ target: String) -> Set<String> {
+            Set(plan(target).config.schedule(maxTimeoutMs: 1000, supports: { !$0.scheme.isLocal })
+                .filter { $0.probe.scheme == .icmp }.map(\.probe.host))
+        }
+        #expect(pinged("shop.example.com") == ["gateway", "1.1.1.1", "2606:4700:4700::1111", "shop.example.com"])
+        #expect(pinged("Cloudflare") == ["gateway", "1.1.1.1", "2606:4700:4700::1111"])
+        #expect(hosts("Cloudflare", .icmpIP4).isEmpty)
+        // Cloudflare's pings are the target's alone, never evidence about the internet.
+        #expect(!plan("Cloudflare").config.schedule(maxTimeoutMs: 1000, supports: { !$0.scheme.isLocal }).contains { $0.role?.isICMP == true })
     }
 
     @Test func oneSilentHostIsNotTheInternetsFault() {
-        for (down, expected) in [(["9.9.9.9", "2620:fe::fe"], [Rule?.none]),
-                                 (["9.9.9.9", "2620:fe::fe", "208.67.222.222", "2620:119:35::35"], [.internetUnreachable])] {
+        let cloudflare = ["1.1.1.1", "2606:4700:4700::1111"], google = ["8.8.8.8", "2001:4860:4860::8888"]
+        for (target, down, expected) in [("Cloudflare", cloudflare, [Rule?.none]), ("Cloudflare", google, [.internetUnreachable]),
+                                         ("shop.example.com", google, [Rule?.none]),
+                                         ("shop.example.com", cloudflare + google, [.internetUnreachable])] {
             var m = Measurements(defaults: defaults, settle: 0)
-            m.setConfig(plan("Cloudflare").config, supports: { !$0.scheme.isLocal })
+            m.setConfig(plan(target).config, supports: { !$0.scheme.isLocal })
             let wifi = Link(interface: "en0", gateway: "192.168.1.1")
             m.setPath(link: wifi, up: true, viaVPN: false)
             m.resume(at: 1000)
@@ -41,8 +51,12 @@ private func hosts(_ target: String, _ role: Role = .icmpIP4) -> [String] {
     }
 
     @Test func theRowsNameThemAsAPersonDoes() {
-        let p = plan("Cloudflare")
-        #expect(p.layout(p.config.schedule(maxTimeoutMs: 1000)).referenceNames == ["Quad9", "OpenDNS"])
+        func names(_ target: String) -> [String] {
+            let p = plan(target)
+            return p.layout(p.config.schedule(maxTimeoutMs: 1000)).referenceNames
+        }
+        #expect(names("shop.example.com") == ["Cloudflare", "Google"])
+        #expect(names("Cloudflare") == ["Google"])
     }
 
     @Test func onATVAMemberOfTheirOwnStaysAndTheTargetLeaves() {
@@ -50,8 +64,8 @@ private func hosts(_ target: String, _ role: Role = .icmpIP4) -> [String] {
         let i = own.diagnostics.members.firstIndex { $0.role == .icmpIP4 }!
         own.diagnostics.members[i].entry = ProbeEntry(url: Probe("icmp://192.0.2.1")!, label: "Mine")
         let both = plan("Cloudflare").config(beside: own)
-        #expect(both.references[.icmpIP4]?.map(\.url.host) == ["192.0.2.1", "9.9.9.9"])
-        #expect(both.references[.icmpIP6]?.map(\.url.host) == ["2620:fe::fe", "2620:119:35::35"])
+        #expect(both.references[.icmpIP4]?.map(\.url.host) == ["192.0.2.1"])
+        #expect(both.references[.httpsIP6]?.map(\.url.host) == ["2001:4860:4860::8888"])
     }
 
     @Test func onATVDetailsGraphsWhatItDidBefore() {
@@ -63,7 +77,7 @@ private func hosts(_ target: String, _ role: Role = .icmpIP4) -> [String] {
         let before = ProbeLayout(own.schedule(maxTimeoutMs: 1000, supports: { !$0.scheme.isLocal }))
         let old = before.entries.map { "\($0.slot) \($0.label) \($0.probe.url) \($0.graphed)" }
         #expect(layout.entries.prefix(old.count).map { "\($0.slot) \($0.label) \($0.probe.url) \($0.graphed)" } == old)
-        #expect(layout.referenceNames == ["Quad9", "OpenDNS"])
-        #expect(layout.entries.suffix(8).allSatisfy { !$0.graphed })
+        #expect(layout.referenceNames == ["Google"])
+        #expect(layout.entries.suffix(2).allSatisfy { !$0.graphed })
     }
 }

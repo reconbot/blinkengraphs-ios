@@ -4,10 +4,12 @@
 
 "Internet works" asked Cloudflare alone. With Cloudflare down or blocked it reported a fault while the target answered, and with Cloudflare as the target, the default, one host was both the question and the evidence.
 
-- **Two references, one answering is enough.** The first two of Cloudflare, Quad9 and OpenDNS that aren't the target. Three candidates, so that two are left whichever is the target. The Verdict reads, for each Internet role, the reference losing least (kit ADR 0013).
+- **Two references, one answering is enough:** Cloudflare and Google, without the target. With either as the target, the other decides alone. The Verdict reads, for each Internet role, the reference losing least (kit ADR 0013).
+- **Google gets HTTPS and no pings.** Its FAQ says its services ["are not designed as ICMP network testing services"](https://seclists.org/nanog/2022/Feb/35) (quoted in 2022; the page itself wasn't read). With Cloudflare as the target no reference is pinged, so the ICMP members are off and "Ping isn't blocked" says why.
 - **The target has its own judge, Cloudflare included.** Its loss is its own fault while a reference answers.
 - **The Verdict's list names them** and says they aren't the target, since nobody typed them.
-- **Not Google:** the owner preferred another. Quad9 is a non-profit; OpenDNS is Cisco's. Both answer an HTTPS `HEAD` with a certificate for their address, checked from a GitHub runner on 2026-12-26: Quad9 with 505, since it [ended HTTP/1.1](https://quad9.net/news/blog/doh-http-1-1-retirement/) for DNS queries, and OpenDNS with 501. Any status is an answer (spec `probe.md`).
+- **Why Google, by its policy** (read 2026-12-26): its [DNS service](https://developers.google.com/speed/public-dns/privacy) uses no personal information for ads, doesn't tie it to other Google services except for abuse, and deletes IP addresses in 24 to 48 hours. That policy describes DNS queries and not an HTTPS `HEAD` to the same address. The request carries no cookie or identifier.
+- **Not Quad9:** its manager calls pinging public resolvers ["tolerated, but not encouraged"](https://seclists.org/nanog/2022/Feb/110). **Not OpenDNS:** only [Cisco's general policy](https://www.cisco.com/c/en_id/about/legal/privacy-full.html) covers it, with no fixed retention and disclosure to partners for their marketing.
 - **On Apple TV** a Diagnostics member the person pointed at another host stays a reference, beside the first of ours, and one they switched off has none.
 
-Limits: Quad9's manager calls pinging public resolvers ["tolerated, but not encouraged"](https://seclists.org/nanog/2022/Feb/110). If either host starts dropping pings, the other and HTTPS still answer. With both references blocked and the target answering, the Verdict still blames the provider. The sign-in check and the public address still ask Cloudflare.
+Limits: with the references blocked and the target answering, the Verdict still blames the provider; with Cloudflare as the target, a network that blocks Google is enough. The sign-in check and the public address still ask Cloudflare.

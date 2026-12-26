@@ -10,7 +10,8 @@ private func stats(_ loss: Double, _ rtt: Double = 20) -> ProbeStats {
 
 /// The list for a network whose members lose this much; every other member loses nothing.
 private func list(_ lost: [Role: Double] = [:], without: Set<Role> = [], state: VerdictState = .judged, evidence: Bool = true,
-                  findings: [Finding]? = nil, shown: TargetJudge.Shown = .fine, target: String = "shop.example.com") -> VerdictList {
+                  findings: [Finding]? = nil, shown: TargetJudge.Shown = .fine, target: String = "shop.example.com",
+                  references: [String] = ["Cloudflare", "Google"]) -> VerdictList {
     let p = plan(target) { $0.ipVersion = .ip4 }
     let roles = [Role.gateway, .icmpIP4, .icmpIP6, .httpsIP4, .httpsIP6, .systemDNS].filter { !without.contains($0) }
     let members = Dictionary(uniqueKeysWithValues: roles.map { ($0, stats(lost[$0] ?? 0, 33)) })
@@ -21,7 +22,7 @@ private func list(_ lost: [Role: Double] = [:], without: Set<Role> = [], state: 
     let fired = walk.compactMap(\.finding)
     let reading = TargetReading(p, stats: Dictionary(uniqueKeysWithValues: p.items.map { ($0.probe, stats(0)) }), notSent: [:], answered: { _ in true })
     return VerdictList(walk, findings: findings ?? (fired.isEmpty ? [.allClear] : fired), judging: state.isVerdict, connection: "Wi-Fi",
-                       reading: reading, shown: shown, references: ["Cloudflare", "Quad9"], timing: timing, stats: { members[$0] })
+                       reading: reading, shown: shown, references: references, timing: timing, stats: { members[$0] })
 }
 
 @Suite struct VerdictListTests {
@@ -34,7 +35,14 @@ private func list(_ lost: [Role: Double] = [:], without: Set<Role> = [], state: 
 
     @Test func theInternetRowSaysItIsNotTheTarget() {
         #expect(list().rows.first { $0.check == "Internet works" }?.detail
-            == "0% lost. A fault from 5% past your router. Checked with Cloudflare and Quad9, not your target; one answering is enough.")
+            == "0% lost. A fault from 5% past your router. Checked with Cloudflare and Google, not your target; one answering is enough.")
+    }
+
+    @Test func aReferenceThatTakesNoPingsLeavesThePingRowUnchecked() {
+        let rows = list(without: [.icmpIP4, .icmpIP6], references: ["Google"]).rows
+        #expect(rows.first { $0.check == "Internet works" }?.detail.hasSuffix("Checked with Google, not your target.") == true)
+        #expect(rows.first { $0.check == "Ping isn't blocked" }?.mark == .skipped)
+        #expect(rows.first { $0.check == "Ping isn't blocked" }?.detail == "Not checked: Google gets no pings from this app. Your target's own ping still counts.")
     }
 
     @Test func bothRouterRulesMarkTheOneRow() {
