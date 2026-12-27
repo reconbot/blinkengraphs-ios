@@ -51,6 +51,6 @@ public struct ServiceSweep: Equatable, Sendable {
         let warned = open.filter { $0.warning != nil }
         let title = open.count == 1 ? "1 service found" : "\(open.count) services found"
         return warned.isEmpty ? Headline(.fine, title, "Of \(total) common ports on \(host).")
-            : Headline(.warn, title, "Look at \(warned.map { "\($0.name) on port \($0.port)" }.joined(separator: " and ")).")
+            : Headline(.warn, title, "Check \(warned.map { "port \($0.port), \($0.name)" }.joined(separator: ", and ")).")
     }
 }
