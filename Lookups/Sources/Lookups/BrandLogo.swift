@@ -24,6 +24,8 @@ public struct BrandLogo: Equatable, Sendable {
     /// Uncompressed.
     public let size: Int
     public let problems: [Problem]
+    /// The picture, uncompressed; nil when the file isn't an SVG. Anyone can publish one, so draw it only where nothing in it can run or load.
+    public let svg: Data?
 
     init(_ svg: Data) {
         size = svg.count
@@ -32,7 +34,7 @@ public struct BrandLogo: Equatable, Sendable {
         parser.delegate = reader
         // Linux parses a file that stops halfway without complaint.
         guard parser.parse(), reader.root == "svg", reader.path.isEmpty else {
-            problems = [.notSVG]
+            (problems, self.svg) = ([.notSVG], nil)
             return
         }
         var found: [Problem] = []
@@ -40,7 +42,7 @@ public struct BrandLogo: Equatable, Sendable {
         if reader.title.allSatisfy(\.isWhitespace) { found.append(.noTitle) }
         if !reader.forbidden.isEmpty { found.append(.forbidden(reader.forbidden.sorted())) }
         if svg.count > Self.advisedSize { found.append(.large(svg.count)) }
-        problems = found
+        (problems, self.svg) = (found, svg)
     }
 
     private final class Reader: NSObject, XMLParserDelegate {
