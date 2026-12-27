@@ -379,7 +379,7 @@ final class LookupStore {
         }
     }
 
-    /// Screenshots only: a domain whose registration lists an old name server, and email anyone can spoof.
+    /// Screenshots only: a domain whose registration lists an old name server, and a From address anyone can forge.
     func preview(now: Date) {
         let owner = NetworkOwner(rdap: Data(#"""
         {"objectClassName":"ip network","name":"EXAMPLE-NET","country":"US","startAddress":"192.0.2.0","endAddress":"192.0.2.255",
