@@ -2,7 +2,7 @@ import BlinkengraphsCore
 import BlinkengraphsNet
 import Darwin
 import Foundation
-import Lookups
+@testable import Lookups
 
 func megabytes() -> Int {
     var info = task_vm_info_data_t(), count = mach_msg_type_number_t(MemoryLayout<task_vm_info_data_t>.size / 4)
