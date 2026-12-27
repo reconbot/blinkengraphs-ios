@@ -1,0 +1,51 @@
+name: Publish to Testers
+# Sends a release already in TestFlight to the external group "Testers", by hand (ADR 0045). Uploads nothing.
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag, such as v5.4.0. Empty means the latest release
+      check_only:
+        description: Only report, send nothing
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: publish-testers
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # Only main may use this environment, so run the workflow from main.
+    environment: publish
+    steps:
+      # Scripts with no dependencies, from the same commit as this workflow.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          sparse-checkout: scripts/*.mjs
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          # With no tag, gh gives the latest release, which is never a prerelease.
+          tag=$(gh release view ${TAG:+"$TAG"} --json tagName,isDraft,isPrerelease \
+            --jq 'select(.isDraft or .isPrerelease | not) | .tagName' || true)
+          [ -n "$tag" ] || { echo "::error::${TAG:-The latest release} is not a published release"; exit 1; }
+          echo "version=${tag#v}" >> "$GITHUB_OUTPUT"
+      - env:
+          KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+          VERSION: ${{ steps.release.outputs.version }}
+          GROUP: Testers
+          CHECK_ONLY: ${{ inputs.check_only }}
+        run: node scripts/testers.mjs
