@@ -279,7 +279,7 @@ private func table(_ txt: [String: [String]] = [:], mx: [String: [(UInt16, Strin
         }
         #expect(line(route, .allAnswer, spf, reject) == Headline(.fine, "Email is set up well", "a.test"))
         #expect(line(route, .noneAnswer, spf, none).level == .bad)
-        #expect(line(route, .allAnswer, spf, none).title == "Anyone can send as this domain")
+        #expect(line(route, .allAnswer, spf, none).title == "The From address can be forged")
         #expect(line(route, .networkBlocks, spf, reject).level == .unknown)
         let smtp = SendingServer(host: "smtp.a.test", port: 465, security: .tls, source: .published)
         #expect(line(route, .networkBlocks, spf, reject, .secure(smtp, ms: 9)).level == .fine)

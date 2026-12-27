@@ -88,11 +88,11 @@ extension Headline {
         case .secure, .silent, .notFound, .none: break
         }
         if let broken = spf?.problems.first(where: \.isFatal) { return Headline(.warn, "SPF is broken", broken.explained(domain)) }
-        let spoof = "Anyone can send as this domain"
+        let forged = "The From address can be forged"
         switch dmarc {
-        case .missing: return Headline(.warn, spoof, "There is no DMARC record")
-        case .several(let at): return Headline(.warn, spoof, "\(at) has more than one DMARC record, so receivers use none")
-        case .found(let d) where d.policy == DMARC.Policy.none: return Headline(.warn, spoof, "DMARC is set to take no action")
+        case .missing: return Headline(.warn, forged, "There is no DMARC record")
+        case .several(let at): return Headline(.warn, forged, "\(at) has more than one DMARC record, so receivers use none")
+        case .found(let d) where d.policy == DMARC.Policy.none: return Headline(.warn, forged, "DMARC is set to take no action")
         case .found, .unanswered: break
         }
         if case .some(.some(let down)) = reach {
