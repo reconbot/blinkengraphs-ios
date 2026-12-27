@@ -23,6 +23,8 @@ final class ScreenshotRun {
         case settingsPresented
         /// Apple TV: a Theme list, pushed in presented Settings.
         case themeList(Theme.ColorSet)
+        /// Apple TV: the first screen after focus came back up from the details.
+        case returned
         /// Apple TV: the Privacy Policy as Settings pushes it.
         case privacy
         #else
@@ -147,6 +149,7 @@ final class ScreenshotRun {
         out.append(Shot(name: "privacy-light", demo: .wifi, dark: false, bottom: false, screen: .privacy))
         // Last, so no later shot catches the cover's dismissal.
         for dark in [true, false] {
+            out.append(Shot(name: "returned-\(dark ? "dark" : "light")", demo: .ispLoss, dark: dark, bottom: false, screen: .returned))
             out.append(Shot(name: "settings-presented-\(dark ? "dark" : "light")", demo: .wifi, dark: dark, bottom: false, screen: .settingsPresented))
             out.append(Shot(name: "theme-list-\(dark ? "dark" : "light")", demo: .wifi, dark: dark, bottom: false, screen: .themeList(dark ? .dark : .light)))
         }
@@ -181,7 +184,7 @@ final class ScreenshotRun {
             window?.overrideUserInterfaceStyle = shot.dark ? .dark : .light
             #if os(tvOS)
             let presents = switch shot.screen {
-            case .settingsPresented, .themeList: true
+            case .settingsPresented, .themeList, .returned: true
             default: false
             }
             #else
@@ -237,6 +240,7 @@ struct ShotView: View {
         #else
         case .dashboard: DashboardView(dashboard: run.dashboard)
         case .details(let place): DashboardView(dashboard: run.dashboard, scrolled: place)
+        case .returned: DashboardView(dashboard: run.dashboard, scrolled: 1, returns: true)
         case .target: NavigationStack { TargetList() }
         case .settings: SettingsView()
         case .settingsPresented:

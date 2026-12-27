@@ -170,23 +170,28 @@ private struct ScrolledChart: View {
         var frame = frame
         frame.back = back
         let shown = frame.span
-        return HStack(spacing: 0) {
-            // As wide as the scale draws its labels (`ChartFrame.draw`), so the lines keep up with the finger.
-            Text(ChartFrame.label(frame.yMax)).font(.caption2).padding(.horizontal, 3).hidden()
-                .frame(minWidth: ChartFrame.minLeading)
-            ScrollView(.horizontal) {
-                Color.clear.contentShape(Rectangle())
-                    .containerRelativeFrame([.horizontal, .vertical]) { length, axis in axis == .horizontal ? length * span / shown : length }
-            }
-            .defaultScrollAnchor(preview ?? .trailing)
-            .scrollIndicators(.hidden)
-            .onScrollGeometryChange(for: Double.self) { g in
-                g.containerSize.width > 0 ? (g.contentSize.width - g.containerSize.width - g.contentOffset.x) / g.containerSize.width : 0
-            } action: { _, screens in
-                back = screens * shown
+        // The strip lies over the chart, so nothing in it can change the chart's size.
+        return MovingChart(frame: frame, now: now, animate: animate).overlay {
+            HStack(spacing: 0) {
+                // As wide as the scale draws its labels (`ChartFrame.draw`), so the lines keep up with the finger.
+                Text(ChartFrame.label(frame.yMax)).font(.caption2).padding(.horizontal, 3).hidden()
+                    .frame(minWidth: ChartFrame.minLeading)
+                ScrollView(.horizontal) {
+                    // Only the width: a horizontal ScrollView is no container for heights, so a relative
+                    // height was the page's.
+                    Color.clear.contentShape(Rectangle())
+                        .containerRelativeFrame(.horizontal) { width, _ in width * span / shown }
+                        .frame(maxHeight: .infinity)
+                }
+                .defaultScrollAnchor(preview ?? .trailing)
+                .scrollIndicators(.hidden)
+                .onScrollGeometryChange(for: Double.self) { g in
+                    g.containerSize.width > 0 ? (g.contentSize.width - g.containerSize.width - g.contentOffset.x) / g.containerSize.width : 0
+                } action: { _, screens in
+                    back = screens * shown
+                }
             }
         }
-        .background { MovingChart(frame: frame, now: now, animate: animate) }
     }
 }
 
@@ -301,8 +306,10 @@ private struct ChartFrame: Sendable {
         let levels = axes ? gridLevels(ctx) : []
         // As wide as the widest label: "1,500" was cut off at a fixed width.
         let leading = axes ? max(Self.minLeading, 6 + (levels.map { $0.label.measure(in: size).width }.max() ?? 0)) : 0
+        // Half a label over the plot, or the scale's top one is cut in half.
+        let above = max(4, (levels.first?.label.measure(in: size).height ?? 0) / 2)
         let plot = axes
-            ? CGRect(x: leading, y: 4, width: max(1, size.width - leading), height: max(1, size.height - Self.bottom - 4))
+            ? CGRect(x: leading, y: above, width: max(1, size.width - leading), height: max(1, size.height - Self.bottom - above))
             : CGRect(origin: .zero, size: size).insetBy(dx: 0, dy: lineWidth)
         drawLevels(&ctx, plot, levels: levels, yMax: yMax)
         if axes { drawAges(&ctx, plot) }

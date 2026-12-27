@@ -10,17 +10,25 @@ struct DashboardView: View {
     let dashboard: Dashboard
     /// Screenshots only: scrolled this far down, 0 to 1.
     let scrolled: Double
+    /// Screenshots only: focus moves from there back to the first screen.
+    let returns: Bool
+    @FocusState private var focus: Control?
+    @State private var position = ScrollPosition()
     @Environment(\.palette) private var palette
     @State private var showingSettings: Bool
+
+    /// What takes focus on the first screen.
+    private enum Control { case speed, settings }
 
     /// For screenshots: a Theme list pushed in Settings.
     private let settingsPath: [Theme.ColorSet]
     /// Seconds in the graph.
     private static let shown = 300.0
 
-    init(dashboard: Dashboard, scrolled: Double = 0, showingSettings: Bool = false, settingsPath: [Theme.ColorSet] = []) {
+    init(dashboard: Dashboard, scrolled: Double = 0, returns: Bool = false, showingSettings: Bool = false, settingsPath: [Theme.ColorSet] = []) {
         self.dashboard = dashboard
         self.scrolled = scrolled
+        self.returns = returns
         self.settingsPath = settingsPath
         _showingSettings = State(initialValue: showingSettings)
     }
@@ -35,6 +43,19 @@ struct DashboardView: View {
             }
         }
         .defaultScrollAnchor(UnitPoint(x: 0.5, y: scrolled))
+        .scrollPosition($position)
+        // Without it tvOS could open on a card below, with the answer scrolled off.
+        .defaultFocus($focus, scrolled == 0 ? .speed : nil)
+        // tvOS scrolls only until the focused button shows, and nothing above the buttons takes focus,
+        // so coming back up would leave the answer out of reach.
+        .onChange(of: focus) {
+            if focus != nil { withAnimation(.smooth(duration: 0.3)) { position.scrollTo(edge: .top) } }
+        }
+        .task {
+            guard returns else { return }
+            try? await Task.sleep(for: .milliseconds(700))
+            focus = .speed
+        }
         .background(palette.background.ignoresSafeArea())
         .tint(palette.color("color.section.network"))
         // After the tint, so Settings keeps system colors: under it tvOS drew a Toggle's label in the tint.
@@ -57,8 +78,10 @@ struct DashboardView: View {
                 Spacer(minLength: 0)
                 HStack(spacing: 16) {
                     Button("Test speed", systemImage: "gauge.with.needle") { SpeedTest.shared.start { Monitor.shared.dashboard } }
+                        .focused($focus, equals: .speed)
                     Button { showingSettings = true } label: { Image(systemName: "gearshape") }
                         .accessibilityLabel("Settings")
+                        .focused($focus, equals: .settings)
                 }
                 .buttonStyle(ChromeButtonStyle())
                 // A monospaced Theme's labels are wider than the column.

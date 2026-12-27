@@ -141,7 +141,7 @@ jobs:
           for anchor in ("middle", "bottom"):
               cells = "".join(f'<td><img src="tv-details-isp-loss-{look}-{anchor}.png" width="360"></td>' for look in ("dark", "light"))
               out.append(f"<tr><th>Details, {anchor}</th>{cells}</tr>")
-          for name, caption in [("settings-presented", "Settings, as presented"), ("theme-list", "Theme list"), ("settings", "Settings, scrolled"),
+          for name, caption in [("returned", "Back up from the details"), ("settings-presented", "Settings, as presented"), ("theme-list", "Theme list"), ("settings", "Settings, scrolled"),
                                 ("target", "Target"),
                                 ("privacy", "Privacy Policy")]:
               cells = "".join(f'<td><img src="tv-{name}-{look}.png" width="360"></td>' for look in ("dark", "light"))
