@@ -36,8 +36,6 @@ struct Dashboard: Sendable {
     var live = false
     var captivePortal = false
     var publicAddress: [IPFamily: PublicAddressReading] = [:]
-    /// Every measured Link, the default-route one first, each judged on its own Probes.
-    var links: [Measurements.LinkState] = []
     /// The Links that are up, by the adapter name a Probe's `via` takes.
     var adapters: [String: Link] = [:]
     /// The target, how its checks stand, and its part in the Verdict (ADR 0035).
@@ -46,6 +44,8 @@ struct Dashboard: Sendable {
     var targetShown = TargetJudge.Shown.network
     /// The Wi-Fi network's name, while the checks go out on it and the person lets the app know it.
     var wifiName: String?
+    /// The internet provider's name, once known (ADR 0043).
+    var provider: String?
     /// The addresses its checks are sent to now.
     var targetAddresses: Set<String> = []
 
@@ -78,10 +78,6 @@ struct Dashboard: Sendable {
         layout.traced.filter { hops[$0.probe] != nil || (live && missingAdapter($0.probe) != nil) }
     }
 
-    /// The first graphed Probe past the Gateway: what "internet" means in the Networks strip
-    /// and in Compare.
-    var primary: ProbeLayout.Entry? { layout.graphed.first { !$0.probe.isGateway } }
-
     /// The Public Address members that are on.
     var publicFamilies: [IPFamily] {
         schedule.filter { $0.probe.scheme == .public }.map { $0.probe.family == .ip6 ? .ipv6 : .ipv4 }
@@ -95,18 +91,6 @@ extension ProbeLayout.Entry {
         case Probe.gateway: "Gateway"
         case Probe.system: "System DNS"
         default: label
-        }
-    }
-
-    /// What the Probe sends, beside its name: `ICMP`, `TCP 443`, `DNS`, `HTTPS`, and the adapter it
-    /// is set to: `ICMP · Cellular`.
-    var kind: String { [sends, probe.via].compactMap { $0 }.joined(separator: " · ") }
-
-    private var sends: String {
-        switch probe.scheme {
-        case .tcp: "TCP \(probe.port.map(String.init) ?? "")"
-        case .dns: probe.recordType == "A" ? "DNS" : "DNS \(probe.recordType)"
-        default: probe.scheme.rawValue.uppercased()
         }
     }
 }
@@ -138,14 +122,4 @@ extension Link {
 
     /// What a route-change marker says the route changed to: the SIM's name alone when it has one.
     var markerName: String { sim.flatMap(SIMNames.name) ?? kindName }
-
-    /// The Section color the Link's line takes in Compare.
-    var colorToken: String {
-        switch kindName {
-        case "Wi-Fi": "color.section.network"
-        case "Cellular": "color.section.upload"
-        case "VPN": "color.section.memory"
-        default: "color.section.cpu"
-        }
-    }
 }

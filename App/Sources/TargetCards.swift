@@ -123,13 +123,16 @@ struct PathColumn: View {
     @Environment(\.palette) private var palette
 
     private struct Stop: Identifiable {
-        var id: String { name }
+        /// What it is: two can go by one name, as a provider that is also the target.
+        var id: Kind
         var name: String
         var detail: String
         var value: String
         var loss: Double?
         var color: Color
         var graph: Graph?
+
+        enum Kind { case device, router, provider, target }
 
         enum Graph {
             case timed(Series)
@@ -168,6 +171,8 @@ struct PathColumn: View {
             }
             .lineLimit(1).truncationMode(.middle)
             Spacer(minLength: 0)
+            #if os(iOS)
+            // Apple TV has one graph of them beside this.
             Group {
                 switch stop.graph {
                 case .timed(let series): Sparkline(series: series, animate: dashboard.live)
@@ -176,6 +181,7 @@ struct PathColumn: View {
                 }
             }
             .frame(width: 76 * Platform.textScale, height: 26 * Platform.textScale)
+            #endif
             VStack(alignment: .trailing, spacing: 1) {
                 Text(stop.value).font(.body).foregroundStyle(palette.text)
                 Text(stop.loss.map { "\(percent($0)) loss" } ?? " ").font(.caption)
@@ -204,32 +210,33 @@ struct PathColumn: View {
         var stats = lead?.stats ?? ProbeStats(loss: 0, rttMs: nil, baselineMs: nil, jitterMs: nil)
         if dashboard.targetShown != .network { stats.loss = 0 }
         let line = PathLine(gateway: gateway, target: stats, label: plan.target.name, hops: hops)
-        var out = [Stop(name: Platform.deviceName, detail: [dashboard.wifiName, auto ? dashboard.path.addresses.first : nil].compactMap { $0 }.joined(separator: " · "),
+        var out = [Stop(id: .device, name: Platform.deviceName, detail: [dashboard.wifiName, auto ? dashboard.path.addresses.first : nil].compactMap { $0 }.joined(separator: " · "),
                         value: dashboard.connectionName ?? "Offline", color: palette.severity(up ? .ok : .crit))]
         let address = auto ? dashboard.path.gateway : dashboard.adapters[plan.options.via]?.gateway
         let router = address.map { dashboard.hopNames[$0] ?? $0 } ?? ""
         if plan.target != .router, let gateway, let entry = gatewayEntry {
-            out.append(Stop(name: "Router", detail: router, value: figure(gateway.rttMs),
+            out.append(Stop(id: .router, name: "Router", detail: router, value: figure(gateway.rttMs),
                             loss: gateway.loss, color: palette.severity(PathLine.severity(gateway.loss)), graph: recent(entry.probe, gateway.loss)))
         // Cellular has none; before the path is known, or with none, it may.
         } else if plan.target != .router, address != nil || dashboard.path.interfaceName == nil {
-            out.append(Stop(name: "Router", detail: router, value: up ? "waiting" : "—", color: palette.textWeak))
+            out.append(Stop(id: .router, name: "Router", detail: router, value: up ? "waiting" : "—", color: palette.textWeak))
         }
+        let provider = dashboard.provider ?? "Provider"
         if let isp = line.stops.first(where: { $0.kind == .isp }), let hop = isp.hop {
-            out.append(Stop(name: "Provider", detail: hop.addr.map { dashboard.hopNames[$0] ?? $0 } ?? "", value: figure(isp.rttMs),
+            out.append(Stop(id: .provider, name: provider, detail: dashboard.provider == nil ? hop.addr.map { dashboard.hopNames[$0] ?? $0 } ?? "" : "Provider", value: figure(isp.rttMs),
                             // Its loss is judged by the target's, so not before that has answered.
                             loss: lead == nil ? nil : isp.loss, color: lead == nil ? palette.textWeak : palette.severity(isp.severity), graph: .sweeps(hop, period: trace.flatMap(dashboard.period))))
         } else if !plan.target.isLocal {
             // A finished trace with no router past the home network has none to show.
-            out.append(Stop(name: "Provider", detail: "", value: up && hops == nil ? "waiting" : "—", color: palette.textWeak))
+            out.append(Stop(id: .provider, name: provider, detail: dashboard.provider == nil ? "" : "Provider", value: up && hops == nil ? "waiting" : "—", color: palette.textWeak))
         }
         let target = plan.target
         let detail = target == .router ? address ?? "" : target.name == target.host ? "" : target.host
         if let lead, let stats = lead.stats {
-            out.append(Stop(name: target.name, detail: detail, value: stats.loss >= 1 ? "no answer" : figure(stats.rttMs), loss: stats.loss,
+            out.append(Stop(id: .target, name: target.name, detail: detail, value: stats.loss >= 1 ? "no answer" : figure(stats.rttMs), loss: stats.loss,
                             color: palette.severity(PathLine.severity(stats.loss)), graph: recent(lead.item.probe, stats.loss)))
         } else {
-            out.append(Stop(name: target.name, detail: detail, value: up ? "waiting" : "—", color: palette.textWeak))
+            out.append(Stop(id: .target, name: target.name, detail: detail, value: up ? "waiting" : "—", color: palette.textWeak))
         }
         return out
     }
@@ -264,29 +271,22 @@ private struct SweepSpark: View {
 
 // MARK: - The target's checks
 
-/// The one graph: the last 15 minutes of every check that has answered.
+#if os(iOS)
+/// The one graph: every check that has answered.
 struct TargetLatencyCard: View {
     let dashboard: Dashboard
     let series: [Series]
-    #if os(iOS)
-    /// Seconds across the screen; the rest is a scroll back.
-    static let shown: Double? = 300
-    #else
-    /// All of it: the Siri Remote can't scroll a graph that takes no focus.
-    static let shown: Double? = nil
-    #endif
-    /// Nil fills the height it is given.
-    var chartHeight: CGFloat? = 190
+    /// Seconds across the screen; the rest of the 15 minutes is a scroll back.
+    static let shown = 60.0
     @Environment(\.palette) private var palette
 
     var body: some View {
         Card(title: "Latency", accent: dashboard.severity.map(palette.severity) ?? palette.color("color.section.latency")) {
-            Text(Self.shown == nil ? "last 15 minutes" : "last 5 minutes").font(.caption).foregroundStyle(palette.textWeak)
+            Text("last minute").font(.caption).foregroundStyle(palette.textWeak)
         } content: {
             LatencyChart(series: series, now: dashboard.now, span: Double(GraphRange.fifteenMinutes.span ?? 900),
-                         label: GraphRange.fifteenMinutes.rawValue, animate: dashboard.live,
-                         markers: Series.routeChanges(dashboard, range: .fifteenMinutes), shown: Self.shown)
-                .frame(height: chartHeight)
+                         animate: dashboard.live, markers: Series.routeChanges(dashboard), shown: Self.shown)
+                .frame(height: 190)
                 .overlay {
                     if series.isEmpty {
                         Text(dashboard.path.satisfied ? "Waiting for the first answer" : "Paused: no network path")
@@ -296,6 +296,8 @@ struct TargetLatencyCard: View {
         }
     }
 }
+
+#endif
 
 /// Every check of the target, the ones that haven't answered included.
 struct ChecksCard: View {
@@ -326,7 +328,7 @@ struct ChecksCard: View {
             .lineLimit(1).truncationMode(.middle)
             Spacer(minLength: 0)
             if let line {
-                Sparkline(series: TargetLatencyCard.shown.map(line.last) ?? line, animate: dashboard.live)
+                Sparkline(series: line.last(60), animate: dashboard.live)
                     .frame(width: 84 * Platform.textScale, height: 26 * Platform.textScale)
             }
             VStack(alignment: .trailing, spacing: 1) {
@@ -356,8 +358,7 @@ struct ChecksCard: View {
 
 // MARK: - Public Address
 
-#if os(iOS)
-/// The addresses the internet sees on the connection named beside them, each with why it is missing.
+/// The provider, and the addresses the internet sees on the connection named beside them, each with why it is missing.
 struct AddressCard: View {
     let dashboard: Dashboard
     @Environment(\.palette) private var palette
@@ -367,13 +368,23 @@ struct AddressCard: View {
             Text(dashboard.connectionKind).font(.caption).foregroundStyle(palette.textWeak).lineLimit(1).truncationMode(.middle)
         } content: {
             VStack(alignment: .leading, spacing: 10) {
+                if let provider = dashboard.provider {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Provider").font(.caption).foregroundStyle(palette.textWeak)
+                        Text(provider).font(.callout).foregroundStyle(palette.text)
+                    }
+                    .accessibilityElement(children: .combine)
+                }
                 row("IPv4", dashboard.publicAddress(.ipv4))
                 row("IPv6", dashboard.publicAddress(.ipv6))
+                #if os(iOS)
                 if dashboard.live, dashboard.connectionKind == LinkKind.wifi.rawValue, WiFiName.shared.canAsk {
                     Button("Show the network's name", systemImage: "wifi") { WiFiName.shared.ask() }.font(.subheadline).frame(minHeight: 44)
                     Text("iOS asks for your precise location first. The app doesn't read it.").font(.caption).foregroundStyle(palette.textWeak)
                 }
+                #endif
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
 
@@ -392,4 +403,3 @@ struct AddressCard: View {
         .accessibilityElement(children: .combine)
     }
 }
-#endif

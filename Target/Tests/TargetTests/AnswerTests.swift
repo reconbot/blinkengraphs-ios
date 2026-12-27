@@ -5,7 +5,7 @@ import Testing
 /// What the app would say, with the Verdict's own rules run on these losses and the target following
 /// the internet's unless given.
 private func answer(_ target: String = "shop.example.com", router: Double? = 0, internet: Double = 0, https: Double? = nil, target own: Double? = nil,
-                    dns: Double = 0, portal: Bool = false, vpn: Bool = false, on connection: Answer.Connection = .wifi) -> Answer {
+                    dns: Double = 0, portal: Bool = false, vpn: Bool = false, on connection: Answer.Connection = .wifi, provider: String? = nil) -> Answer {
     func stats(_ loss: Double) -> ProbeStats { ProbeStats(loss: loss, rttMs: loss < 1 ? 20 : nil, baselineMs: 20, jitterMs: nil) }
     let web = https ?? internet
     var by: [Role: ProbeStats] = [.icmpIP4: stats(internet), .icmpIP6: stats(internet), .httpsIP4: stats(web), .httpsIP6: stats(web), .systemDNS: stats(dns)]
@@ -20,7 +20,7 @@ private func answer(_ target: String = "shop.example.com", router: Double? = 0, 
     _ = judge.judge(reading, state: .judged, findings: findings, clock: 0, timing: defaults.verdict)
     let shown = judge.judge(reading, state: .judged, findings: findings, clock: 60, timing: defaults.verdict)
     if case .fault(let f) = shown { findings = [f] + findings.filter { $0.rule != nil } }
-    return Answer(state: .judged, findings: findings, shown: shown, reading: reading, device: "Apple TV", connection: connection) { by[$0] }
+    return Answer(state: .judged, findings: findings, shown: shown, reading: reading, device: "Apple TV", connection: connection, provider: provider) { by[$0] }
 }
 
 @Suite struct AnswerTests {
@@ -80,11 +80,20 @@ private func answer(_ target: String = "shop.example.com", router: Double? = 0, 
         #expect(answer(internet: 1, target: 1).headline == "Your internet is down")
     }
 
-    @Test func workingSaysWhatIsNotMeasured() {
+    @Test func workingSaysNoMoreThanThat() {
         let a = answer()
         #expect(a.severity == .ok)
-        #expect(a.reason == "shop.example.com answers in 20 ms. That shows data gets through, not how fast.")
-        #expect(answer("Cloudflare").reason.hasPrefix("The internet answers"))
+        #expect(a.reason == "shop.example.com answers in 20 ms.")
+        #expect(a.advice == nil)
+        #expect(answer("Cloudflare").reason == "The internet answers in 20 ms.")
+    }
+
+    @Test func aProviderThatIsKnownIsNamed() {
+        #expect(answer(internet: 0.3, provider: "Verizon").headline == "Verizon is losing data")
+        #expect(answer(internet: 0.3, provider: "Verizon").advice?.hasSuffix("call Verizon.") == true)
+        #expect(answer(router: 0.3, internet: 0.45, provider: "Verizon").also == "Verizon is losing data too.")
+        #expect(answer(internet: 1, provider: "Verizon").advice?.contains("the Verizon app") == true)
+        #expect(answer(internet: 1).advice?.contains("your provider's app") == true)
     }
 
     @Test func nothingJudgedTakesNoSeverity() {

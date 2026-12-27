@@ -173,22 +173,7 @@ enum LookupSockets {
     /// No file read here comes near it.
     private static let fileLimit = 1 << 20
 
-    /// Read as it arrives and given up past `limit`, since a server can send until the memory is full.
-    /// The body of anything but a 200 is left unread.
-    private static func fetch(_ url: URL, limit: Int = fileLimit, delegate: (any URLSessionTaskDelegate)? = nil) async throws -> (status: Int, body: Data) {
-        let (bytes, response) = try await session.bytes(from: url, delegate: delegate)
-        defer { bytes.task.cancel() }
-        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
-        guard status == 200 else { return (status, Data()) }
-        var body = Data()
-        for try await byte in bytes {
-            guard body.count < limit else { throw URLError(.dataLengthExceedsMaximum) }
-            body.append(byte)
-        }
-        return (status, body)
-    }
-
-    private static func get(_ url: URL) async -> (status: Int, body: Data)? { try? await fetch(url) }
+    private static func get(_ url: URL) async -> (status: Int, body: Data)? { try? await session.file(from: url) }
 
     @MainActor private static var servers: RDAPServers?
     /// By IANA's file name, `ipv4` or `ipv6`.
@@ -337,7 +322,7 @@ enum LookupSockets {
         guard let url = URL(string: url) else { return .failed(.unreachable) }
         do {
             // Section 3.3 suggests this limit.
-            let (status, body) = try await fetch(url, limit: 65_536, delegate: NoRedirects())
+            let (status, body) = try await session.file(from: url, limit: 65_536, delegate: NoRedirects())
             return status == 200 ? .text(String(decoding: body, as: UTF8.self)) : .failed(.status(status))
         } catch let error as URLError where error.code == .dataLengthExceedsMaximum {
             return .failed(.invalid)
@@ -355,7 +340,7 @@ enum LookupSockets {
     @Sendable private static func file(_ url: String) async -> BIMI.Tools.File {
         guard let url = URL(string: url) else { return .failed(.invalid) }
         do {
-            let (status, body) = try await fetch(url)
+            let (status, body) = try await session.file(from: url)
             return status == 200 ? .data(body) : .failed(.status(status))
         } catch let error as URLError where error.code == .dataLengthExceedsMaximum {
             return .failed(.invalid)

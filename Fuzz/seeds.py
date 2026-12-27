@@ -21,6 +21,8 @@ for i,s in enumerate([b'SSH-2.0-OpenSSH_9.6p1 Ubuntu-3\r\n',b'HTTP/1.1 302 Found
     for p in (0,5,8,18,19): w('service',f'{i}-{p}',bytes([p])+s)
 w('domain','a',json.dumps({"objectClassName":"domain","status":["x"],"events":[{"eventAction":"registration","eventDate":"2020-01-02T00:00:00Z"}],"nameservers":[{"ldhName":"NS1.EXAMPLE"}],"entities":[{"roles":["registrar"],"vcardArray":["vcard",[["fn",{},"text","R"]]]}]}).encode())
 w('address','a',json.dumps({"objectClassName":"ip network","startAddress":"1.0.0.0","endAddress":"1.0.0.255","name":"N","country":"US","entities":[{"roles":["registrant"],"vcardArray":["vcard",[["fn",{},"text","R"],["kind",{},"text","org"]]]}]}).encode())
+w('address','asn',json.dumps({"objectClassName":"autnum","entities":[{"roles":["registrant"],"vcardArray":["vcard",[["fn",{},"text","Example Fiber, Inc."],["kind",{},"text","org"]]]}]}).encode())
+w('registries','asn',b'{"services":[[["1-1876","64496-64511"],["https://r.example/"]]]}')
 w('registries','a',b'{"services":[[["com"],["https://r.example/"]],[["192.0.0.0/8","2001::/16"],["https://r.example/"]]]}')
 w('smtp','a',b'250-mx.example\r\n250-STARTTLS\r\n250 OK\r\n')
 w('policy','a',b'version: STSv1\nmode: enforce\nmx: *.example.com\nmax_age: 86400\n')

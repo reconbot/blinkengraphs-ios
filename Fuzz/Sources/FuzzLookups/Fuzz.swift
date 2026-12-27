@@ -44,11 +44,14 @@ private enum Reader: CaseIterable {
             let service = Service(port, reply: reply)
             for line in [service.name] + service.details { expect(line.unicodeScalars.count, atMost: 400) }
         case .domain: _ = Registration(rdap: data)
-        case .address: _ = NetworkOwner(rdap: data)
+        case .address:
+            _ = NetworkOwner(rdap: data)
+            expect(InternetProvider.name(rdap: data)?.unicodeScalars.count ?? 0, atMost: 101)
         case .registries:
             _ = RDAPServers(data)?.url(for: "www.example.com")
             let networks = RDAPNetworks(data)
             for a in ["192.0.2.1", "2001:db8::1"] { _ = networks?.url(for: a) }
+            _ = RDAPNumbers(data)?.url(for: "64500")
         case .smtp: _ = SMTPReply(String(decoding: bytes, as: UTF8.self))?.offersSTARTTLS
         case .policy: _ = MTASTS(String(decoding: bytes, as: UTF8.self), mail: ["mx.example.com"])
         case .page:

@@ -18,6 +18,9 @@ def http(c, _):
     if path == '/headers':
         c.sendall(ok)
         while True: c.sendall(b'X-A: ' + b'a' * 60000 + b'\r\n')
+    if path == '/line':
+        c.sendall(ok + b'X-A: ')
+        while True: c.sendall(b'a' * 65536)
     if path == '/chunk': c.sendall(ok + b'Transfer-Encoding: chunked\r\n\r\n7fffffffffffffff\r\nabc\r\n0\r\n\r\n')
     if path == '/length': c.sendall(ok + b'Content-Length: 9223372036854775807\r\n\r\nabc')
     if path == '/loop': c.sendall(b'HTTP/1.1 302 Found\r\nLocation: /loop\r\nContent-Length: 0\r\n\r\n')

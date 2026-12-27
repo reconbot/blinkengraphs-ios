@@ -7,6 +7,8 @@ import SwiftUI
 struct Palette: Sendable {
     var tokens: Tokens
     var style: Theme.Style
+    /// Apple TV: the built-in dark Theme on black (ADR 0042).
+    var onBlack = false
 
     func color(_ path: String) -> Color {
         guard let c = tokens.color(path) else { return .primary }
@@ -15,9 +17,15 @@ struct Palette: Sendable {
 
     func severity(_ s: Severity) -> Color { color("color.severity.\(s.rawValue.lowercased())") }
 
-    var background: Color { color("color.surface.background") }
-    var card: Color { color("color.surface.card") }
-    var cardEdge: Color { color("color.surface.card-edge") }
+    var background: Color { surface("background", onBlack: 0) }
+    var card: Color { surface("card", onBlack: 0.55) }
+    var cardEdge: Color { surface("card-edge", onBlack: 0.8) }
+
+    private func surface(_ name: String, onBlack scale: Double) -> Color {
+        guard onBlack, let c = tokens.color("color.surface.\(name)") else { return color("color.surface.\(name)") }
+        return Color(red: c.r * scale, green: c.g * scale, blue: c.b * scale)
+    }
+
     var text: Color { color("color.surface.text") }
     var textWeak: Color { color("color.surface.text-weak") }
     /// The selected range and network, with `accentText` on it.
@@ -102,8 +110,9 @@ struct Themed<Content: View>: View {
     var body: some View {
         let set: Theme.ColorSet = scheme == .dark ? .dark : .light
         let theme = ThemeStore.shared.catalog.theme(set == .light ? light : dark)
+        let onBlack = Platform.isTV && set == .dark && theme.id == Theme.builtIn
         content
-            .environment(\.palette, Palette(tokens: theme.colors(set), style: theme.style))
+            .environment(\.palette, Palette(tokens: theme.colors(set), style: theme.style, onBlack: onBlack))
             .fontDesign(theme.style.monospace ? .monospaced : nil)
     }
 }

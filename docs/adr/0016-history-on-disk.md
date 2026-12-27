@@ -1,6 +1,6 @@
 # 16. History on disk: append-only records, saved every 5 s and when a Pause begins
 
-**Status:** accepted; Apple TV only since [ADR 0035](0035-one-target-on-iphone.md)
+**Status:** replaced by [ADR 0035](0035-one-target-on-iphone.md) on iPhone and iPad and [ADR 0042](0042-apple-tv-one-page-one-target.md) on Apple TV
 
 Spec `rules/history.md` requires Raw on disk at most 10 s after each result and when a Pause begins; on the next launch the unwritten stretch is a Pause. iOS ends a suspended app without running its code, so the last save is the only record of when measuring stopped (`docs/research/lifecycle-and-storage.md`).
 
