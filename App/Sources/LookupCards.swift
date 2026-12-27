@@ -13,7 +13,7 @@ enum TargetView: String, CaseIterable, Identifiable {
 // MARK: - Shared rows
 
 /// A lookup view's answer, in the Verdict's shape.
-private struct LookupHeadline: View {
+struct LookupHeadline: View {
     /// Nil while asking.
     let headline: Headline?
     @Environment(\.palette) private var palette
@@ -54,7 +54,7 @@ extension Headline.Level {
 }
 
 /// One thing that was tested, and what came of it.
-private struct CheckRow: View {
+struct CheckRow: View {
     let level: Headline.Level
     let name: String
     let detail: String
@@ -77,7 +77,7 @@ private struct CheckRow: View {
 }
 
 /// A name and its value, or several under one name. Long presses copy the text.
-private struct FactRow: View {
+struct FactRow: View {
     let name: String
     let values: [String]
     @Environment(\.palette) private var palette
@@ -97,23 +97,29 @@ private struct FactRow: View {
     }
 }
 
-private struct Waiting: View {
+struct Waiting: View {
     var text = "Looking up…"
     @Environment(\.palette) private var palette
     var body: some View { Text(text).font(.subheadline).foregroundStyle(palette.textWeak).frame(maxWidth: .infinity, alignment: .leading) }
 }
 
-/// Where the target isn't a public name, so there is no domain to look up.
+/// The router, which the app reaches without knowing it by an address or a name.
 private struct NoDomain: View {
     let target: PingTarget
     @Environment(\.palette) private var palette
 
     var body: some View {
         Card(title: target.name, accent: palette.color("color.section.network")) {
-            Waiting(text: target.isLocal ? "This is on your own network, so it has no public domain. Type a name such as example.com above."
-                : "This is an address, not a name. Type a name such as example.com above.")
+            Waiting(text: "Your router has no public domain. Type a name such as example.com above, or your router's address to see its web certificate.")
         }
     }
+}
+
+/// The registry's day, whatever the phone's time zone.
+private func day(_ date: Date) -> String {
+    var style = Date.FormatStyle(date: .abbreviated, time: .omitted)
+    style.timeZone = TimeZone(identifier: "UTC")!
+    return date.formatted(style)
 }
 
 private func figure(_ ms: Double) -> String { "\(RTT.display(ms)) ms" }
@@ -159,6 +165,10 @@ struct ForwardCard: View {
                     if let ttl = forward.ttl {
                         Text("Can be cached for \(ttl) s").font(.caption).monospacedDigit().foregroundStyle(palette.textWeak)
                     }
+                    if case .found(let owner)? = found.owner {
+                        Text(addresses.count > 1 ? "\(addresses[0]) is run by \(owner.name)" : "Run by \(owner.name)")
+                            .font(.caption).foregroundStyle(palette.textWeak).textSelection(.enabled)
+                    }
                 }
             } else {
                 Waiting(text: "The lookup went unanswered.")
@@ -187,6 +197,102 @@ struct ForwardCard: View {
 
 // MARK: - Domain
 
+/// The web server's certificate, on the port a browser would use.
+private struct CertificateCard: View {
+    let reading: CertificateReading?
+    let host: String
+    let port: UInt16
+    /// Reached by address or on the person's own network, where a certificate that doesn't fit is usual.
+    let lenient: Bool
+    let now: Date
+    @Environment(\.palette) private var palette
+
+    var body: some View {
+        Card(title: "Web certificate", accent: palette.color("color.section.network")) {
+            Text(verbatim: "port \(port)").font(.caption).foregroundStyle(palette.textWeak)
+        } content: {
+            VStack(alignment: .leading, spacing: 8) {
+                switch reading {
+                case nil: Waiting(text: "Connecting…")
+                case CertificateReading.none?: Waiting(text: "Nothing here serves HTTPS.")
+                case .unanswered?: Waiting(text: "No answer.")
+                case .found(let c, let ms)?:
+                    CheckRow(level: level(c), name: title(c), detail: detail(c), value: figure(ms))
+                    FactRow(name: "For", values: [c.subject])
+                    if let issuer = c.issuer { FactRow(name: "Issued by", values: [issuer]) }
+                    FactRow(name: "Expires", values: [day(c.expires)])
+                }
+            }
+        }
+    }
+
+    private func level(_ c: Certificate) -> Headline.Level {
+        switch c.fault {
+        case nil: c.endsSoon(now) ? .warn : .fine
+        case .expired, .notYetValid: lenient ? .warn : .bad
+        case .untrusted, .wrongName: lenient ? .unknown : .bad
+        }
+    }
+
+    private func title(_ c: Certificate) -> String {
+        switch c.fault {
+        case nil: c.endsSoon(now) ? "Valid, but ends soon" : "Valid"
+        case .expired: "Expired"
+        case .notYetValid: "Not valid yet"
+        case .untrusted: "Not trusted"
+        case .wrongName: "For another name"
+        }
+    }
+
+    private func detail(_ c: Certificate) -> String {
+        switch c.fault {
+        case nil: "Browsers accept it for \(host)"
+        case .expired, .notYetValid: "Browsers refuse it"
+        case .untrusted: lenient ? "Usual for a router or NAS, which signs its own" : "It isn't signed by anyone this iPhone trusts"
+        case .wrongName: lenient ? "Usual for an address: certificates are mostly for names" : "Browsers warn that it isn't for \(host)"
+        }
+    }
+}
+
+/// What can be said of an address, or of a name on the person's own network.
+private struct PlaceView: View {
+    let target: PingTarget
+    let live: Bool
+    let now: Date
+    @Environment(\.palette) private var palette
+
+    var body: some View {
+        let place = LookupStore.shared.place
+        VStack(alignment: .leading, spacing: 14) {
+            if !target.isLocal {
+                LookupHeadline(headline: place.flatMap { p in p.owner.flatMap { o in p.certificate.map { .address(target.host, owner: o, certificate: $0, now: now) } } })
+                Card(title: "Network", accent: palette.color("color.section.latency")) {
+                    Text("RDAP").font(.caption).foregroundStyle(palette.textWeak)
+                } content: {
+                    VStack(alignment: .leading, spacing: 8) {
+                        switch place?.owner {
+                        case nil: Waiting()
+                        case .unlisted?: Waiting(text: "No registry lists it.")
+                        case .unanswered?: Waiting(text: "The registry didn't answer.")
+                        case .found(let o)?:
+                            FactRow(name: "Run by", values: [o.name])
+                            if let n = o.network, n != o.name { FactRow(name: "Network", values: [n]) }
+                            if let c = o.country { FactRow(name: "Country", values: [Locale.current.localizedString(forRegionCode: c) ?? c]) }
+                            FactRow(name: "Addresses", values: ["\(o.first) to \(o.last)"])
+                        }
+                        if let name = place?.reverse { FactRow(name: "Reverse name", values: [name.isEmpty ? "None" : name]) }
+                    }
+                }
+            }
+            CertificateCard(reading: place?.certificate, host: target.host, port: LookupStore.webPort(target), lenient: true, now: now)
+            Text(target.isLocal ? "This is on your own network, so it has no public domain to look up."
+                : "An address has no registration or name servers of its own. Type a domain to see those.")
+                .font(.caption).foregroundStyle(palette.textWeak)
+        }
+        .task(id: target) { if live { await LookupStore.shared.loadPlace(target) } }
+    }
+}
+
 struct DomainView: View {
     let target: PingTarget
     let live: Bool
@@ -205,18 +311,27 @@ struct DomainView: View {
                 case .missing?: Waiting(text: "\(host) isn't in any domain that DNS knows.")
                 case .zone(let zone)?:
                     if let d = store.domain {
-                        LookupHeadline(headline: d.registration.flatMap { r in d.servers.map { .domain(zone, registration: r, servers: $0, now: now) } })
+                        LookupHeadline(headline: headline(d, zone: zone, host: host))
                         registration(d.registration)
+                        CertificateCard(reading: d.certificate, host: host, port: LookupStore.webPort(target), lenient: false, now: now)
                         servers(d)
-                        records(d.records)
+                        if host != zone { records(d.own, title: "Records of \(host)") }
+                        records(d.records, title: host == zone ? "Records" : "Records of \(zone)")
                         texts(d.texts)
                     }
                 }
             }
-            .task(id: host) { if live { await store.loadDomain(host) } }
+            .task(id: target) { if live { await store.loadDomain(host, port: LookupStore.webPort(target)) } }
+        } else if LookupStore.isPlace(target) {
+            PlaceView(target: target, live: live, now: now)
         } else {
             NoDomain(target: target)
         }
+    }
+
+    private func headline(_ d: LookupStore.Domain, zone: String, host: String) -> Headline? {
+        guard let registration = d.registration, let servers = d.servers, let certificate = d.certificate else { return nil }
+        return .domain(zone, registration: registration, servers: servers, certificate: certificate, host: host, now: now)
     }
 
     private func registration(_ reading: RegistrationReading?) -> some View {
@@ -237,13 +352,6 @@ struct DomainView: View {
                 }
             }
         }
-    }
-
-    /// The registry's day, whatever the phone's time zone.
-    private func day(_ date: Date) -> String {
-        var style = Date.FormatStyle(date: .abbreviated, time: .omitted)
-        style.timeZone = TimeZone(identifier: "UTC")!
-        return date.formatted(style)
     }
 
     private func servers(_ d: LookupStore.Domain) -> some View {
@@ -275,8 +383,8 @@ struct DomainView: View {
         }
     }
 
-    private func records(_ rows: [LookupStore.Domain.Row]?) -> some View {
-        Card(title: "Records", accent: palette.color("color.section.upload")) {
+    private func records(_ rows: [LookupStore.Domain.Row]?, title: String) -> some View {
+        Card(title: title, accent: palette.color("color.section.upload")) {
             VStack(alignment: .leading, spacing: 8) {
                 if let rows {
                     ForEach(rows, id: \.type) { row in
@@ -346,18 +454,44 @@ struct EmailView: View {
                 if let e = store.email {
                     sending(e)
                     receiving(e)
+                    encryption(e)
                     policy(e)
                 }
             }
             .task(id: host) { if live { await store.loadEmail(host) } }
+        } else if LookupStore.isPlace(target) {
+            Card(title: "Mail server", accent: palette.color("color.section.latency")) {
+                Text("port 25").font(.caption).foregroundStyle(palette.textWeak)
+            } content: {
+                VStack(alignment: .leading, spacing: 10) {
+                    mail(store.mail)
+                    note("SPF, DMARC and DKIM belong to domains. Type one to check them.")
+                }
+            }
+            .task(id: target) { if live { await store.loadMail(target) } }
         } else {
             NoDomain(target: target)
         }
     }
 
+    /// Most addresses take no mail, so silence isn't a fault.
+    @ViewBuilder private func mail(_ mail: LookupStore.Mail?) -> some View {
+        switch mail?.reading {
+        case nil: Waiting(text: "Connecting…")
+        case .greeted(let ms, let encrypts)?:
+            CheckRow(level: encrypts ? .fine : .warn, name: target.host, detail: encrypts ? "Takes mail, encrypts" : "Takes mail, doesn't encrypt", value: figure(ms))
+        case .turnedAway(let ms)?: CheckRow(level: .fine, name: target.host, detail: "Answers, but turns this network away", value: figure(ms))
+        case .noAddress?: CheckRow(level: .unknown, name: target.host, detail: "This name has no address")
+        case .refused?: CheckRow(level: .unknown, name: target.host, detail: "Doesn't run a mail server")
+        case .silent?:
+            CheckRow(level: .unknown, name: target.host, detail: mail?.blocked == true
+                ? "Couldn't be tested: this network blocks port 25, as most home and cellular networks do" : "No mail server answers here")
+        }
+    }
+
     private var headline: Headline? {
-        guard let e = store.email, let route = e.route, e.receiving != nil, let sending = e.sending, let spf = e.spf, let dmarc = e.dmarc else { return nil }
-        return .email(e.domain, route: route, reach: e.reach, sending: sending, spf: spf.value, dmarc: dmarc)
+        guard let e = store.email, let route = e.route, e.receiving != nil, let sending = e.sending, let spf = e.spf, let dmarc = e.dmarc, let policy = e.policy else { return nil }
+        return .email(e.domain, route: route, reach: e.reach, sending: sending, spf: spf.value, dmarc: dmarc, policy: policy)
     }
 
     private func sending(_ e: LookupStore.Email) -> some View {
@@ -415,6 +549,43 @@ struct EmailView: View {
         case .noAddress: CheckRow(level: .bad, name: r.server.host, detail: "\(first), this name has no address")
         case .refused, .silent:
             CheckRow(level: blocked ? .unknown : .bad, name: r.server.host, detail: "\(first), \(blocked ? "couldn't be tested" : "no answer")")
+        }
+    }
+
+    /// What the domain asks of senders about encryption. Both are optional, so their absence isn't a warning.
+    private func encryption(_ e: LookupStore.Email) -> some View {
+        Card(title: "Encryption policy", accent: palette.color("color.section.network")) {
+            VStack(alignment: .leading, spacing: 12) {
+                switch e.policy {
+                case nil: CheckRow(level: .unknown, name: "MTA-STS", detail: "Looking up…")
+                case .unanswered?: CheckRow(level: .unknown, name: "MTA-STS", detail: "The lookup went unanswered")
+                case MTASTS.Reading.none?: CheckRow(level: .unknown, name: "MTA-STS", detail: "Not set up, so senders may deliver without encryption")
+                case .badRecord?: CheckRow(level: .warn, name: "MTA-STS", detail: "The DNS record isn't valid, so senders ignore the policy")
+                case .noPolicy(let why)?:
+                    let what = switch why {
+                    case .unreachable: "didn't answer"
+                    case .badCertificate: "has a certificate that isn't trusted"
+                    case .status(let code): "answered with status \(code)"
+                    case .invalid: "holds a policy that isn't valid"
+                    }
+                    CheckRow(level: .warn, name: "MTA-STS", detail: "mta-sts.\(e.domain) \(what), so new senders ignore the policy")
+                case .found(let p)?:
+                    let what = switch p.mode {
+                    case .enforce: "Senders must encrypt"
+                    case .testing: "Being tested: senders report problems but still deliver"
+                    case .none: "Turned off"
+                    }
+                    CheckRow(level: p.missing.isEmpty ? .fine : p.mode == .enforce ? .bad : .warn, name: "MTA-STS",
+                             detail: p.missing.isEmpty ? what : "\(what).\nIt leaves out \(p.missing.joined(separator: ", ")).")
+                }
+                switch e.reports {
+                case nil: CheckRow(level: .unknown, name: "TLS reports", detail: "Looking up…")
+                case .unanswered?: CheckRow(level: .unknown, name: "TLS reports", detail: "The lookup went unanswered")
+                case TLSReports.none?: CheckRow(level: .unknown, name: "TLS reports", detail: "Not set up, so nobody hears of failed encryption")
+                case .badRecord?: CheckRow(level: .warn, name: "TLS reports", detail: "The DNS record isn't valid, so senders ignore it")
+                case .found(let to)?: CheckRow(level: .fine, name: "TLS reports", detail: "Sent to \(to.joined(separator: ", "))")
+                }
+            }
         }
     }
 

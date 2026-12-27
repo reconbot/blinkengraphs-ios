@@ -258,7 +258,7 @@ private func table(_ txt: [String: [String]] = [:], mx: [String: [(UInt16, Strin
     }
 
     @Test func domains() {
-        func title(_ r: RegistrationReading, _ s: [NameServerReading]) -> Headline { .domain("a.test", registration: r, servers: s, now: now) }
+        func title(_ r: RegistrationReading, _ s: [NameServerReading]) -> Headline { .domain("a.test", registration: r, servers: s, certificate: .none, host: "a.test", now: now) }
         #expect(title(registration(days: 90), up).level == .fine)
         #expect(title(registration(days: 90), up).note == "1 of 1 name server answered")
         #expect(title(registration(days: 12), up).title == "The registration ends in 12 days")
@@ -274,8 +274,8 @@ private func table(_ txt: [String: [String]] = [:], mx: [String: [(UInt16, Strin
         let reject = await DMARC.read("a.test", ask: table(["_dmarc.a.test": ["v=DMARC1; p=reject"]]))
         let none = await DMARC.read("a.test", ask: table(["_dmarc.a.test": ["v=DMARC1; p=none"]]))
         let route = MailRoute.servers([.init(host: "mx.a.test", preference: 1)])
-        func line(_ route: MailRoute, _ reach: MailReach?, _ spf: SPF?, _ dmarc: DMARC.Reading, _ sending: SendingReading = .notFound) -> Headline {
-            .email("a.test", route: route, reach: reach, sending: sending, spf: spf, dmarc: dmarc)
+        func line(_ route: MailRoute, _ reach: MailReach?, _ spf: SPF?, _ dmarc: DMARC.Reading, _ sending: SendingReading = .notFound, _ policy: MTASTS.Reading = .none) -> Headline {
+            .email("a.test", route: route, reach: reach, sending: sending, spf: spf, dmarc: dmarc, policy: policy)
         }
         #expect(line(route, .allAnswer, spf, reject) == Headline(.fine, "Email is set up well", "a.test"))
         #expect(line(route, .noneAnswer, spf, none).level == .bad)
@@ -419,5 +419,114 @@ private func table(_ txt: [String: [String]] = [:], mx: [String: [(UInt16, Strin
         // One record each, so the resolver is enough.
         #expect(await whole.answer("_dmarc.example.com", .txt) == .none)
         #expect(await whole.answer("s1._domainkey.example.com", .txt) == .none)
+    }
+}
+
+@Suite struct CertificateTests {
+    private let now = Date(timeIntervalSince1970: 1_800_000_000)
+    private func made(_ from: Double, _ to: Double, trusted: Bool = true, named: Bool = true) -> Certificate {
+        Certificate(subject: "a.test", issuer: "R1", starts: now + from * 86400, expires: now + to * 86400, trusted: trusted, named: named, now: now)
+    }
+
+    @Test func theFirstFaultIsNamed() {
+        #expect(made(-10, 80).fault == nil)
+        // An expired chain is never trusted either; its date is what to say.
+        #expect(made(-100, -1, trusted: false, named: false).fault == .expired)
+        #expect(made(1, 90, trusted: false).fault == .notYetValid)
+        #expect(made(-10, 80, trusted: false, named: false).fault == .untrusted)
+        #expect(made(-10, 80, named: false).fault == .wrongName)
+    }
+
+    @Test func soonDependsOnItsLife() {
+        #expect(made(-80, 10).endsSoon(now) && !made(-60, 30).endsSoon(now))
+        // Six-day certificates are renewed about every four days.
+        #expect(!made(-4, 2).endsSoon(now) && made(-5.5, 0.5).endsSoon(now))
+        #expect(!made(-100, -1).endsSoon(now))
+    }
+
+    @Test func headlines() {
+        func line(_ c: Certificate) -> Headline {
+            .domain("a.test", registration: .noRDAP, servers: [], certificate: .found(c, ms: 1), host: "www.a.test", now: now)
+        }
+        #expect(line(made(-100, -3)) == Headline(.bad, "The web certificate has expired", "It ran out 3 days ago, so browsers refuse www.a.test"))
+        #expect(line(made(-85, 5)).title == "The web certificate ends in 5 days")
+        #expect(line(made(-10, 80)).level == .fine)
+        // Named for a site, reached by address: normal.
+        let owner = NetworkOwner(rdap: Data(#"{"objectClassName":"ip network","startAddress":"192.0.2.0","endAddress":"192.0.2.255","name":"TEST-NET"}"#.utf8))!
+        #expect(Headline.address("192.0.2.1", owner: .found(owner), certificate: .found(made(-10, 80, named: false), ms: 1), now: now)
+            == Headline(.fine, "Run by TEST-NET", "192.0.2.1"))
+    }
+}
+
+@Suite struct NetworkOwnerTests {
+    @Test func readsTheOrganization() throws {
+        // As RIPE answers: the maintainer is a registrant too, and comes in any order.
+        let json = #"""
+        {"objectClassName":"ip network","name":"EXAMPLE-NET","country":"NL","startAddress":"192.0.2.0","endAddress":"192.0.2.255",
+         "entities":[{"roles":["registrant"],"vcardArray":["vcard",[["version",{},"text","4.0"],["fn",{},"text","EXAMPLE-MNT"],["kind",{},"text","individual"]]]},
+          {"roles":["registrant"],"vcardArray":["vcard",[["version",{},"text","4.0"],["fn",{},"text","Example Networks"],["kind",{},"text","org"]]]}]}
+        """#
+        let o = try #require(NetworkOwner(rdap: Data(json.utf8)))
+        #expect(o.name == "Example Networks" && o.network == "EXAMPLE-NET" && o.country == "NL" && o.last == "192.0.2.255")
+        #expect(NetworkOwner(rdap: Data(#"{"objectClassName":"domain"}"#.utf8)) == nil)
+    }
+
+    @Test func theLongestBlockWins() throws {
+        let list = try #require(RDAPNetworks(Data(#"""
+        {"services":[[["192.0.0.0/8"],["https://a.test/","http://a.test/"]],[["192.0.2.0/23"],["https://b.test/rdap"]],[["10.0.0.0/8"],["http://plain.test/"]]]}
+        """#.utf8)))
+        #expect(list.url(for: "192.0.3.9")?.absoluteString == "https://b.test/rdap/ip/192.0.3.9")
+        #expect(list.url(for: "192.0.4.9")?.absoluteString == "https://a.test/ip/192.0.4.9")
+        #expect(list.url(for: "10.0.0.1") == nil && list.url(for: "2001:db8::1") == nil && list.url(for: "a.test") == nil)
+        let six = try #require(RDAPNetworks(Data(#"{"services":[[["2001:db8::/32"],["https://a.test/"]]]}"#.utf8)))
+        #expect(six.url(for: "2001:db8::1")?.absoluteString == "https://a.test/ip/2001:db8::1")
+        #expect(six.url(for: "2001:db9::1") == nil)
+    }
+}
+
+@Suite struct MailPolicyTests {
+    private static let file = "version: STSv1\r\nmode: enforce\r\nmx: mail.a.test\r\nmx: *.b.test\r\nmax_age: 604800\r\n"
+    private static let record = ["_mta-sts.a.test": ["v=STSv1; id=20160831085700Z;"]]
+
+    private func read(_ txt: [String: [String]] = record, _ file: MTASTS.File = .text(file), mail: [String] = ["mail.a.test"], down: Set<String> = []) async -> MTASTS.Reading {
+        await MTASTS.read("a.test", mail: mail, ask: table(txt, down: down)) { url in
+            url == "https://mta-sts.a.test/.well-known/mta-sts.txt" ? file : .failed(.unreachable)
+        }
+    }
+
+    @Test func theServersItLeavesOut() async {
+        guard case .found(let p) = await read(mail: ["Mail.a.test.", "x.b.test", "b.test", "y.x.b.test", "c.test"]) else { Issue.record("no policy"); return }
+        // Section 4.1: a wildcard is one label.
+        #expect(p.mode == .enforce && p.missing == ["b.test", "y.x.b.test", "c.test"])
+        let headline = Headline.email("a.test", route: .itself, reach: .allAnswer, sending: .notFound, spf: nil, dmarc: .missing, policy: .found(p))
+        #expect(headline.level == .bad && headline.title == "Some senders can't deliver")
+    }
+
+    @Test func records() async {
+        #expect(await read([:]) == .none)
+        #expect(await read(down: ["_mta-sts.a.test"]) == .unanswered)
+        for bad in [["v=STSv1;"], ["v=STSv1; id=no-dashes"], ["v=STSv1; id=1", "v=STSv1; id=2"]] {
+            #expect(await read(["_mta-sts.a.test": bad]) == .badRecord, "\(bad)")
+        }
+        // Another TXT record beside it changes nothing.
+        guard case .found = await read(["_mta-sts.a.test": ["other", "v=STSv1; id=1"]]) else { Issue.record("no policy"); return }
+    }
+
+    @Test func files() async {
+        #expect(await read(Self.record, .failed(.status(301))) == .noPolicy(.status(301)))
+        for bad in ["", "<html>", "version: STSv1\nmode: enforce\nmax_age: 1", "version: STSv1\nmode: strict\nmx: a\nmax_age: 1",
+                    "version: STSv1\nmode: enforce\nmx: a", "version: STSv1\nmode: enforce\nmx: a\nmax_age: 31557601"] {
+            #expect(await read(Self.record, .text(bad)) == .noPolicy(.invalid), "\(bad)")
+        }
+        guard case .found(let off) = await read(Self.record, .text("version: STSv1\nmode: none\nmax_age: 86400\nmode: enforce")) else { Issue.record("no policy"); return }
+        #expect(off.mode == MTASTS.Mode.none && off.missing.isEmpty)
+    }
+
+    @Test func reports() async {
+        func read(_ records: [String]) async -> TLSReports { await .read("a.test", ask: table(["_smtp._tls.a.test": records])) }
+        #expect(await read(["v=TLSRPTv1; rua=mailto:tls@a.test,https://r.test/v1"]) == .found(to: ["mailto:tls@a.test", "https://r.test/v1"]))
+        #expect(await read([]) == .none)
+        #expect(await read(["v=TLSRPTv1;"]) == .badRecord)
+        #expect(await read(["v=TLSRPTv1; rua=mailto:a@a.test", "v=TLSRPTv1; rua=mailto:b@a.test"]) == .badRecord)
     }
 }

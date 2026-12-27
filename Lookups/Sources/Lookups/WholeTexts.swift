@@ -20,8 +20,10 @@ public struct WholeTexts: Sendable {
         return Self.choose(system: await system, whole: await whole)
     }
 
-    /// DMARC and DKIM names hold one record, and most DKIM names tried are guesses.
-    static func holdsOneRecord(_ name: String) -> Bool { name.hasPrefix("_dmarc.") || name.contains("._domainkey.") }
+    /// These names hold one record each, and most DKIM names tried are guesses.
+    static func holdsOneRecord(_ name: String) -> Bool {
+        ["_dmarc.", "_mta-sts.", "_smtp._tls."].contains(where: name.hasPrefix) || name.contains("._domainkey.")
+    }
 
     /// The resolver's answer stands where it holds something the name servers don't: a network can
     /// answer for a domain differently inside.

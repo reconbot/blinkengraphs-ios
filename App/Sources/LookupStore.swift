@@ -15,6 +15,25 @@ final class LookupStore {
         var forward: Forward?
         /// The name each address gives itself, once asked.
         var names: [String: String] = [:]
+        /// Who holds the first address. The targets that come with the app are named already.
+        var owner: OwnerReading?
+    }
+
+    /// A target that is an address, or a name on the person's own network: no domain, but a few of
+    /// the same questions.
+    struct Place: Equatable {
+        /// Empty when it has none; nil while asking, and for a name.
+        var reverse: String?
+        /// Nil while asking, and on the person's own network.
+        var owner: OwnerReading?
+        var certificate: CertificateReading?
+    }
+
+    /// Whether the address itself takes mail.
+    struct Mail: Equatable {
+        var reading: MailServerReading
+        /// Nothing answered, and neither did a mail server known to be up.
+        var blocked: Bool
     }
 
     struct Domain: Equatable {
@@ -24,6 +43,9 @@ final class LookupStore {
         /// In the order shown; nil while asking.
         var records: [Row]?
         var texts: DNSAnswer?
+        var certificate: CertificateReading?
+        /// The typed name's own records, where it isn't the domain itself.
+        var own: [Row]?
 
         struct Row: Equatable { var type: RecordType; var answer: DNSAnswer }
     }
@@ -39,6 +61,8 @@ final class LookupStore {
         var keys: Read<[DKIMKey]>?
         /// Selectors the person typed that no key was found under.
         var missed: [String] = []
+        var policy: MTASTS.Reading?
+        var reports: TLSReports?
 
         struct Receiving: Equatable { var server: MailRoute.Server; var reading: MailServerReading }
     }
@@ -53,12 +77,22 @@ final class LookupStore {
     private(set) var address: Address?
     private(set) var domain: Domain?
     private(set) var email: Email?
-    @ObservationIgnored private var hosts: (address: String?, domain: String?, email: String?)
+    private(set) var place: Place?
+    private(set) var mail: Mail?
+    @ObservationIgnored private var hosts: (address: String?, domain: String?, email: String?, place: String?, mail: String?)
 
     /// The name to look up; nil for an address or a host on the person's own network.
     static func name(_ target: PingTarget) -> String? {
         target.isLocal || !target.host.contains(where: \.isLetter) || target.host.contains(":") ? nil : target.host
     }
+
+    /// Where its certificate is: the port of an `https` link, else 443.
+    static func webPort(_ target: PingTarget) -> UInt16 {
+        target.web == .https ? target.port.flatMap(UInt16.init(exactly:)) ?? 443 : 443
+    }
+
+    /// The router is known only as the way out, so there is no address to ask.
+    static func isPlace(_ target: PingTarget) -> Bool { name(target) == nil && target != .router }
 
     /// Pulled down: the open view's lookups again.
     func reload(_ view: TargetView, _ target: PingTarget) async {
@@ -66,8 +100,8 @@ final class LookupStore {
         await Task {
             switch view {
             case .connection: if !target.isLocal { await loadAddress(target.host, again: true) }
-            case .domain: if let host = Self.name(target) { await loadDomain(host, again: true) }
-            case .email: if let host = Self.name(target) { await loadEmail(host, again: true) }
+            case .domain: if let host = Self.name(target) { await loadDomain(host, port: Self.webPort(target), again: true) } else { await loadPlace(target, again: true) }
+            case .email: if let host = Self.name(target) { await loadEmail(host, again: true) } else { await loadMail(target, again: true) }
             }
         }.value
     }
@@ -88,24 +122,72 @@ final class LookupStore {
             found.forward = Forward(host, [])
         }
         address = found
+        let first = isName ? found.forward?.addresses.first : host
+        let owner = Task {
+            guard let first, !PingTarget.presets.contains(where: { $0.host == first }) else { return }
+            let o = await LookupSockets.owner(first)
+            if hosts.address == host { address?.owner = o }
+        }
         for a in isName ? Array((found.forward?.addresses ?? []).prefix(8)) : [host] {
             let name = await LookupSockets.reverse(a)
             guard hosts.address == host else { return }
             address?.names[a] = name ?? ""
         }
+        await owner.value
     }
 
-    func loadDomain(_ host: String, again: Bool = false) async {
-        guard again || hosts.domain != host else { return }
-        hosts.domain = host
+    func loadPlace(_ target: PingTarget, again: Bool = false) async {
+        let key = target.text
+        guard again || hosts.place != key else { return }
+        hosts.place = key
+        place = Place()
+        func set(_ change: (inout Place) -> Void) {
+            guard hosts.place == key, var p = place else { return }
+            change(&p)
+            place = p
+        }
+        let isAddress = !target.host.contains(where: \.isLetter) || target.host.contains(":")
+        let reverse = Task {
+            guard isAddress else { return }
+            let name = await LookupSockets.reverse(target.host)
+            set { $0.reverse = name ?? "" }
+        }
+        let owner = Task {
+            guard !target.isLocal else { return }
+            let o = await LookupSockets.owner(target.host)
+            set { $0.owner = o }
+        }
+        let certificate = Task {
+            let c = await LookupSockets.certificate(target.host, port: Self.webPort(target))
+            set { $0.certificate = c }
+        }
+        for t in [reverse, owner, certificate] { await t.value }
+    }
+
+    func loadMail(_ target: PingTarget, again: Bool = false) async {
+        guard again || hosts.mail != target.host else { return }
+        hosts.mail = target.host
+        mail = nil
+        let reading = await LookupSockets.receivingServer(target.host)
+        var blocked = false
+        // A refusal came from the host, so the port isn't blocked on the way.
+        if reading == .silent, !target.isLocal { blocked = await !LookupSockets.port25Open() }
+        guard hosts.mail == target.host else { return }
+        mail = Mail(reading: reading, blocked: blocked)
+    }
+
+    func loadDomain(_ host: String, port: UInt16, again: Bool = false) async {
+        let key = "\(host):\(port)"
+        guard again || hosts.domain != key else { return }
+        hosts.domain = key
         domain = nil
         let ask = LookupSockets.ask
         let zone = await Zone.find(host, ask: ask)
-        guard hosts.domain == host else { return }
+        guard hosts.domain == key else { return }
         domain = Domain(zone: zone)
         guard case .zone(let name) = zone else { return }
         func set(_ change: (inout Domain) -> Void) {
-            guard hosts.domain == host, var d = domain else { return }
+            guard hosts.domain == key, var d = domain else { return }
             change(&d)
             domain = d
         }
@@ -127,7 +209,17 @@ final class LookupStore {
             let t = await ask(name, .txt)
             set { $0.texts = t }
         }
-        for t in [registration, servers, records, texts] { await t.value }
+        let certificate = Task {
+            let c = await LookupSockets.certificate(host, port: port)
+            set { $0.certificate = c }
+        }
+        let own = Task {
+            guard host != name else { return }
+            let rows = await Self.each([RecordType.cname, .a, .aaaa, .mx, .txt]) { Domain.Row(type: $0, answer: await ask(host, $0)) }
+            // Every name is expected to have an address; the rest are shown where there are any.
+            set { $0.own = rows.filter { row in row.type == .a || row.type == .aaaa || row.answer.records.contains { $0.type == row.type } } }
+        }
+        for t in [registration, servers, records, texts, certificate, own] { await t.value }
     }
 
     func loadEmail(_ host: String, again: Bool = false) async {
@@ -183,7 +275,16 @@ final class LookupStore {
             let k = await DKIMKey.find(mailDomain, nonsense: Self.nonsense(), ask: ask)
             set { $0.keys = Read(k) }
         }
-        for t in [receiving, sending, spf, dmarc, keys] { await t.value }
+        let policy = Task {
+            let hosts: [String] = if case .servers(let s) = mailRoute { s.map(\.host) } else { [mailDomain] }
+            let p = await MTASTS.read(mailDomain, mail: hosts, ask: ask) { await LookupSockets.policy($0) }
+            set { $0.policy = p }
+        }
+        let reports = Task {
+            let r = await TLSReports.read(mailDomain, ask: ask)
+            set { $0.reports = r }
+        }
+        for t in [receiving, sending, spf, dmarc, keys, policy, reports] { await t.value }
     }
 
     /// Looks for a DKIM key under a selector the person typed.
@@ -214,14 +315,23 @@ final class LookupStore {
     }
 
     /// Screenshots only: a domain whose registration lists an old name server, and email anyone can spoof.
-    func preview() {
+    func preview(now: Date) {
+        let owner = NetworkOwner(rdap: Data(#"""
+        {"objectClassName":"ip network","name":"EXAMPLE-NET","country":"US","startAddress":"192.0.2.0","endAddress":"192.0.2.255",
+         "entities":[{"roles":["registrant"],"vcardArray":["vcard",[["fn",{},"text","Example Hosting, Inc."],["kind",{},"text","org"]]]}]}
+        """#.utf8))!
+        func certificate(_ subject: String) -> CertificateReading {
+            .found(Certificate(subject: subject, issuer: "Example CA R1", starts: now - 30 * 86400, expires: now + 60 * 86400,
+                               trusted: true, named: true, now: now), ms: 38)
+        }
         func record(_ type: RecordType, _ value: Record.Value) -> Record { Record(name: "example.com", type: type, ttl: 300, value: value) }
         address = Address(forward: Forward("shop.example.com", [
             Record(name: "shop.example.com", type: .cname, ttl: 300, value: .host("shops.cdn.example.net")),
             Record(name: "shops.cdn.example.net", type: .a, ttl: 60, value: .address("192.0.2.10")),
             Record(name: "shops.cdn.example.net", type: .a, ttl: 60, value: .address("192.0.2.11")),
             Record(name: "shops.cdn.example.net", type: .aaaa, ttl: 60, value: .address("2001:db8::10")),
-        ]), names: ["192.0.2.10": "edge-10.cdn.example.net", "192.0.2.11": "edge-11.cdn.example.net", "2001:db8::10": ""])
+        ]), names: ["192.0.2.10": "edge-10.cdn.example.net", "192.0.2.11": "edge-11.cdn.example.net", "2001:db8::10": ""],
+        owner: .found(owner))
         let registration = Registration(
             registrar: "Example Registrar, Inc.", registered: Date(timeIntervalSince1970: 808_358_400),
             expires: Date(timeIntervalSince1970: 1_818_115_200),
@@ -237,21 +347,29 @@ final class LookupStore {
                                                         record(.mx, .mail(preference: 20, host: "mx2.example.com"))])),
                       .init(type: .caa, answer: .records([record(.caa, .issuer(tag: "issue", value: "letsencrypt.org"))])),
                       .init(type: .soa, answer: .records([record(.soa, .authority(primary: "ns1.example.net", serial: 2_026_121_401))]))],
-            texts: .records([spf, "google-site-verification=4ibFUgB-wXLQ_S7vsXVomSTVamuOXBiVAzpR5IZ87D0", "MS=ms74839201"].map { record(.txt, .text($0)) }))
+            texts: .records([spf, "google-site-verification=4ibFUgB-wXLQ_S7vsXVomSTVamuOXBiVAzpR5IZ87D0", "MS=ms74839201"].map { record(.txt, .text($0)) }),
+            certificate: certificate("shop.example.com"),
+            own: [.init(type: .cname, answer: .records([record(.cname, .host("shops.cdn.example.net"))])),
+                  .init(type: .a, answer: .records([record(.a, .address("192.0.2.10")), record(.a, .address("192.0.2.11"))])),
+                  .init(type: .aaaa, answer: .records([record(.aaaa, .address("2001:db8::10"))]))])
+        place = Place(reverse: "one.one.one.one", owner: .found(owner), certificate: certificate("one.one.one.one"))
+        mail = Mail(reading: .refused, blocked: false)
         let smtp = SendingServer(host: "smtp.example.com", port: 465, security: .tls, source: .published)
         var email = Email(domain: "example.com", route: .servers([.init(host: "mx1.example.com", preference: 10), .init(host: "mx2.example.com", preference: 20)]))
         email.receiving = [.init(server: .init(host: "mx1.example.com", preference: 10), reading: .greeted(ms: 31, encrypts: true)),
                            .init(server: .init(host: "mx2.example.com", preference: 20), reading: .greeted(ms: 44, encrypts: true))]
         email.reach = .allAnswer
         email.sending = .secure(smtp, ms: 86)
+        email.reports = TLSReports.none
         self.email = email
-        hosts = ("shop.example.com", "shop.example.com", "shop.example.com")
+        hosts = ("shop.example.com", "shop.example.com:443", "shop.example.com", PingTarget.cloudflare.text, PingTarget.cloudflare.host)
         Task {
             // The rules read these from a table, as in their tests, so the picture can't claim what they wouldn't.
             let ask: Ask = { name, _ in
                 let text: String? = switch name {
                 case "example.com": spf
                 case "_spf.google.com", "servers.mcsv.net": "v=spf1 ip4:192.0.2.0/24 ~all"
+                case "_mta-sts.example.com": "v=STSv1; id=20261201"
                 case "_dmarc.example.com": "v=DMARC1; p=none; rua=mailto:dmarc@example.com"
                 case "google._domainkey.example.com", "k1._domainkey.example.com": "v=DKIM1; k=rsa; p=MIGf"
                 default: nil
@@ -259,6 +377,9 @@ final class LookupStore {
                 return text.map { .records([Record(name: name, type: .txt, ttl: 300, value: .text($0))]) } ?? .none
             }
             self.email?.spf = Read(await SPF.read("example.com", ask: ask))
+            self.email?.policy = await MTASTS.read("example.com", mail: ["mx1.example.com", "mx2.example.com"], ask: ask) { _ in
+                .text("version: STSv1\nmode: testing\nmx: mx1.example.com\nmax_age: 86400")
+            }
             self.email?.dmarc = await DMARC.read("example.com", ask: ask)
             self.email?.keys = Read(await DKIMKey.find("example.com", nonsense: "zz", ask: ask))
         }
