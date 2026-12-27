@@ -38,6 +38,6 @@ A PR that changes what the app draws gets the `screenshots` label; CI renders a 
 
 Release PRs (release-please) merge only after the owner has reviewed them and said so. Feature PRs merge when tests pass.
 
-TestFlight: each release uploads the iOS and tvOS builds (`testflight.yml`, ADR 0027); setup and failures are in `docs/testflight.md`.
+TestFlight: each release uploads the iOS and tvOS builds (`testflight.yml`, ADR 0027); setup and failures are in `docs/testflight.md`. A `feat` or `fix` PR body carries testing steps for TestFlight, as a list under `## What to test on iPhone and iPad`, `## What to test on Apple TV` or both; CI fails without them (same doc, What to Test).
 
 Releases: release-please cuts them from Conventional Commits and writes the version into `project.yml` `MARKETING_VERSION`. `release-as` in `release-please-config.json` pins the next version; remove it once that release is out.

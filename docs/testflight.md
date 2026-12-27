@@ -28,8 +28,23 @@ The Account Holder does these in order.
 
 Each later build goes to that group and to TestFlight App Review. The first gets a full review.
 
+## What to Test
+
+Testers see testing steps for their device, then every change in the release. The steps come from the pull requests the release names ([ADR 0044](adr/0044-testing-steps-from-pull-requests.md)). A `feat` or `fix` pull request needs a list under one or both of these headings:
+
+```markdown
+## What to test on iPhone and iPad
+- Open Domain for apple.com. "Who runs this" names the web host, DNS and mail.
+
+## What to test on Apple TV
+- Open the app. The first screen says in words whether the internet works.
+```
+
+Say what to do and what should happen, in the app's own words. To correct a build's text, edit the pull request, then run the workflow with the release's tag and **notes only**.
+
 ## When it fails
 
+- **"What to Test … is not set":** the build is uploaded, but Apple didn't keep its text. Run the workflow with the tag and **notes only**.
 - **The provisioning profile doesn't include the `com.apple.developer.networking.wifi-info` entitlement:** the App ID lacks Access Wi-Fi Information (step 1).
 - **"You haven't been given access to cloud-managed distribution certificates":** the API key isn't Admin. A key's role can't be changed; generate another.
 - **"Couldn't find app":** the app record is missing, or has another bundle ID.
