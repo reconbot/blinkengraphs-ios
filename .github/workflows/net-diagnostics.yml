@@ -6,7 +6,11 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v5
-      - run: swiftc -o "$RUNNER_TEMP/lookups" .github/diagnostics/lookups.swift && "$RUNNER_TEMP/lookups"
       - run: |
-          for n in example.com google.com github.com microsoft.com; do echo "$n dig: $(dig +short +time=3 TXT $n | wc -l)"; done
-          scutil --dns | grep nameserver | head -4
+          python3 .github/diagnostics/fake-dns.py > /tmp/server.log 2>&1 &
+          sudo mkdir -p /etc/resolver
+          printf 'nameserver 127.0.0.1\nport 53535\n' | sudo tee /etc/resolver/probe.test
+          sleep 2
+          dig +time=2 @127.0.0.1 -p 53535 tc-d0.probe.test TXT | tail -8
+          swiftc -swift-version 5 .github/diagnostics/txt.swift -o /tmp/txt && /tmp/txt
+          echo == server; cat /tmp/server.log
