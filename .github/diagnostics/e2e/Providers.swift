@@ -30,7 +30,7 @@ public struct WebHost: Equatable, Sendable {
         }
         var front = byHeader(Self.frontMarks) ?? byAlias(Self.fronts)
         var host = byHeader(Self.hostMarks) ?? byAlias(Self.hosts)
-        if let owner, let name = owner.organization {
+        if let owner, let name = owner.organization ?? owner.network {
             if let known = Self.fronts.first(where: { name.lowercased().hasPrefix($0.name.lowercased()) }) {
                 front = front ?? Party(known.name, "its address")
             } else if front == nil, host == nil {
@@ -64,6 +64,7 @@ public struct WebHost: Equatable, Sendable {
         Mark(header: "powered-by", value: "shopify", name: "Shopify"),
         Mark(header: "x-wix-request-id", value: "", name: "Wix"),
         Mark(header: "server", value: "squarespace", name: "Squarespace"),
+        Mark(header: "x-wf-region", value: "", name: "Webflow"),
         Mark(header: "x-hs-hub-id", value: "", name: "HubSpot"),
         Mark(header: "fly-request-id", value: "", name: "Fly.io"),
         Mark(header: "x-railway-request-id", value: "", name: "Railway"),
@@ -150,6 +151,8 @@ public enum DNSHost {
         Known("CSC", ".cscdns.net", ".cscdns.uk"),
         Known("Vercel", ".vercel-dns.com"),
         Known("Netlify", ".netlifydns.com"),
+        Known("Heroku", ".herokudns.net"),
+        Known("Fly.io", ".flydns.net"),
         Known("Squarespace", ".squarespacedns.com"),
         Known("Wix", ".wixdns.net"),
         Known("WordPress.com", ".wordpress.com"),
