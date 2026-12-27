@@ -10,8 +10,9 @@ import Network
 enum LookupSockets {
     // MARK: System resolver
 
-    /// `Lookups.Ask` through dnssd: any record type, from the resolver the rest of the phone uses.
-    static let ask: Ask = { name, type in await Query.run(name, type) }
+    /// `Lookups.Ask` through dnssd, the resolver the rest of the phone uses, with TXT sets read whole
+    /// from the domain's own name servers.
+    static let ask: Ask = WholeTexts(ask: { name, type in await Query.run(name, type) }, direct: texts).answer
 
     private final class Query: @unchecked Sendable {
         /// Every callback, the timeout and the teardown run on it.
@@ -59,8 +60,7 @@ enum LookupSockets {
                             // stopping there could miss a record and report it as absent.
                             guard flags & DNSServiceFlags(kDNSServiceFlagsMoreComing) == 0, query.records.contains(where: { $0.type == query.type }) else { return }
                             let heard = query.heard
-                            // TXT sets are the ones that outgrow a datagram, and the retry over TCP takes a round trip more.
-                            Query.queue.asyncAfter(deadline: .now() + .milliseconds(query.type == .txt ? 300 : 50)) {
+                            Query.queue.asyncAfter(deadline: .now() + .milliseconds(50)) {
                                 if query.heard == heard { query.finish(.records(query.records)) }
                             }
                         }, context)
@@ -96,6 +96,41 @@ enum LookupSockets {
             }
         }
         return NameServerReading(host: host, outcome: .silent)
+    }
+
+    /// Over TCP, where nothing is cut to fit a datagram.
+    private static let texts: WholeTexts.Direct = { host, name in
+        let id = UInt16.random(in: .min ... .max)
+        guard let query = DNSReply.query(id: id, name: name, type: .txt) else { return nil }
+        return await stream(query, to: host).flatMap { DNSReply($0, id: id) }
+    }
+
+    /// One TCP exchange on port 53, each message led by its length (RFC 1035 section 4.2.2).
+    private static func stream(_ query: [UInt8], to host: String) async -> [UInt8]? {
+        let connection = NWConnection(host: NWEndpoint.Host(host), port: 53, using: .tcp)
+        let queue = DispatchQueue(label: "blinkengraphs.name-server")
+        defer { connection.cancel() }
+        return await withCheckedContinuation { continuation in
+            let once = Once<[UInt8]?> { continuation.resume(returning: $0) }
+            connection.stateUpdateHandler = { state in
+                switch state {
+                case .ready:
+                    connection.send(content: Data([UInt8(query.count >> 8), UInt8(query.count & 0xFF)] + query), completion: .contentProcessed { _ in })
+                    connection.receive(minimumIncompleteLength: 2, maximumLength: 2) { head, _, _, _ in
+                        guard let head, head.count == 2 else { return once.resume(nil) }
+                        let length = head.reduce(0) { $0 << 8 | Int($1) }
+                        guard length > 0 else { return once.resume(nil) }
+                        connection.receive(minimumIncompleteLength: length, maximumLength: length) { body, _, _, _ in
+                            once.resume(body.flatMap { $0.count == length ? [UInt8]($0) : nil })
+                        }
+                    }
+                case .failed, .cancelled: once.resume(nil)
+                default: break
+                }
+            }
+            connection.start(queue: queue)
+            queue.asyncAfter(deadline: .now() + 2) { once.resume(nil) }
+        }
     }
 
     /// One UDP exchange on port 53. By name, so an IPv6-only network can translate it.
