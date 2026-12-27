@@ -11,10 +11,11 @@ public enum PageReading: Equatable, Sendable {
 }
 
 /// What a website was made with, told from its front page and the headers and cookies that came with
-/// it (ADR 0045). A site can hide or fake any of it, so each finding carries what it was told from.
+/// it (ADR 0046). What to look for is in `built-with.txt`. A site can hide or fake any of it, so each
+/// finding carries what it was told from.
 public struct BuiltWith: Equatable, Sendable {
     /// In the order shown.
-    public enum Kind: CaseIterable, Sendable { case site, plugin, framework, build, library, server, leftover }
+    public enum Kind: String, CaseIterable, Sendable { case site, plugin, framework, build, library, service, server, leftover }
 
     public struct Tool: Equatable, Sendable {
         public let name: String
@@ -35,19 +36,24 @@ public struct BuiltWith: Equatable, Sendable {
     /// `headers`: their names in lower case. `cookies`: the names of those it set. `host`: the page's own.
     public init(html: some Sequence<UInt8>, headers: [String: String], cookies: [String], host: String) {
         let page = WebPage(html)
-        var found: [Tool] = []
+        var found: [Tool] = [], places: [String: Int] = [:]
         // Something sure beats a guess, and a version beats none.
         func add(_ tool: Tool) {
             // WordPress names a plugin by its folder, and the plugin itself its own way.
-            guard let i = found.firstIndex(where: { $0.name.lowercased() == tool.name.lowercased() }) else { return found.append(tool) }
+            let key = tool.name.lowercased()
+            guard let i = places[key] else {
+                places[key] = found.count
+                return found.append(tool)
+            }
             let old = found[i]
             if tool.sure && !old.sure || tool.sure == old.sure && old.version == nil && tool.version != nil { found[i] = tool }
         }
-        for meta in page.metas where meta.name == "generator" { Self.generators(meta.content).forEach(add) }
-        for mark in Self.marks {
-            if let tool = mark.read(page, headers: headers, cookies: cookies, host: host) { add(tool) }
-        }
-        Self.plugins(page, host: host).forEach(add)
+        let table = Catalogue.shared
+        // Limits, because a page could name any number of made-up ones.
+        for meta in page.metas.lazy.filter({ $0.name == "generator" }).prefix(40) { Self.generators(String(meta.content.prefix(300)), table).forEach(add) }
+        let traces = Traces(page, headers: headers, cookies: cookies, host: host)
+        for mark in table.marks { if let tool = traces.read(mark) { add(tool) } }
+        traces.wordPress(table).forEach(add)
         if let tool = Self.tailwind(page) { add(tool) }
         if let tool = Self.vite(page, host: host) { add(tool) }
         if page.hasSourceMap { add(Tool("Source map", nil, .leftover, "Named in an inline script or style")) }
@@ -61,48 +67,25 @@ public struct BuiltWith: Equatable, Sendable {
         tools = Kind.allCases.flatMap { kind in found.filter { $0.kind == kind } }
     }
 
-    // MARK: Generator
-
     /// The tag HTML has for this: https://html.spec.whatwg.org/multipage/semantics.html#meta-generator
-    private static func generators(_ content: String) -> [Tool] {
+    private static func generators(_ content: String, _ table: Catalogue) -> [Tool] {
         // MkDocs lists its theme after a comma; Elementor its settings after a semicolon.
         (content.split(separator: ";").first ?? "").split(separator: ",").compactMap { part in
             var text = part.trimmingCharacters(in: .whitespacesAndNewlines)
             for end in [" - ", " ("] { if let r = text.range(of: end) { text = String(text[..<r.lowerBound]) } }
             guard !text.isEmpty else { return nil }
-            let evidence = "Its generator tag"
-            if let known = generatorNames.first(where: { starts(text, with: $0.prefix) }) {
-                return Tool(known.name, version(text.dropFirst(known.prefix.count)), known.kind, evidence)
+            let evidence = "Its generator tag", lower = text.lowercased()
+            if let known = table.generators.first(where: { lower.hasPrefix($0.start) }) {
+                return Tool(known.name, version(text.dropFirst(known.start.count)), known.kind, evidence)
             }
             // One the table doesn't know still names itself.
+            if lower.hasPrefix("powered by ") { text = String(text.dropFirst(11)) }
             let words = text.prefix(60).split(separator: " ")
             let name = words.prefix { !$0.contains(where: \.isNumber) }
             guard !name.isEmpty else { return nil }
             return Tool(name.joined(separator: " "), words.dropFirst(name.count).first.flatMap { version($0) }, .site, evidence)
         }
     }
-
-    /// Those that write their name another way, or aren't what runs the site.
-    private static let generatorNames: [(prefix: String, name: String, kind: Kind)] = [
-        ("mkdocs-material", "Material for MkDocs", .library),
-        ("mkdocs", "MkDocs", .site),
-        ("quarto", "Quarto", .site),
-        ("Joomla!", "Joomla", .site),
-        ("Wix.com", "Wix", .site),
-        ("GravCMS", "Grav", .site),
-        ("Microsoft SharePoint", "SharePoint", .site),
-        ("Elementor", "Elementor", .plugin),
-        ("WooCommerce", "WooCommerce", .plugin),
-        ("SEOmatic", "SEOmatic", .plugin),
-        ("Starlight", "Starlight", .library),
-        ("Astro", "Astro", .framework),
-        ("Next.js", "Next.js", .framework),
-        ("Nuxt", "Nuxt", .framework),
-        ("Gatsby", "Gatsby", .framework),
-        ("Waku", "Waku", .framework),
-    ]
-
-    private static func starts(_ text: String, with prefix: String) -> Bool { text.lowercased().hasPrefix(prefix.lowercased()) }
 
     /// The version `text` opens with, as in " v7.5.2", "/8.3" or "-1.6.1"; nil where it is something
     /// else, such as a build's hash.
@@ -117,13 +100,6 @@ public struct BuiltWith: Equatable, Sendable {
         return (number + stage).trimmingCharacters(in: CharacterSet(charactersIn: ".-"))
     }
 
-    /// In a file's address, "3.7.1" of "jquery-3.7.1.min.js". A lone number there may count anything,
-    /// unless a package's "@" comes before it.
-    private static func fileVersion(_ text: Substring) -> String? {
-        guard let first = text.first, first == "@" || text.first?.isNumber == true, let number = number(text.drop { $0 == "@" }) else { return nil }
-        return first == "@" || number.contains(".") ? number : nil
-    }
-
     private static func number(_ text: some StringProtocol) -> String? {
         let digits = text.prefix { $0.isASCII && $0.isNumber || $0 == "." }
         guard digits.first?.isNumber == true, digits.count < 16 else { return nil }
@@ -132,191 +108,23 @@ public struct BuiltWith: Equatable, Sendable {
         return digits.trimmingCharacters(in: CharacterSet(charactersIn: "."))
     }
 
-    // MARK: Marks
-
-    private enum Sign {
-        /// In the address of a script or stylesheet; one from another site makes it only likely.
-        case path(String)
-        /// The same, where the address is the maker's own, or nobody else's would look like it.
-        case link(String)
-        /// Any attribute whose name starts so.
-        case attribute(String)
-        case id(String)
-        case field(String)
-        case meta(String, String)
-        /// An inline script, style or comment that opens with, or soon after has, this.
-        case script(String), style(String), comment(String)
-        case header(String, String)
-        /// A cookie whose name starts so.
-        case cookie(String)
-    }
-
-    private struct Mark {
-        let name: String, kind: Kind, sign: Sign, sure: Bool
-        init(_ name: String, _ kind: Kind, _ sign: Sign, sure: Bool = true) { self.name = name; self.kind = kind; self.sign = sign; self.sure = sure }
-
-        func read(_ page: WebPage, headers: [String: String], cookies: [String], host: String) -> Tool? {
-            func tool(_ evidence: String, _ version: String? = nil, sure: Bool = true) -> Tool {
-                Tool(name, version, kind, evidence, sure: sure && self.sure)
-            }
-            func after(_ mark: String, in text: String, read: (Substring) -> String? = { BuiltWith.version($0) }) -> String? {
-                text.range(of: mark, options: .caseInsensitive).flatMap { read(text[$0.upperBound...]) }
-            }
-            switch sign {
-            case .path(let part):
-                let links = page.links.filter { $0.url.contains(part) }
-                guard let link = links.first(where: { isOwn($0.url, host: host) }) ?? links.first else { return nil }
-                return tool("It loads files from \(part)", after(part, in: link.url, read: BuiltWith.fileVersion), sure: isOwn(link.url, host: host))
-            case .link(let part):
-                guard let link = page.links.first(where: { $0.url.contains(part) }) else { return nil }
-                return tool("It loads \(part)", after(part, in: link.url, read: BuiltWith.fileVersion))
-            case .attribute(let start):
-                guard let name = page.attributes.keys.filter({ $0.hasPrefix(start) }).min() else { return nil }
-                return tool("\(name) in its HTML", page.attributes[name].flatMap { BuiltWith.version($0) })
-            case .id(let id): return page.ids.contains(id) ? tool("An element named \(id)") : nil
-            case .field(let name): return page.fields.contains(name) ? tool("A form field named \(name)") : nil
-            case .meta(let name, let content):
-                return page.metas.contains { $0.name == name && (content.isEmpty || $0.content.contains(content)) } ? tool("Its \(name) tag") : nil
-            case .script(let text): return page.scripts.contains { $0.contains(text) } ? tool("\(text) in a script") : nil
-            case .style(let text): return page.styles.first { $0.contains(text) }.map { tool("A note in its CSS", after(text, in: $0)) }
-            case .comment(let text): return page.comments.first { $0.contains(text) }.map { tool("A comment in its HTML", after(text, in: $0)) }
-            case .header(let header, let value):
-                guard let sent = headers[header], value.isEmpty || sent.lowercased().contains(value) else { return nil }
-                return tool("Its \(header) header", value.isEmpty ? BuiltWith.version(sent) : after(value, in: sent))
-            case .cookie(let start): return cookies.first { $0.hasPrefix(start) }.map { tool("A cookie named \($0)") }
-            }
-        }
-    }
-
     /// On the page's own site, `cdn.example.com` for `www.example.com` included.
-    private static func isOwn(_ url: String, host: String) -> Bool {
+    fileprivate static func isOwn(_ url: String, host: String) -> Bool {
         guard let start = url.range(of: "//"), url[..<start.lowerBound].allSatisfy({ $0.isLetter || $0 == ":" }) else { return true }
         let other = url[start.upperBound...].prefix { !"/:?#".contains($0) }.lowercased()
         return owningDomain(other) == owningDomain(host.lowercased())
     }
 
-    private static let marks = [
-        // What runs the site.
-        Mark("WordPress", .site, .path("/wp-content/")),
-        Mark("WordPress", .site, .path("/wp-includes/")),
-        Mark("Drupal", .site, .header("x-generator", "drupal")),
-        Mark("Drupal", .site, .attribute("data-drupal-")),
-        Mark("Shopify", .site, .path("/cdn/shop/t/")),
-        Mark("Shopify", .site, .script("Shopify.theme")),
-        Mark("Shopify", .site, .header("powered-by", "shopify")),
-        Mark("Magento", .site, .attribute("data-mage-init")),
-        Mark("Magento", .site, .path("/static/version")),
-        Mark("Squarespace", .site, .script("Static.SQUARESPACE_CONTEXT")),
-        Mark("Wix", .site, .link("static.parastorage.com"), sure: false),
-        Mark("Webflow", .site, .attribute("data-wf-site")),
-        Mark("Framer", .site, .link("framerusercontent.com/sites/")),
-        Mark("Weebly", .site, .link("editmysite.com")),
-        Mark("Bitrix", .site, .path("/bitrix/")),
-        Mark("Statamic", .site, .header("x-powered-by", "statamic")),
-        Mark("Sitefinity", .site, .path("SitefinityWebApp/")),
-        Mark("Kentico", .site, .path("/_content/Kentico.")),
-        Mark("Umbraco", .site, .path("/Umbraco."), sure: false),
-        Mark("Adobe Experience Manager", .site, .path("/etc.clientlibs/")),
-        Mark("Mintlify", .site, .path("/_mintlify/")),
-        Mark("Docsify", .site, .link("/docsify")),
-        Mark("Read the Docs", .site, .path("/_/static/javascript/readthedocs-addons.js")),
-        Mark("Sphinx", .site, .path("_static/documentation_options.js")),
-        Mark("mdBook", .site, .comment("Book generated using mdBook")),
-        Mark("XenForo", .site, .path("/js/xf/")),
-        Mark("Trac", .site, .path("/chrome/common/js/trac.js")),
-        Mark("Yoast SEO", .plugin, .comment("Yoast SEO plugin")),
-        Mark("Yoast SEO Premium", .plugin, .comment("Yoast SEO Premium plugin")),
-
-        // Frameworks, in the browser and on the server.
-        Mark("Next.js", .framework, .id("__NEXT_DATA__")),
-        Mark("Next.js", .framework, .script("self.__next_f")),
-        Mark("Next.js", .framework, .path("/_next/static/")),
-        Mark("Next.js", .framework, .header("x-powered-by", "next.js")),
-        Mark("Nuxt", .framework, .path("/_nuxt/")),
-        Mark("Nuxt", .framework, .id("__nuxt")),
-        Mark("Gatsby", .framework, .id("___gatsby")),
-        Mark("Astro", .framework, .path("/_astro/")),
-        Mark("Astro", .framework, .attribute("data-astro-cid-")),
-        Mark("SvelteKit", .framework, .path("/_app/immutable/")),
-        Mark("SvelteKit", .framework, .script("__sveltekit_")),
-        Mark("Remix", .framework, .script("window.__remixContext")),
-        Mark("Remix", .framework, .attribute("data-remix-managed-head")),
-        Mark("React Router", .framework, .script("window.__reactRouterContext")),
-        Mark("React Router", .framework, .script("window.__staticRouterHydrationData")),
-        Mark("TanStack Router", .framework, .script("self.$_TSR")),
-        Mark("Hydrogen", .framework, .header("powered-by", "hydrogen")),
-        Mark("Fresh", .framework, .link("__frsh_c=")),
-        Mark("Angular", .framework, .attribute("ng-version")),
-        Mark("Vue", .framework, .attribute("data-v-")),
-        Mark("Svelte", .framework, .attribute("data-svelte-h")),
-        Mark("Solid", .framework, .script("_$HY")),
-        Mark("Qwik", .framework, .attribute("q:container")),
-        Mark("Ember", .framework, .meta("ember-cli-head-start", "")),
-        Mark("Lit", .framework, .comment("lit-part")),
-        Mark("React", .framework, .attribute("data-reactroot")),
-        // React 19 puts it on the stylesheets it manages: https://react.dev/reference/react-dom/components/link
-        Mark("React", .framework, .attribute("data-precedence")),
-        Mark("Inertia", .framework, .attribute("data-inertia")),
-        Mark("Inertia", .framework, .header("x-inertia", "")),
-        Mark("Livewire", .framework, .attribute("wire:")),
-        Mark("Laravel", .framework, .cookie("laravel_session")),
-        Mark("Ruby on Rails", .framework, .meta("csrf-param", "authenticity_token"), sure: false),
-        Mark("Django", .framework, .field("csrfmiddlewaretoken")),
-        Mark("Django", .framework, .cookie("csrftoken"), sure: false),
-        Mark("Phoenix LiveView", .framework, .attribute("data-phx-main")),
-        // https://hexdocs.pm/phoenix/Mix.Tasks.Phx.Digest.html
-        Mark("Phoenix", .framework, .link("?vsn=d")),
-        Mark("Blazor", .framework, .link("_framework/blazor.")),
-        Mark("Flutter", .framework, .link("flutter_bootstrap.js")),
-        Mark("PrimeFaces", .framework, .link("primefaces")),
-        Mark("Jakarta Faces", .framework, .link("jakarta.faces.resource")),
-        Mark("Jakarta Faces", .framework, .link("javax.faces.resource")),
-        Mark("Express", .framework, .header("x-powered-by", "express")),
-
-        // Build tools.
-        Mark("Turbopack", .build, .path("/chunks/turbopack-")),
-        Mark("webpack", .build, .path("/_next/static/chunks/webpack-")),
-        Mark("webpack or Rspack", .build, .link("/runtime~main.")),
-        Mark("webpack or Rspack", .build, .script("self.webpackChunk_")),
-        Mark("Rsbuild", .build, .path("/static/js/lib-react."), sure: false),
-        Mark("Rolldown", .build, .link("/rolldown-runtime")),
-
-        // Libraries.
-        Mark("Tailwind CSS", .library, .style("tailwindcss")),
-        Mark("Tailwind CSS", .library, .link("@tailwindcss/browser")),
-        Mark("Bootstrap", .library, .link("/bootstrap.min.")),
-        Mark("Bootstrap", .library, .link("/bootstrap.bundle.min.")),
-        Mark("jQuery", .library, .link("/jquery-")),
-        Mark("jQuery", .library, .link("/jquery.min.js")),
-        Mark("jQuery", .library, .link("/jquery.js")),
-        Mark("Emotion", .library, .attribute("data-emotion")),
-        Mark("styled-components", .library, .attribute("data-styled")),
-        Mark("htmx", .library, .attribute("hx-")),
-        Mark("Alpine.js", .library, .attribute("x-data")),
-        Mark("Stimulus", .library, .attribute("data-controller"), sure: false),
-        Mark("Turbo", .library, .attribute("data-turbo-track")),
-        Mark("RequireJS", .library, .link("/require.js")),
-
-        // What the server runs on.
-        Mark("PHP", .server, .header("x-powered-by", "php")),
-        Mark("PHP", .server, .cookie("PHPSESSID")),
-        Mark("ASP.NET", .server, .header("x-aspnet-version", "")),
-        Mark("ASP.NET", .server, .header("x-powered-by", "asp.net")),
-        Mark("ASP.NET", .server, .cookie("ASP.NET_SessionId")),
-        Mark("ASP.NET Web Forms", .server, .field("__VIEWSTATE")),
-        Mark("ASP.NET Core", .server, .cookie(".AspNetCore.")),
-        Mark("Java", .server, .cookie("JSESSIONID")),
-
-        // Traces of a developer's machine on a public page.
-        Mark("Vite's development server", .leftover, .link("/@vite/client")),
-        Mark("webpack's development server", .leftover, .link("webpack-dev-server")),
-        Mark("LiveReload", .leftover, .link("/livereload.js")),
-    ]
-
     /// What each one always comes with.
     private static let parts: [String: [(String, Kind)]] = [
         "WordPress": [("PHP", .server)], "Drupal": [("PHP", .server)], "Joomla": [("PHP", .server)], "Magento": [("PHP", .server)],
-        "MediaWiki": [("PHP", .server)], "TYPO3 CMS": [("PHP", .server)], "Statamic": [("Laravel", .framework)],
+        "MediaWiki": [("PHP", .server)], "TYPO3": [("PHP", .server)], "Statamic": [("Laravel", .framework)],
+        "Bitrix": [("PHP", .server)], "MODX": [("PHP", .server)], "PrestaShop": [("PHP", .server)], "OpenCart": [("PHP", .server)],
+        "Craft CMS": [("PHP", .server)], "Moodle": [("PHP", .server)], "phpBB": [("PHP", .server)], "Shopware": [("PHP", .server)],
+        "CodeIgniter": [("PHP", .server)], "Yii": [("PHP", .server)], "CakePHP": [("PHP", .server)], "Symfony": [("PHP", .server)],
+        "WooCommerce": [("WordPress", .site)], "Adobe Experience Manager": [("Java", .server)], "Liferay": [("Java", .server)],
+        "Apache Tomcat": [("Java", .server)], "Spring": [("Java", .server)], "DNN": [("ASP.NET", .server)], "Sitefinity": [("ASP.NET", .server)],
+        "Kentico": [("ASP.NET", .server)], "SharePoint": [("ASP.NET", .server)], "ASP.NET MVC": [("ASP.NET", .server)],
         "Laravel": [("PHP", .server)], "Livewire": [("Laravel", .framework)],
         "Next.js": [("React", .framework)], "Gatsby": [("React", .framework), ("webpack", .build)], "Waku": [("React", .framework)],
         "Docusaurus": [("React", .framework)], "React Router": [("React", .framework)], "Mintlify": [("React", .framework)],
@@ -326,19 +134,6 @@ public struct BuiltWith: Equatable, Sendable {
         "Blazor": [("ASP.NET Core", .server)], "ASP.NET Web Forms": [("ASP.NET", .server)],
         "Material for MkDocs": [("MkDocs", .site)],
     ]
-
-    // MARK: Without one fixed mark
-
-    /// WordPress loads each plugin's files from a folder with the plugin's name.
-    private static func plugins(_ page: WebPage, host: String) -> [Tool] {
-        let folder = "/wp-content/plugins/"
-        return page.links.compactMap { link in
-            guard isOwn(link.url, host: host), let r = link.url.range(of: folder) else { return nil }
-            let rest = link.url[r.upperBound...], name = rest.prefix { $0 != "/" }
-            guard !name.isEmpty, name.count < rest.count, name.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber) || $0 == "-" || $0 == "_" }) else { return nil }
-            return Tool(String(name), nil, .plugin, "It loads files from \(folder)")
-        }
-    }
 
     /// Its class names, such as `hover:underline`. UnoCSS copies them, so it is only likely. `md:` and its
     /// like alone aren't enough: Bootstrap 6 has those too.
@@ -361,5 +156,239 @@ public struct BuiltWith: Equatable, Sendable {
             return stem.dropLast(8).last == "-" && stem.count > 9 && hash.contains { $0.isNumber || $0.isUppercase }
         }
         return named ? Tool("Vite", nil, .build, "Its files are named the way Vite names them", sure: false) : nil
+    }
+}
+
+// MARK: - The table
+
+/// `built-with.txt`, read.
+struct Catalogue: Sendable {
+    enum Sign: Equatable, Sendable {
+        case file(String), path(String), link(String), attribute(String), id(String), styleClass(String), field(String)
+        case meta(String, String), script(String), style(String), comment(String)
+        /// Nil: any header whose name starts so.
+        case header(String, String?), cookie(String)
+    }
+
+    struct Mark: Sendable { let name: String, kind: BuiltWith.Kind, sign: Sign, sure: Bool }
+
+    private(set) var marks: [Mark] = []
+    /// In lower case, the longest first.
+    private(set) var generators: [(start: String, name: String, kind: BuiltWith.Kind)] = []
+    /// WordPress folders, and what they hold.
+    private(set) var plugins: [String: (name: String, kind: BuiltWith.Kind)] = [:]
+    private(set) var themes: [String: String] = [:]
+    private(set) var names: Set<String> = []
+    /// Lines that say nothing; empty, as a test makes sure.
+    private(set) var unread: [String] = []
+
+    static let shared = Catalogue(Bundle.module.url(forResource: "built-with", withExtension: "txt").flatMap { try? String(contentsOf: $0, encoding: .utf8) } ?? "")
+
+    init(_ text: String) {
+        var kind: BuiltWith.Kind?
+        for line in text.split(separator: "\n") where !line.hasPrefix("#") {
+            if line.hasPrefix("["), line.hasSuffix("]") {
+                kind = BuiltWith.Kind(rawValue: String(line.dropFirst().dropLast()))
+                continue
+            }
+            let cells = line.split(separator: "|").map { $0.trimmingCharacters(in: .whitespaces) }
+            guard let kind, cells.count > 1, names.insert(cells[0]).inserted else { unread.append(String(line)); continue }
+            for cell in cells.dropFirst() where !add(cell, name: cells[0], kind: kind) { unread.append(String(line)) }
+        }
+        generators.sort { $0.start.count > $1.start.count }
+    }
+
+    private mutating func add(_ cell: String, name: String, kind: BuiltWith.Kind) -> Bool {
+        let sure = !cell.hasPrefix("?"), words = cell.drop { $0 == "?" }.split(separator: " ", maxSplits: 1)
+        guard words.count == 2 else { return false }
+        let value = String(words[1]), pair = value.split(separator: "=", maxSplits: 1, omittingEmptySubsequences: false).map(String.init)
+        let sign: Sign
+        switch words[0] {
+        case "generator": generators.append((value.lowercased(), name, kind)); return true
+        case "plugin": plugins[value] = (name, kind); return true
+        case "theme": themes[value] = name; return true
+        case "file": sign = .file(value.lowercased())
+        case "path": sign = .path(value)
+        case "link": sign = .link(value)
+        case "attr": sign = .attribute(value.lowercased())
+        case "id": sign = .id(value)
+        case "class": sign = .styleClass(value)
+        case "field": sign = .field(value)
+        case "meta": guard pair.count == 2 else { return false }; sign = .meta(pair[0].lowercased(), pair[1])
+        case "script": sign = .script(value)
+        case "style": sign = .style(value)
+        case "comment": sign = .comment(value)
+        case "header": sign = .header(pair[0], pair.count == 2 ? pair[1] : nil)
+        case "cookie": sign = .cookie(value)
+        default: return false
+        }
+        marks.append(Mark(name: name, kind: kind, sign: sign, sure: sure))
+        return true
+    }
+}
+
+/// One page, laid out so that each mark is looked for quickly.
+private struct Traces {
+    private let page: WebPage, headers: [String: String], cookies: [String], host: String
+    /// Scripts and stylesheets by the package they are of, with its version.
+    private var files: [String: String?] = [:]
+    /// Addresses, one a line: those of its own scripts and stylesheets, others', and everything it loads.
+    private let own: Lines, others: Lines, all: Lines
+    private let attributes: Lines, classes: Lines, scripts: Lines, styles: Lines, comments: Lines
+
+    init(_ page: WebPage, headers: [String: String], cookies: [String], host: String) {
+        self.page = page; self.headers = headers; self.cookies = cookies; self.host = host
+        let loads = page.links.map(\.url), mine = loads.filter { BuiltWith.isOwn($0, host: host) }
+        let theirs = loads.filter { !BuiltWith.isOwn($0, host: host) }
+        own = Lines(mine)
+        others = Lines(theirs)
+        all = Lines(loads + page.mentions)
+        attributes = Lines(Array(page.attributes.keys))
+        classes = Lines(Array(page.classes))
+        scripts = Lines(page.scripts)
+        styles = Lines(page.styles)
+        comments = Lines(page.comments)
+        for load in loads { add(load) }
+    }
+
+    func read(_ mark: Catalogue.Mark) -> BuiltWith.Tool? {
+        func tool(_ evidence: String, _ version: String? = nil, sure: Bool = true) -> BuiltWith.Tool {
+            BuiltWith.Tool(mark.name, version, mark.kind, evidence, sure: sure && mark.sure)
+        }
+        func after(_ part: String, in text: String) -> String? {
+            text.range(of: part, options: .caseInsensitive).flatMap { BuiltWith.version(text[$0.upperBound...]) }
+        }
+        switch mark.sign {
+        case .file(let name): return files[name].map { BuiltWith.Tool(mark.name, $0, mark.kind, "It loads \(name)", sure: mark.sure || $0 != nil) }
+        case .path(let part):
+            if own.contains(part) { return tool("It loads files from \(part)") }
+            return others.contains(part) ? tool("It loads files from \(part)", sure: false) : nil
+        case .link(let part): return all.names(part) ? tool("It loads \(part)") : nil
+        case .attribute(let start):
+            guard attributes.start(start), let name = page.attributes.keys.filter({ $0.hasPrefix(start) }).min() else { return nil }
+            return tool("\(name) in its HTML", start == "ng-version" ? page.attributes[name].flatMap { BuiltWith.version($0) } : nil)
+        case .id(let id): return page.ids.contains(id) ? tool("An element named \(id)") : nil
+        case .styleClass(let start): return classes.start(start) ? tool("Class names that start with \(start)") : nil
+        case .field(let name): return page.fields.contains(name) ? tool("A form field named \(name)") : nil
+        case .meta(let name, let content):
+            return page.metas.contains { $0.name == name && (content.isEmpty || $0.content.contains(content)) } ? tool("Its \(name) tag") : nil
+        case .script(let text): return scripts.first(with: text).map { tool("\(text) in a script", after(text, in: $0)) }
+        case .style(let text): return styles.first(with: text).map { tool("A note in its CSS", after(text, in: $0)) }
+        case .comment(let text): return comments.first(with: text).map { tool("A comment in its HTML", after(text, in: $0)) }
+        case .header(let start, nil): return headers.keys.filter { $0.hasPrefix(start) }.min().map { tool("Its \($0) header") }
+        case .header(let name, let value?):
+            guard let sent = headers[name], value.isEmpty || sent.lowercased().contains(value) else { return nil }
+            return tool("Its \(name) header", value.isEmpty ? BuiltWith.version(sent) : after(value, in: sent))
+        case .cookie(let start): return cookies.first { $0.hasPrefix(start) }.map { tool("A cookie named \($0)") }
+        }
+    }
+
+    /// WordPress loads each plugin's files, and its theme's, from a folder with that name.
+    func wordPress(_ table: Catalogue) -> [BuiltWith.Tool] {
+        func folders(_ parent: String) -> [String] {
+            var seen = Set<String>()
+            let names = own.lines.compactMap { url -> String? in
+                guard let r = url.range(of: parent) else { return nil }
+                let rest = url[r.upperBound...], name = rest.prefix { $0 != "/" }
+                guard !name.isEmpty, name.utf8.count <= 60, name.count < rest.count, name.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber) || $0 == "-" || $0 == "_" }) else { return nil }
+                return seen.insert(String(name)).inserted ? String(name) : nil
+            }
+            return Array(names.prefix(100))
+        }
+        let plugins = "/wp-content/plugins/", themes = "/wp-content/themes/"
+        return folders(plugins).map { BuiltWith.Tool(table.plugins[$0]?.name ?? $0, nil, table.plugins[$0]?.kind ?? .plugin, "It loads files from \(plugins)\($0)") }
+            + folders(themes).map { BuiltWith.Tool(table.themes[$0] ?? "\($0) theme", nil, .plugin, "It loads files from \(themes)\($0)") }
+    }
+
+    /// `/js/jquery-3.7.1.min.js`, `/npm/swiper@11/dist/…` and `/libs/moment.js/2.30.1/…` name a package and its version.
+    private mutating func add(_ url: String) {
+        let path = url.prefix { $0 != "?" && $0 != "#" }.lowercased().split(separator: "/")
+        func note(_ name: Substring, _ version: String?) {
+            if files[String(name)] == nil || files[String(name)] == .some(nil) { files[String(name)] = .some(version) }
+        }
+        // No file system holds a longer name.
+        for (i, part) in path.enumerated() where part.utf8.count <= 255 {
+            if let at = part.lastIndex(of: "@"), at != part.startIndex {
+                let name = part[..<at]
+                note(name.hasSuffix(".js") ? name.dropLast(3) : name, BuiltWith.version(part[at...]))
+            }
+            if i + 1 < path.count {
+                if path[i + 1].contains("."), path[i + 1].allSatisfy({ $0.isNumber || $0 == "." }) {
+                    note(part.hasSuffix(".js") ? part.dropLast(3) : part, String(path[i + 1]))
+                }
+                continue
+            }
+            for cut in part.indices where part[cut] == "." || part[cut] == "-" {
+                let rest = part[part.index(after: cut)...]
+                let word = rest.prefix { $0.isLetter || $0.isNumber }
+                if rest.first?.isNumber == true {
+                    let version = rest.prefix { $0.isNumber || $0 == "." }
+                    note(part[..<cut], version.contains(".") && version.first(where: { !$0.isNumber }) != nil && version.dropLast().contains(".") ? version.trimmingCharacters(in: CharacterSet(charactersIn: ".")) : nil)
+                } else if Self.endings.contains(word) || Self.isHash(word) {
+                    note(part[..<cut], nil)
+                    // "jquery3.js", though "d3.js" is all name.
+                    if part[..<cut].last?.isNumber == true, let end = part[..<cut].lastIndex(where: { !$0.isNumber }) { note(part[...end], nil) }
+                }
+            }
+        }
+    }
+
+    private static let endings: Set<Substring> = ["min", "js", "css", "mjs", "bundle", "all", "core", "slim", "pack", "pkgd", "umd", "esm", "prod", "production", "global", "full", "lc"]
+
+    /// What a build puts in a name to tell its versions apart.
+    private static func isHash(_ word: Substring) -> Bool { word.count >= 6 && word.contains { $0.isNumber } && word.contains { $0.isLetter } }
+}
+
+/// Many addresses, searched as one run of bytes: with hundreds of signs a page, `String`'s own search takes ten times as long.
+private struct Lines {
+    let lines: [String]
+    private let bytes: [UInt8]
+
+    init(_ lines: [String]) {
+        self.lines = lines
+        bytes = Array(lines.joined(separator: "\n").utf8)
+    }
+
+    func contains(_ part: String) -> Bool { find(Array(part.utf8), from: 0) != nil }
+
+    func first(with part: String) -> String? { contains(part) ? lines.first { $0.contains(part) } : nil }
+
+    /// Whether any starts with `part`.
+    func start(_ part: String) -> Bool {
+        let part = Array(part.utf8)
+        return bytes.starts(with: part) || find([UInt8(ascii: "\n")] + part, from: 0) != nil
+    }
+
+    /// Whether any has `part`, but not in the middle of a word: `kit.com` isn't `toolkit.com`. `*` is anything but a slash.
+    func names(_ part: String) -> Bool {
+        let halves = part.split(separator: "*", maxSplits: 1).map { Array($0.utf8) }
+        guard let first = halves.first, let opening = first.first else { return false }
+        var from = 0
+        while let at = find(first, from: from) {
+            let end = at + first.count
+            let midWord = Self.isWord(opening) && at > 0 && Self.isWord(bytes[at - 1])
+            if !midWord, halves.count == 1 || follows(halves[1], from: end) { return true }
+            from = end
+        }
+        return false
+    }
+
+    private func follows(_ part: [UInt8], from: Int) -> Bool {
+        // Only so far, or a page that repeats the first half would have each looked past to the end.
+        let near = bytes[from..<min(from + 64, bytes.count)].prefix { $0 != UInt8(ascii: "/") && $0 != UInt8(ascii: "\n") }
+        return near.indices.contains { near[$0...].starts(with: part) }
+    }
+
+    private static func isWord(_ byte: UInt8) -> Bool {
+        UInt8(ascii: "a")...UInt8(ascii: "z") ~= byte | 0x20 || UInt8(ascii: "0")...UInt8(ascii: "9") ~= byte
+    }
+
+    private func find(_ part: [UInt8], from: Int) -> Int? {
+        guard !part.isEmpty, from < bytes.count else { return nil }
+        return bytes.withUnsafeBytes { all in
+            part.withUnsafeBytes { part in
+                memmem(all.baseAddress! + from, all.count - from, part.baseAddress!, part.count).map { all.baseAddress!.distance(to: $0) }
+            }
+        }
     }
 }

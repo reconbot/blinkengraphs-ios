@@ -411,6 +411,8 @@ private struct EvidenceRow: View {
 private struct BuiltWithCard: View {
     let reading: PageReading?
     let host: String
+    /// Kinds shown one finding a row.
+    @State private var open: Set<BuiltWith.Kind> = []
     @Environment(\.palette) private var palette
 
     var body: some View {
@@ -432,9 +434,12 @@ private struct BuiltWithCard: View {
     }
 
     @ViewBuilder private func rows(_ kind: BuiltWith.Kind, _ tools: [BuiltWith.Tool]) -> some View {
-        if kind == .plugin {
-            // A WordPress site can have dozens.
-            if !tools.isEmpty { EvidenceRow(name: "Plugins", value: tools.map(shown).joined(separator: ", "), evidence: "Named in its HTML") }
+        // A page can have dozens of these.
+        if [.plugin, .library, .service].contains(kind), tools.count > 1, !open.contains(kind) {
+            Button { open.insert(kind) } label: {
+                EvidenceRow(name: title(kind), value: tools.map(shown).joined(separator: ", "), evidence: "Tap for what says so")
+            }
+            .buttonStyle(.plain)
         } else {
             ForEach(Array(tools.enumerated()), id: \.offset) { i, t in
                 EvidenceRow(name: i == 0 ? title(kind) : "", value: shown(t), evidence: t.evidence)
@@ -450,7 +455,8 @@ private struct BuiltWithCard: View {
         case .plugin: "Plugins"
         case .framework: "Framework"
         case .build: "Build tool"
-        case .library: "Library"
+        case .library: "Libraries"
+        case .service: "Services"
         case .server: "Server"
         case .leftover: "Left behind"
         }

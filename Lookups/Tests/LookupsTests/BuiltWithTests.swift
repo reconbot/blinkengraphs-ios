@@ -24,6 +24,7 @@ import Testing
         (#"<meta name="generator" content="Discourse 2027.1.0-latest - https://github.com/discourse/discourse version 0251c">"#, ["Discourse 2027.1.0-latest"]),
         (#"<meta name="generator" content="Joomla! - Open Source Content Management">"#, ["Joomla", "PHP"]),
         (#"<meta name="generator" content="Somebody's Own CMS 3">"#, ["Somebody's Own CMS 3"]),
+        (#"<meta name="generator" content="Powered by Madara">"#, ["Madara"]),
         (#"<meta name="generator" content="">"#, []),
     ])
     func generatorTags(html: String, expected: [String]) { #expect(names(html) == expected) }
@@ -58,7 +59,7 @@ import Testing
     @Test func versionsInAddresses() {
         #expect(names(#"<script src="/js/jquery-3.7.1.min.js"></script>"#) == ["jQuery 3.7.1"])
         #expect(names(#"<script src="/js/jquery.min.js?ver=3"></script>"#) == ["jQuery"])
-        #expect(names(#"<script src="//cdn.jsdelivr.net/npm/docsify@5/dist/docsify.min.js"></script>"#) == ["Docsify 5"])
+        #expect(names(#"<script src="//cdn.jsdelivr.net/npm/docsify@5/dist/docsify.min.js"></script>"#) == ["Docsify 5", "jsDelivr"])
         // The number of a theme, not a version.
         #expect(names(#"<link rel="stylesheet" href="//www.a.test/cdn/shop/t/4159/assets/theme.css">"#) == ["Shopify"])
     }
@@ -70,7 +71,7 @@ import Testing
         <script src="/wp-content/plugins/weglot/c.js"></script><script src="/wp-content/plugins/<b>/c.js"></script>
         <!-- This site is optimized with the Yoast SEO Premium plugin v27.3 (Yoast SEO v27.3) - https://yoast.com/ -->
         """#).filter { $0.kind == .plugin }
-        #expect(found.map(\.name) == ["Elementor", "Yoast SEO Premium", "weglot"])
+        #expect(found.map(\.name) == ["Elementor", "Yoast SEO Premium", "Weglot"])
         #expect(found.map(\.version) == ["4.4.2", "27.3", nil])
     }
 
@@ -100,6 +101,41 @@ import Testing
         #expect(names("<style>a{}\n/*# sourceMappingURL=a.css.map */</style>") == ["Source map"])
     }
 
+    @Test func servicesAPageLoads() {
+        #expect(names(#"<script>(function(h){h.src='https://static.hotjar.com/c/hotjar-'+h.id})(window)</script>"#) == ["Hotjar"])
+        #expect(names(#"<script>var a = {"u":"https:\/\/js.stripe.com\/v3"} // js.driftt.com</script>"#) == ["Stripe"])
+        #expect(names(#"<iframe src="https://player.vimeo.com/video/1"></iframe>"#) == ["Vimeo"])
+        #expect(names(#"<script async data-src="https://www.googletagmanager.com/gtag/js?id=G-ABC"></script>"#) == ["Google Analytics"])
+    }
+
+    @Test func signsMatchWholeWords() {
+        // Kit is at kit.com, and Adobe Target's script is at.js.
+        #expect(names(#"<script src="https://a.toolkit.com/x.js"></script><script src="//b.test/chat.js"></script>"#).isEmpty)
+        #expect(names(#"<script src="https://f.kit.com/x.js"></script>"#) == ["Kit"])
+    }
+
+    @Test func aStarStopsAtASlash() {
+        #expect(names(#"<img src="https://b.s3.eu-west-1.amazonaws.com/a.png">"#) == ["Amazon S3"])
+        #expect(names(#"<img src="https://b.s3.gra.io.cloud.ovh.net/x.amazonaws.com">"#).isEmpty)
+    }
+
+    @Test func aCommonFileNameNeedsAVersion() {
+        #expect(names(#"<script src="/js/chart.js"></script>"#) == ["~Chart.js"])
+        #expect(names(#"<script src="/npm/chart.js@4.5.0/dist/chart.umd.js"></script>"#) == ["Chart.js 4.5.0"])
+    }
+
+    @Test func theTableIsWhole() {
+        #expect(Catalogue.shared.unread.isEmpty)
+        #expect(Catalogue.shared.names.count > 800)
+    }
+
+    /// A page can claim any number of made-up plugins.
+    @Test func madeUpNamesAreLimited() {
+        let plugins = (0..<5_000).map { "<script src=/wp-content/plugins/p\($0)/a.js></script>" }.joined()
+        let generators = (0..<5_000).map { "<meta name=generator content='g\($0)x, h\($0)x'>" }.joined()
+        #expect(tools(plugins + generators).count < 200)
+    }
+
     @Test func everyFindingSaysWhy() {
         #expect(tools(#"<div id="___gatsby"></div>"#) == [
             .init("Gatsby", nil, .framework, "An element named ___gatsby"), .init("React", nil, .framework, "Gatsby is built on it"),
@@ -117,7 +153,9 @@ import Testing
         #expect(WebPage(#"<script>"<p id=a>"</script ><p id=b>"#.utf8).ids == ["b"])
     }
 
-    @Test(arguments: ["<", "<a ", "<!--", "<script>", "<a b='", "<a =", "</", "<a b=", "<script></scrip", "\u{0}<é", "<style><"])
+    @Test(arguments: ["<", "<a ", "<!--", "<script>", "<a b='", "<a =", "</", "<a b=", "<script></scrip", "\u{0}<é", "<style><",
+                      "<script src='/a.1a.1a.1a.1a.1a.1a.1'></script>", "<script src=/a@1/a@1/a@1/a@1/a@1></script>", "<img src=//s3.s3.s3.s3.s3.s3.s3.s3.s3.s3>",
+                      "<script>'//s3.s3.s3.s3.s3.s3.s3.s3'</script>", "<a class='fa- slick- a:b'>", "<!--WP Rocke-->", "<meta name=generator content=a,b,c>"])
     func hostilePagesEnd(piece: String) {
         for text in [piece, String(repeating: piece, count: 100_000)] {
             let took = ContinuousClock().measure { _ = BuiltWith(html: text.utf8, headers: [:], cookies: [], host: "") }
