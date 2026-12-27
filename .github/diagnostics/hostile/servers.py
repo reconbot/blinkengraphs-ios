@@ -81,4 +81,4 @@ for m in range(2, 8):
     for port, h in [(25, talk), (8080, talk), (21, talk), (53, name_server)]:
         threading.Thread(target=serve, args=(port, h, m), daemon=True).start()
     threading.Thread(target=datagrams, args=(m,), daemon=True).start()
-time.sleep(280)
+time.sleep(600)

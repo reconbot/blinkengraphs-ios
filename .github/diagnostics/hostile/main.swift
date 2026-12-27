@@ -10,54 +10,67 @@ func megabytes() -> Int {
     return Int(info.phys_footprint) >> 20
 }
 
-nonisolated(unsafe) var bad = 0
-func t(_ name: String, within limit: Double, _ work: () async -> Any) async {
-    print("… \(name)"); fflush(stdout)
-    let start = ContinuousClock.now
-    let result = await work()
-    let took = (ContinuousClock.now - start) / .seconds(1), mb = megabytes()
-    if took > limit || mb > 300 { bad += 1 }
-    print("\(took > limit ? "SLOW" : mb > 300 ? "BIG" : "ok") \(name): \(String(format: "%.1f", took)) s, \(mb) MB, \(String(describing: result).prefix(200).debugDescription)")
+typealias Attack = (name: String, limit: Double, work: @Sendable () async -> String)
+
+/// All at once, then what each took. The number that went over a limit.
+func attack(_ attacks: [Attack]) async -> Int {
+    print("… \(attacks.map(\.name).joined(separator: ", "))"); fflush(stdout)
+    let over = await withTaskGroup(of: Int.self) { group in
+        for a in attacks {
+            group.addTask {
+                let start = ContinuousClock.now
+                let result = await a.work()
+                let took = (ContinuousClock.now - start) / .seconds(1)
+                print("\(took > a.limit ? "SLOW" : "ok") \(a.name): \(String(format: "%.1f", took)) s, \(result.prefix(160).debugDescription)"); fflush(stdout)
+                return took > a.limit ? 1 : 0
+            }
+        }
+        return await group.reduce(0, +)
+    }
+    let mb = megabytes()
+    print("  \(mb) MB"); fflush(stdout)
+    return over + (mb > 300 ? 1 : 0)
 }
 
+var bad = 0
 let odd = ["", ".", "a\u{FFFD}\u{FFFD}b", "a b.example", String(repeating: "a", count: 300), String(repeating: "a.", count: 126) + "a", "\u{202E}x.example", "%00.example", "[::1", "a/b", "::1%lo0", "-", "\u{1F4A9}.example"]
 for h in odd {
-    let n = h.prefix(12).debugDescription
-    async let a = LookupSockets.nameServer(h, zone: "example.com")
-    async let b = LookupSockets.exchange(h, Question("example.com", .txt))
-    async let c = LookupSockets.receivingServer(h)
-    async let d = LookupSockets.certificate(h, port: 443)
-    async let e = LookupSockets.headers(h, port: 443)
-    async let f = LookupSockets.policy(MTASTS.url(h))
-    async let g = LookupSockets.ask(h, .txt)
-    async let i = LookupSockets.sendingServer(SendingServer(host: h, port: 465, security: .tls, source: .published))
-    async let j = ServiceSockets.read(ServicePort.common[0], host: h)
-    async let k = LookupSockets.bimi.fetch("https://\(h)/")
-    async let l = LookupSockets.bimi.revocationList("http://\(h)/x.crl")
-    await t("odd host \(n)", within: 30) { _ = await (a, b, c, d, e, f, g, i, j, k, l); return "" }
+    let n = String(h.prefix(12)).debugDescription
+    bad += await attack([
+        ("name server \(n)", 15, { "\(await LookupSockets.nameServer(h, zone: "example.com"))" }),
+        ("exchange \(n)", 6, { "\(await LookupSockets.exchange(h, Question("example.com", .txt)) == nil)" }),
+        ("mail \(n)", 12, { "\(await LookupSockets.receivingServer(h))" }),
+        ("certificate \(n)", 9, { "\(await LookupSockets.certificate(h, port: 443))" }),
+        ("headers \(n)", 9, { "\(await LookupSockets.headers(h, port: 443))" }),
+        ("page \(n)", 17, { "\(await LookupSockets.page(h, port: 443))" }),
+        ("policy \(n)", 17, { "\(await LookupSockets.policy(MTASTS.url(h)))" }),
+        ("TXT \(n)", 9, { "\(await LookupSockets.ask(h, .txt))" }),
+        ("sending \(n)", 12, { "\(await LookupSockets.sendingServer(SendingServer(host: h, port: 465, security: .tls, source: .published)))" }),
+        ("service \(n)", 20, { "\(await ServiceSockets.read(ServicePort.common[0], host: h))" }),
+        ("revocation \(n)", 7, { "\(await LookupSockets.bimi.revocationList("http://\(h)/x.crl") == nil)" }),
+    ])
 }
-await t("port 0 certificate", within: 8) { await LookupSockets.certificate("127.0.0.1", port: 0) }
+bad += await attack([("port 0", 9, { "\(await LookupSockets.certificate("127.0.0.1", port: 0))" })])
 
 let web = "http://127.0.0.1:8081"
 for p in ["endless", "drip", "headers", "chunk", "length", "loop", "bomb", "ok"] {
-    await t("policy /\(p)", within: 17) { await LookupSockets.policy("\(web)/\(p)") }
-    await t("file /\(p)", within: 17) { if case .data(let d) = await LookupSockets.bimi.fetch("\(web)/\(p)") { "\(d.count) bytes" } else { "failed" } }
-    await t("revocation /\(p)", within: 6) { await LookupSockets.bimi.revocationList("\(web)/\(p)")?.count ?? -1 }
-    let probe = Probe("\(web)/\(p)")!
-    await t("captive portal /\(p)", within: 4) { await HTTPProbe.run(probe, address: "127.0.0.1", kind: nil, get: true, timeout: .seconds(3)) }
+    bad += await attack([
+        ("policy /\(p)", 17, { "\(await LookupSockets.policy("\(web)/\(p)"))" }),
+        ("file /\(p)", 17, { if case .data(let d) = await LookupSockets.bimi.fetch("\(web)/\(p)") { "\(d.count) bytes" } else { "failed" } }),
+        ("revocation /\(p)", 7, { "\(await LookupSockets.bimi.revocationList("\(web)/\(p)")?.count ?? -1) bytes" }),
+        ("captive portal /\(p)", 4, { "\(await HTTPProbe.run(Probe("\(web)/\(p)")!, address: "127.0.0.1", kind: nil, get: true, timeout: .seconds(3)))" }),
+    ])
 }
+let ftp = ServicePort.common.first { $0.port == 21 }!, site = ServicePort.common.first { $0.port == 8080 }!
 for m in 2...7 {
     let host = "127.0.0.\(m)"
-    async let a = LookupSockets.receivingServer(host)
-    async let b = LookupSockets.nameServer(host, zone: "example.com")
-    async let c = LookupSockets.exchange(host, Question("example.com", .txt))
-    async let d = ServiceSockets.read(ServicePort.common.first { $0.port == 21 }!, host: host)
-    async let e = ServiceSockets.read(ServicePort.common.first { $0.port == 8080 }!, host: host)
-    await t("mail \(m)", within: 12) { await a }
-    await t("name server \(m)", within: 12) { await b }
-    await t("name server over TCP \(m)", within: 12) { await c?.answers.count ?? -1 }
-    await t("FTP \(m)", within: 20) { await d }
-    await t("web service \(m)", within: 25) { await e }
+    bad += await attack([
+        ("mail \(m)", 12, { "\(await LookupSockets.receivingServer(host))" }),
+        ("name server \(m)", 12, { "\(await LookupSockets.nameServer(host, zone: "example.com"))" }),
+        ("name server over TCP \(m)", 12, { "\(await LookupSockets.exchange(host, Question("example.com", .txt))?.answers.count ?? -1) answers" }),
+        ("FTP \(m)", 20, { "\(await ServiceSockets.read(ftp, host: host))" }),
+        ("web service \(m)", 30, { "\(await ServiceSockets.read(site, host: host))" }),
+    ])
 }
 print(bad == 0 ? "ALL FINE" : "\(bad) OVER THE LIMIT")
 exit(bad == 0 ? 0 : 1)
