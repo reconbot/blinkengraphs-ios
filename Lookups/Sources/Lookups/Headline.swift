@@ -24,7 +24,9 @@ extension Headline {
     /// owner about a month before.
     public static let expirySoon = 30
 
-    public static func domain(_ zone: String, registration: RegistrationReading, servers: [NameServerReading], now: Date) -> Headline {
+    /// `host` is the name typed, which the certificate is for; `zone` is the domain it is in.
+    public static func domain(_ zone: String, registration: RegistrationReading, servers: [NameServerReading],
+                              certificate: CertificateReading, dnssec: DNSSEC, host: String, now: Date) -> Headline {
         if case .found(let r) = registration {
             if let expires = r.expires {
                 let days = daysLeft(expires, now)
@@ -34,6 +36,8 @@ extension Headline {
                 }
             }
         }
+        if dnssec == .broken { return Headline(.bad, "DNSSEC is broken", "Its signatures don't hold, so many networks can't find \(zone)") }
+        if let h = Self.certificate(certificate, host: host, now: now) { return h }
         if case .found(let r) = registration, RegistryMismatch(registry: r.nameServers, domain: servers.map(\.host)) != nil {
             return Headline(.warn, "The registry lists other name servers", "\(zone)'s registration and its NS records don't match")
         }
@@ -41,12 +45,42 @@ extension Headline {
         return Headline(.fine, "The domain is working", servers.isEmpty ? zone : "\(up) of \(count(servers.count, "name server")) answered")
     }
 
-    public static func email(_ domain: String, route: MailRoute, reach: MailReach?, sending: SendingReading, spf: SPF?, dmarc: DMARC.Reading) -> Headline {
+    /// Nil when there is nothing to warn of.
+    private static func certificate(_ reading: CertificateReading, host: String, now: Date) -> Headline? {
+        guard case .found(let c, _) = reading else { return nil }
+        switch c.fault {
+        case .expired: return Headline(.bad, "The web certificate has expired", "It ran out \(count(max(1, -daysLeft(c.expires, now)), "day")) ago, so browsers refuse \(host)")
+        case .notYetValid: return Headline(.bad, "The web certificate isn't valid yet", "Browsers refuse \(host) until it is")
+        case .untrusted: return Headline(.bad, "The web certificate isn't trusted", "Browsers warn before they open \(host)")
+        case .wrongName: return Headline(.bad, "The web certificate is for another name", "Browsers warn before they open \(host)")
+        case nil:
+            guard c.endsSoon(now) else { return nil }
+            let days = daysLeft(c.expires, now)
+            return Headline(.warn, days <= 1 ? "The web certificate ends within a day" : "The web certificate ends in \(count(days, "day"))", "\(host)'s renewal looks overdue")
+        }
+    }
+
+    /// Of an address: what a registry and its web server say of it.
+    public static func address(_ address: String, owner: OwnerReading, certificate: CertificateReading, now: Date) -> Headline {
+        // A certificate for names, not this address, is how shared servers work, so it isn't a fault here.
+        if case .found(let c, _) = certificate, c.fault == .expired { return Headline(.warn, "Its web certificate has expired", c.subject) }
+        switch owner {
+        case .found(let o): return Headline(.fine, "Run by \(o.name)", address)
+        case .unlisted: return Headline(.unknown, "No registry lists this address", address)
+        case .unanswered: return Headline(.unknown, "The registry didn't answer", address)
+        }
+    }
+
+    public static func email(_ domain: String, route: MailRoute, reach: MailReach?, sending: SendingReading, spf: SPF?, dmarc: DMARC.Reading,
+                             policy: MTASTS.Reading) -> Headline {
         if route == .unanswered { return Headline(.unknown, "Email couldn't be checked", "The lookup for \(domain) went unanswered") }
         if reach == .noneAnswer {
             return route == .itself
                 ? Headline(.warn, "No mail servers are listed", "\(domain) has no MX record, and nothing answers mail there")
                 : Headline(.bad, "No mail server is answering", "Mail to \(domain) is waiting or bouncing")
+        }
+        if case .found(let p) = policy, p.mode == .enforce, !p.missing.isEmpty {
+            return Headline(.bad, "Some senders can't deliver", "The MTA-STS policy leaves out \(p.missing.joined(separator: ", "))")
         }
         switch sending {
         case .badCertificate(let s): return Headline(.warn, "The sending server's certificate isn't trusted", "\(s.host) on port \(s.port)")

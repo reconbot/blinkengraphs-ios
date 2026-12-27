@@ -18,14 +18,19 @@ blinkengraphs tests your network by sending small requests while it is measuring
 - Your DNS resolver, usually run by your internet provider, with lookups of the hosts above, of random names under microsoft.com that test it, of the host you check, and of the names of routers on the way to it.
 - The routers between you and the host you check, which answer the pings that trace the route.
 
-On iPhone and iPad you choose the host to check in the box at the top. The app sends it pings, web requests, DNS lookups and, if you give a port, a connection to that port. If you paste a link, only its host and port are used; the rest is dropped. Until you choose another, the host is Cloudflare. The app also offers your router and Google. Google gets DNS lookups from this app only if you pick it.
+On iPhone and iPad you choose the host to check in the box at the top. The app sends it pings, web requests, DNS lookups and, if you give a port, a connection to that port. If you paste a link, only its host and port are used; the rest is dropped. Until you choose another, the host is Cloudflare. The app also offers your router and Google. Google gets DNS lookups from this app only if you pick it, or when you open Domain on iPhone or iPad.
 
-When you open Domain or Email on iPhone and iPad, the app looks up the domain of the host you typed:
+When you check a host of your own on iPhone and iPad, IANA (data.iana.org) is asked which regional registry holds its address, and that registry (AFRINIC, APNIC, ARIN, LACNIC or RIPE NCC) is asked who runs it. For Cloudflare and Google this happens only when you open Domain.
+
+When you open Domain or Email, the app looks up the domain of the host you typed:
 
 - Your DNS resolver gets lookups of the domain's records, and of the names its SPF record lists.
 - IANA (data.iana.org) is asked for the list of domain registries, and the domain's registry for its registration.
+- Cloudflare (1.1.1.1) and Google (8.8.8.8) get lookups of the host and its domain, to compare with what the domain's own name servers say.
 - The domain's own name servers get DNS queries, as do those of the mail services its SPF record names.
 - The domain's mail servers, and the server its people send mail through, get a connection that ends before any password or message. For a domain that uses Microsoft's or Google's mail, that server is Microsoft's or Google's.
+- The host's web server gets a connection that ends once it has shown its certificate.
+- If the domain publishes a mail encryption policy, the policy file is fetched from mta-sts. followed by the domain.
 - If none of the mail servers answers, a Cloudflare mail server (route1.mx.cloudflare.net) is tried, to tell whether your network blocks mail.
 
 The results are held in memory only.

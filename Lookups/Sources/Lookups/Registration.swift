@@ -41,15 +41,21 @@ public struct RDAPServers: Sendable {
     private let servers: [String: URL]
 
     public init?(_ data: Data) {
+        guard let services = Self.services(data) else { return nil }
+        var servers: [String: URL] = [:]
+        for (names, url) in services { for tld in names { servers[tld.lowercased()] = url } }
+        self.servers = servers
+    }
+
+    /// What each service covers, and its address (RFC 9224 section 3).
+    static func services(_ data: Data) -> [(names: [String], url: URL)]? {
         struct File: Decodable { let services: [[[String]]] }
         guard let file = try? JSONDecoder().decode(File.self, from: data) else { return nil }
-        var servers: [String: URL] = [:]
-        for service in file.services where service.count == 2 {
+        return file.services.compactMap { service in
             // iOS refuses plain HTTP.
-            guard let url = service[1].first(where: { $0.hasPrefix("https://") }).flatMap(URL.init) else { continue }
-            for tld in service[0] { servers[tld.lowercased()] = url }
+            guard service.count == 2, let url = service[1].first(where: { $0.hasPrefix("https://") }).flatMap({ URL(string: $0) }) else { return nil }
+            return (service[0], url)
         }
-        self.servers = servers
     }
 
     /// Nil where the registry has none listed, as .io and .de don't.
@@ -66,12 +72,14 @@ public struct RDAPServers: Sendable {
     }
 }
 
-private struct RDAP: Decodable {
+struct RDAP: Decodable {
     struct Event: Decodable { let eventAction: String; let eventDate: String }
     struct Server: Decodable { let ldhName: String? }
     struct Entity: Decodable {
         let roles: [String]?
         let name: String?
+        /// `org`, `individual` or `group` (RFC 6350 section 6.1.4).
+        let kind: String?
 
         enum Keys: String, CodingKey { case roles, vcardArray }
 
@@ -79,17 +87,18 @@ private struct RDAP: Decodable {
             let c = try decoder.container(keyedBy: Keys.self)
             roles = try? c.decode([String].self, forKey: .roles)
             // jCard (RFC 7095): ["vcard", [["fn", {}, "text", "Name"], …]]
-            var name: String?
+            var found: [String: String] = [:]
             if var card = try? c.nestedUnkeyedContainer(forKey: .vcardArray), (try? card.decode(String.self)) != nil,
                var properties = try? card.nestedUnkeyedContainer() {
                 while !properties.isAtEnd, var p = try? properties.nestedUnkeyedContainer() {
-                    guard (try? p.decode(String.self)) == "fn", (try? p.nestedContainer(keyedBy: Keys.self)) != nil,
-                          (try? p.decode(String.self)) != nil, let value = try? p.decode(String.self), !value.isEmpty else { continue }
-                    name = value
-                    break
+                    guard let property = try? p.decode(String.self), property == "fn" || property == "kind",
+                          (try? p.nestedContainer(keyedBy: Keys.self)) != nil, (try? p.decode(String.self)) != nil,
+                          let value = try? p.decode(String.self), !value.isEmpty, found[property] == nil else { continue }
+                    found[property] = value
                 }
             }
-            self.name = name
+            name = found["fn"]
+            kind = found["kind"]
         }
     }
     let objectClassName: String
@@ -97,4 +106,9 @@ private struct RDAP: Decodable {
     let events: [Event]?
     let entities: [Entity]?
     let nameservers: [Server]?
+    // An address block's own (section 5.4).
+    let name: String?
+    let country: String?
+    let startAddress: String?
+    let endAddress: String?
 }
