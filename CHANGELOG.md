@@ -1,5 +1,13 @@
 # Changelog
 
+## [5.5.1](https://github.com/reconbot/blinkengraphs-ios/compare/v5.5.0...v5.5.1) (2026-12-27)
+
+
+### Bug Fixes
+
+* Email says the From address can be forged, not that anyone can send ([#143](https://github.com/reconbot/blinkengraphs-ios/issues/143)) ([f357305](https://github.com/reconbot/blinkengraphs-ios/commit/f35730509e7a74b64b35b8fa4d64490c8da7664c))
+* keep odd text from other people's servers in its place ([#142](https://github.com/reconbot/blinkengraphs-ios/issues/142)) ([cf21b3a](https://github.com/reconbot/blinkengraphs-ios/commit/cf21b3ab9f3536ff6d2288ec6b0723eaf484fe26))
+
 ## [5.5.0](https://github.com/reconbot/blinkengraphs-ios/compare/v5.4.0...v5.5.0) (2026-12-27)
 
 
