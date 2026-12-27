@@ -217,16 +217,23 @@ enum LookupSockets {
         return await withCheckedContinuation { continuation in
             let once = Once<CertificateReading> { continuation.resume(returning: $0) }
             sec_protocol_options_set_verify_block(tls.securityProtocolOptions, { _, shown, decide in
-                let trust = sec_trust_copy_ref(shown).takeRetainedValue()
-                once.resume(certificate(trust, host: host).map { .found($0, ms: ms(since: start)) } ?? .none)
+                let chain = SecTrustCopyCertificateChain(sec_trust_copy_ref(shown).takeRetainedValue()) as? [SecCertificate] ?? []
                 decide(false)
+                let took = ms(since: start)
+                @Sendable func answer(fetching: Bool) -> CertificateReading { certificate(chain, host: host, fetching: fetching).map { .found($0, ms: took) } ?? .none }
+                let quick = answer(fetching: false)
+                guard case .found(let c, _) = quick, c.fault == .untrusted else { return once.resume(quick) }
+                // A browser fetches a certificate the server forgot to send. For one nobody vouches for,
+                // that search can take longer than anyone waits.
+                DispatchQueue.global().async { once.resume(answer(fetching: true)) }
+                queue.asyncAfter(deadline: .now() + 3) { once.resume(quick) }
             }, queue)
             let connection = NWConnection(host: NWEndpoint.Host(host), port: NWEndpoint.Port(rawValue: port)!, using: NWParameters(tls: tls))
             connection.stateUpdateHandler = { state in
                 switch state {
                 // A refused connection waits for a better network, which wouldn't change the answer.
                 case .waiting(.posix(.ECONNREFUSED)), .failed(.tls), .failed(.posix(.ECONNRESET)): once.resume(.none)
-                case .failed, .cancelled: once.resume(.unanswered)
+                case .waiting(.dns), .failed, .cancelled: once.resume(.unanswered)
                 default: break
                 }
             }
@@ -239,11 +246,15 @@ enum LookupSockets {
         }
     }
 
-    private static func certificate(_ trust: SecTrust, host: String) -> Certificate? {
-        guard let chain = SecTrustCopyCertificateChain(trust) as? [SecCertificate], let own = chain.first,
-              let starts = SecCertificateCopyNotValidBeforeDate(own) as Date?, let expires = SecCertificateCopyNotValidAfterDate(own) as Date? else { return nil }
+    /// `fetching`: whether missing certificates may be looked for online.
+    private static func certificate(_ chain: [SecCertificate], host: String, fetching: Bool) -> Certificate? {
+        guard let own = chain.first, let starts = SecCertificateCopyNotValidBeforeDate(own) as Date?,
+              let expires = SecCertificateCopyNotValidAfterDate(own) as Date? else { return nil }
         func holds(_ name: String?) -> Bool {
-            SecTrustSetPolicies(trust, SecPolicyCreateSSL(true, name as CFString?))
+            var trust: SecTrust?
+            SecTrustCreateWithCertificates(chain as CFArray, SecPolicyCreateSSL(true, name as CFString?), &trust)
+            guard let trust else { return false }
+            SecTrustSetNetworkFetchAllowed(trust, fetching)
             return SecTrustEvaluateWithError(trust, nil)
         }
         func summary(_ c: SecCertificate) -> String? { SecCertificateCopySubjectSummary(c) as String? }
