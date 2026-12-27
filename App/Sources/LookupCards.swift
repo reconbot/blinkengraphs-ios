@@ -294,6 +294,109 @@ private struct PlaceView: View {
     }
 }
 
+/// The companies behind the target, one line each. The cards below have the details.
+private struct WhoCard: View {
+    let domain: LookupStore.Domain
+    let zone: String
+    @Environment(\.palette) private var palette
+
+    private var backers: LookupStore.Domain.Backers { domain.backers }
+
+    var body: some View {
+        Card(title: "Who runs this", accent: palette.color("color.section.latency")) {
+            EmptyView()
+        } content: {
+            VStack(alignment: .leading, spacing: 10) {
+                web
+                address
+                dns
+                mail
+                registrar
+            }
+        }
+    }
+
+    @ViewBuilder private var web: some View {
+        if backers.addresses == [] {
+            row("Web host", "None", "The name has no address")
+        } else if let w = backers.web {
+            if let h = w.host {
+                row("Web host", h)
+                if let f = w.front { row("In front", f) }
+            } else if let f = w.front {
+                row("Web host", "Hidden behind \(f.name)", f.evidence)
+            } else {
+                row("Web host", "Couldn't tell")
+            }
+        } else {
+            row("Web host", nil)
+        }
+    }
+
+    @ViewBuilder private var address: some View {
+        if let first = backers.addresses?.first {
+            switch backers.owner {
+            case nil: row("IP address", nil)
+            case .found(let o)?: row("IP address", o.name, first)
+            case .unlisted?: row("IP address", "No registry lists it", first)
+            case .unanswered?: row("IP address", "The registry didn't answer", first)
+            }
+        }
+    }
+
+    @ViewBuilder private var dns: some View {
+        if let servers = domain.servers {
+            let found = DNSHost.read(servers: servers.map(\.host), zone: zone)
+            if found.isEmpty { row("DNS", "Couldn't tell") }
+            ForEach(Array(found.enumerated()), id: \.offset) { i, p in row(i == 0 ? "DNS" : "", p) }
+        } else {
+            row("DNS", nil)
+        }
+    }
+
+    @ViewBuilder private var mail: some View {
+        switch backers.route {
+        case nil: row("Mail", nil)
+        case .refused?: row("Mail", "Takes no mail")
+        case .itself?: row("Mail", "No mail servers listed")
+        case .unanswered?: row("Mail", "The lookup went unanswered")
+        case .servers?:
+            if let m = backers.mail {
+                if let b = m.boxes { row("Mail", b) } else if let f = m.filter { row("Mail", "Hidden behind \(f.name)", f.evidence) }
+                if m.boxes != nil, let f = m.filter { row("Mail filter", f) }
+                if !m.senders.isEmpty { row("Also sends", m.senders.joined(separator: ", "), "Allowed by its SPF record") }
+            }
+        }
+    }
+
+    @ViewBuilder private var registrar: some View {
+        switch domain.registration {
+        case nil: row("Registrar", nil)
+        case .found(let r)?: row("Registrar", r.registrar ?? "Not named")
+        case .noRDAP?: row("Registrar", "Not published by this registry")
+        case .missing?: row("Registrar", "The registry has no record of it")
+        case .unanswered?: row("Registrar", "The registry didn't answer")
+        }
+    }
+
+    private func row(_ name: String, _ p: Party) -> some View { row(name, p.sure ? p.name : "Probably \(p.name)", p.evidence) }
+
+    /// `value` is nil while asking.
+    private func row(_ name: String, _ value: String?, _ evidence: String? = nil) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 10) {
+            Text(name).font(.subheadline).foregroundStyle(palette.textWeak).frame(width: 92, alignment: .leading)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(value ?? "Looking up…").font(.subheadline.weight(value == nil ? .regular : .medium))
+                    .foregroundStyle(value == nil ? palette.textWeak : palette.text).textSelection(.enabled)
+                if let evidence { Text(evidence).font(.caption).foregroundStyle(palette.textWeak) }
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
+        }
+        .accessibilityElement(children: .combine)
+    }
+}
+
 struct DomainView: View {
     let target: PingTarget
     let live: Bool
@@ -313,6 +416,7 @@ struct DomainView: View {
                 case .zone(let zone)?:
                     if let d = store.domain {
                         LookupHeadline(headline: headline(d, zone: zone, host: host))
+                        WhoCard(domain: d, zone: zone)
                         registration(d.registration)
                         CertificateCard(reading: d.certificate, host: host, port: LookupStore.webPort(target), lenient: false, now: now)
                         servers(d)

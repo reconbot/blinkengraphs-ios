@@ -270,6 +270,18 @@ enum LookupSockets {
                            trusted: holds(nil), named: holds(host), now: Date())
     }
 
+    // MARK: Web server
+
+    /// What the server says of itself, its names in lower case; empty when it doesn't answer. A
+    /// redirect isn't followed, since it may lead to another company's server.
+    static func headers(_ host: String, port: UInt16) async -> [String: String] {
+        guard let url = URL(string: "https://\(host):\(port)/") else { return [:] }
+        var request = URLRequest(url: url, timeoutInterval: 5)
+        request.httpMethod = "HEAD"
+        guard let (_, response) = try? await session.data(for: request, delegate: NoRedirects()), let http = response as? HTTPURLResponse else { return [:] }
+        return Dictionary(http.allHeaderFields.map { ("\($0.key)".lowercased(), "\($0.value)") }, uniquingKeysWith: { first, _ in first })
+    }
+
     // MARK: Mail policy
 
     /// Senders follow no redirect to a policy (RFC 8461 section 3.3).

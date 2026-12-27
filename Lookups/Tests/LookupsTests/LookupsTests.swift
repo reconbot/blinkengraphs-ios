@@ -396,6 +396,17 @@ private func table(_ txt: [String: [String]] = [:], mx: [String: [(UInt16, Strin
         }
     }
 
+    @Test func aResolverThatSaysNothingIsNotWaitedFor() async {
+        let slow: Ask = { name, type in
+            if type == .txt { try? await Task.sleep(for: .seconds(20)) }
+            return await Self.resolver(nil)(name, type)
+        }
+        let whole = WholeTexts(ask: slow, patience: .milliseconds(20)) { _, q in Self.reply(q.name, Self.texts) }
+        let start = ContinuousClock.now
+        #expect(await whole.answer("example.com", .txt).texts == Self.texts)
+        #expect(ContinuousClock.now - start < .seconds(10))
+    }
+
     @Test func theNextServerIsTried() async {
         let whole = WholeTexts(ask: Self.resolver(["one"])) { server, q in
             server == "a.ns.example" ? nil : Self.reply(q.name, ["one", "two"])
