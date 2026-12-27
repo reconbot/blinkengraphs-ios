@@ -1,5 +1,13 @@
 # Changelog
 
+## [5.4.0](https://github.com/reconbot/blinkengraphs-ios/compare/v5.3.0...v5.4.0) (2026-12-27)
+
+
+### Features
+
+* the Domain view names who runs a site, its address, DNS and mail ([#132](https://github.com/reconbot/blinkengraphs-ios/issues/132)) ([314264a](https://github.com/reconbot/blinkengraphs-ios/commit/314264a10a9bd28e7cb6da351d995e44e7b2a3ac))
+* the Email view checks a domain's brand logo and its certificate (BIMI) ([#130](https://github.com/reconbot/blinkengraphs-ios/issues/130)) ([c24520c](https://github.com/reconbot/blinkengraphs-ios/commit/c24520c8919b48decf2a51681b37b19f353b62eb))
+
 ## [5.3.0](https://github.com/reconbot/blinkengraphs-ios/compare/v5.2.0...v5.3.0) (2026-12-27)
 
 
