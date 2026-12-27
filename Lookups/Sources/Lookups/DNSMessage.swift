@@ -5,7 +5,7 @@ public enum RecordType: UInt16, Sendable, CaseIterable {
 }
 
 public struct Record: Equatable, Sendable {
-    public enum Value: Equatable, Sendable {
+    public enum Value: Hashable, Sendable {
         case address(String)
         /// What an NS, CNAME or PTR record points to.
         case host(String)
@@ -20,10 +20,11 @@ public struct Record: Equatable, Sendable {
         /// As the app shows it.
         public var shown: String {
             switch self {
-            case .address(let s), .host(let s), .text(let s): s
+            case .address(let s), .host(let s): s
+            case .text(let s): s.printable(4096)
             case .mail(let preference, let host): host.isEmpty ? "Takes no mail" : "\(preference) \(host)"
             case .authority(let primary, let serial): "\(primary), version \(serial)"
-            case .issuer(let tag, let value): "\(tag) \(value)"
+            case .issuer(let tag, let value): "\(tag) \(value)".printable(1024)
             case .service(_, let port, let host): "\(host):\(port)"
             case .key: "DNSSEC key"
             }
@@ -167,7 +168,7 @@ private struct Reader {
     mutating func u32() -> UInt32? { bytes(4).map { $0.reduce(0) { $0 << 8 | UInt32($1) } } }
 
     mutating func name() -> String? {
-        var labels: [String] = [], from = at, after: Int?
+        var labels: [String] = [], from = at, after: Int?, size = 1
         // A pointer may only go backwards, so a loop can't be followed.
         while from < message.count {
             let length = Int(message[from])
@@ -182,12 +183,25 @@ private struct Reader {
                 after = after ?? from + 2
                 from = to
             } else {
-                guard length < 64, from + 1 + length <= message.count, labels.count < 128 else { return nil }
-                labels.append(String(decoding: message[from + 1..<from + 1 + length], as: UTF8.self))
+                size += 1 + length
+                // Section 2.3.4. Pointers let a short message spell far longer names, thousands of times over.
+                guard length < 64, from + 1 + length <= message.count, size <= 255 else { return nil }
+                labels.append(Self.label(message[from + 1..<from + 1 + length]))
                 from += 1 + length
             }
         }
         return nil
+    }
+
+    /// A label may hold any byte; one that doesn't print would only disguise the name.
+    private static func label(_ bytes: ArraySlice<UInt8>) -> String {
+        if bytes.allSatisfy({ (0x21...0x7E).contains($0) }) { return String(decoding: bytes, as: UTF8.self) }
+        return String(String.UnicodeScalarView(String(decoding: bytes, as: UTF8.self).unicodeScalars.map {
+            switch $0.properties.generalCategory {
+            case .control, .format, .lineSeparator, .paragraphSeparator, .spaceSeparator, .unassigned, .privateUse: "\u{FFFD}"
+            default: $0
+            }
+        }))
     }
 
     /// A TXT record's strings, joined with nothing between, as SPF, DKIM and DMARC all read them.

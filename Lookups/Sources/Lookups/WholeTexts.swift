@@ -67,7 +67,7 @@ public struct WholeTexts: Sendable {
         for i in labels.indices.dropLast() {
             let zone = labels[i...].joined(separator: ".")
             let found = await ask(zone, .ns).records.compactMap { r -> String? in
-                if r.name == zone, case .host(let host) = r.value, r.type == .ns { host } else { nil }
+                if r.name == zone, case .host(let host) = r.value, r.type == .ns, !host.isEmpty { host } else { nil }
             }
             if !found.isEmpty { return found.sorted() }
         }

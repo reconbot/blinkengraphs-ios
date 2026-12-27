@@ -22,7 +22,7 @@ public enum MailRoute: Equatable, Sendable {
         }
         if servers.isEmpty { return .itself }
         let real = servers.filter { !$0.host.isEmpty }
-        return real.isEmpty ? .refused : .servers(real.sorted { ($0.preference, $0.host) < ($1.preference, $1.host) })
+        return real.isEmpty ? .refused : .servers(Array(real.sorted { ($0.preference, $0.host) < ($1.preference, $1.host) }.prefix(mostServers)))
     }
 }
 
@@ -64,7 +64,7 @@ public struct SMTPReply: Equatable, Sendable {
         var lines: [String] = []
         // Swift reads CRLF as one character, so a lone LF is accepted too.
         for line in text.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline).dropLast() {
-            guard let code = Int(line.prefix(3)), line.prefix(3).count == 3 else { return nil }
+            guard let code = Int(line.prefix(3)), (100...999).contains(code) else { return nil }
             lines.append(String(line.dropFirst(4)))
             if line.dropFirst(3).first != "-" {
                 self.code = code

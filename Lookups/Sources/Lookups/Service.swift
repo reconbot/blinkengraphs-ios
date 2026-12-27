@@ -18,7 +18,7 @@ public struct Service: Equatable, Sendable {
         guard let found = Finding(reply, port) else {
             name = "Open"
             // Bytes that aren't text would read as noise.
-            let line = reply.allSatisfy { $0 == 9 || $0 == 10 || $0 == 13 || $0 >= 32 } ? tidy(String(decoding: reply, as: UTF8.self)) : ""
+            let line = reply.allSatisfy { $0 == 9 || $0 == 10 || $0 == 13 || $0 >= 32 } ? String(decoding: reply, as: UTF8.self).tidy : ""
             details = [
                 line.isEmpty ? (port.hello == .nothing ? nil : "It didn't say what it is.") : "It says “\(line)”",
                 port.usual.isEmpty ? nil : "This port is usually \(port.usual).",
@@ -40,13 +40,6 @@ public struct Service: Equatable, Sendable {
         let text = String(decoding: reply.prefix(2048), as: UTF8.self)
         return text.hasPrefix("HTTP/") && text.contains("HTTPS") && HTTPHead(text)?.status == 400
     }
-}
-
-/// One line a person can read, from text a stranger sent.
-private func tidy(_ text: String) -> String {
-    let line = String(text.unicodeScalars.map { CharacterSet.controlCharacters.contains($0) ? " " : Character($0) })
-        .split(separator: " ").joined(separator: " ")
-    return line.count > 100 ? line.prefix(100) + "…" : line
 }
 
 private struct Finding {
@@ -108,7 +101,7 @@ private struct Finding {
 
     private static func greeting(_ kind: String, _ family: Recog.Family, _ texts: [String], said: String?) -> Finding {
         let match = texts.lazy.compactMap { Recog.shared.match(family, $0) }.first
-        let said = tidy(said ?? "")
+        let said = (said ?? "").tidy
         var details = [match?.system.map { "On \($0)" }, match?.software == nil ? nil : match?.device].compactMap { $0 }
         let name = match?.software ?? match?.device
         // Its own words, where nothing recognized them.
@@ -123,7 +116,7 @@ private struct Finding {
         // The page and its sign-in name the application, which the Server header seldom does.
         let app = [title.flatMap { Recog.shared.match(.title, $0) }, head.fields["www-authenticate"].flatMap { Recog.shared.match(.realm, $0) }]
             .lazy.compactMap { $0 }.first { $0.software != nil || $0.device != nil }
-        let running = program?.software ?? program?.device ?? server.map(tidy).flatMap { $0.isEmpty ? nil : $0 }
+        let running = program?.software ?? program?.device ?? server.map(\.tidy).flatMap { $0.isEmpty ? nil : $0 }
         let page = app?.software ?? app?.device
         // nginx's own front page names nginx, without the version its header gives.
         let name = page.flatMap { running?.hasPrefix($0) == true ? nil : $0 } ?? running
@@ -131,10 +124,10 @@ private struct Finding {
         if let running, running != name { details.append("Served by \(running)") }
         // "nginx/1.24.0 (Ubuntu)": the comment is where a server puts its system.
         let comment = server?.split(separator: "(").dropFirst().first?.split(separator: ")").first.map(String.init)
-        if let system = program?.system ?? app?.system ?? comment.flatMap({ $0.allSatisfy(\.isLetter) ? $0 : nil }), system != name { details.append("On \(system)") }
-        if let shown = title.map({ tidy(plain($0)) }), !shown.isEmpty, shown != name { details.append("Page title “\(shown)”") }
+        if let system = program?.system ?? app?.system ?? comment.flatMap({ $0.allSatisfy(\.isLetter) ? $0.tidy : nil }), system != name { details.append("On \(system)") }
+        if let shown = title.map({ plain($0).tidy }), !shown.isEmpty, shown != name { details.append("Page title “\(shown)”") }
         if (300..<400).contains(head.status), let to = head.fields["location"].flatMap(URL.init(string:)), let host = to.host() {
-            details.append("Sends visitors to \(to.scheme.map { "\($0)://" } ?? "")\(host)")
+            details.append("Sends visitors to \(((to.scheme.map { "\($0)://" } ?? "") + host).tidy)")
         } else if head.status == 401 {
             details.append("Asks for a password")
         } else if head.status >= 400 {
@@ -183,7 +176,7 @@ private struct Finding {
         switch sent {
         case Opening.dnsVersion:
             guard let reply = DNSReply(Array(b.dropFirst(2)), id: Opening.dnsID) else { return nil }
-            let version = reply.answers.compactMap { if case .text(let t) = $0.value { tidy(t) } else { nil } }.first { !$0.isEmpty }
+            let version = reply.answers.compactMap { if case .text(let t) = $0.value { t.tidy } else { nil } }.first { !$0.isEmpty }
             return Finding("DNS server", details: version.map { ["It says “\($0)”"] } ?? [])
         case Opening.ldap:
             // A sequence holding message 1, and an entry or a result.

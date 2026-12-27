@@ -17,12 +17,12 @@ public struct NetworkOwner: Equatable, Sendable {
     public init?(rdap data: Data) {
         guard let json = try? JSONDecoder().decode(RDAP.self, from: data), json.objectClassName == "ip network",
               let first = json.startAddress, let last = json.endAddress else { return nil }
-        self.first = first; self.last = last
-        network = json.name
-        country = json.country
+        self.first = first.tidy; self.last = last.tidy
+        network = json.name?.tidy
+        country = json.country?.tidy
         let owners = json.entities?.filter { $0.roles?.contains("registrant") == true && $0.name != nil } ?? []
         // RIPE lists the record's maintainer as a registrant too. A person isn't named.
-        organization = owners.first { $0.kind == "org" }?.name
+        organization = owners.first { $0.kind == "org" }?.name?.tidy
     }
 }
 
@@ -42,7 +42,7 @@ public struct RDAPNetworks: Sendable {
         blocks = services.flatMap { names, url in
             names.compactMap { name in
                 let parts = name.split(separator: "/")
-                guard parts.count == 2, let bytes = addressBytes(String(parts[0])), let length = Int(parts[1]), length <= bytes.count * 8 else { return nil }
+                guard parts.count == 2, let bytes = addressBytes(String(parts[0])), let length = Int(parts[1]), (0...bytes.count * 8).contains(length) else { return nil }
                 return (bytes, length, url)
             }
         }

@@ -22,10 +22,10 @@ struct LookupHeadline: View {
     var body: some View {
         let tint = headline.map { $0.level.color(palette) } ?? palette.textWeak
         VStack(alignment: .leading, spacing: 3) {
-            Text(headline?.title ?? waiting)
+            Text((headline?.title ?? waiting).printable(300))
                 .font(.system(.title2, design: palette.design, weight: .bold))
                 .foregroundStyle(headline == nil || headline?.level == .unknown ? palette.text : tint)
-            if let note = headline?.note { Text(note).font(.subheadline).foregroundStyle(palette.text) }
+            if let note = headline?.note { Text(note.printable(600)).font(.subheadline).foregroundStyle(palette.text) }
         }
         .fixedSize(horizontal: false, vertical: true)
         .padding(.leading, 16)
@@ -66,8 +66,8 @@ struct CheckRow: View {
         HStack(alignment: .firstTextBaseline, spacing: 10) {
             Image(systemName: level.symbol).foregroundStyle(level.color(palette)).font(.subheadline).frame(width: 20)
             VStack(alignment: .leading, spacing: 2) {
-                Text(name).font(.subheadline.weight(.medium)).foregroundStyle(palette.text)
-                Text(detail).font(.caption).foregroundStyle(palette.textWeak)
+                Text(name.printable(300)).font(.subheadline.weight(.medium)).foregroundStyle(palette.text)
+                Text(detail.printable(1500)).font(.caption).foregroundStyle(palette.textWeak)
             }
             .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
@@ -76,6 +76,9 @@ struct CheckRow: View {
         .accessibilityElement(children: .combine)
     }
 }
+
+/// Rows drawn of one list. Each is laid out whether or not it is on screen, and a domain can have thousands.
+private let mostRows = 24
 
 /// A name and its value, or several under one name. Long presses copy the text.
 struct FactRow: View {
@@ -87,14 +90,24 @@ struct FactRow: View {
         HStack(alignment: .firstTextBaseline, spacing: 10) {
             Text(name).font(.subheadline).foregroundStyle(palette.textWeak).frame(width: 92, alignment: .leading)
             VStack(alignment: .leading, spacing: 3) {
-                ForEach(Array(values.enumerated()), id: \.offset) { _, v in
-                    Text(v).font(.subheadline).foregroundStyle(palette.text).textSelection(.enabled)
+                ForEach(Array(values.prefix(mostRows).enumerated()), id: \.offset) { _, v in
+                    Text(v.printable(1500)).font(.subheadline).foregroundStyle(palette.text).textSelection(.enabled)
                 }
+                More(count: values.count)
             }
             .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
         }
         .accessibilityElement(children: .combine)
+    }
+}
+
+/// How many rows of a list aren't drawn.
+private struct More: View {
+    let count: Int
+    @Environment(\.palette) private var palette
+    var body: some View {
+        if count > mostRows { Text("and \(count - mostRows) more").font(.caption).foregroundStyle(palette.textWeak) }
     }
 }
 
@@ -162,7 +175,8 @@ struct ForwardCard: View {
                         }
                     }
                     if addresses.isEmpty { Waiting(text: "This name has no address.") }
-                    ForEach(addresses, id: \.self) { row($0, names: found.names, choices: addresses.count) }
+                    ForEach(addresses.prefix(mostRows), id: \.self) { row($0, names: found.names, choices: addresses.count) }
+                    More(count: addresses.count)
                     if let ttl = forward.ttl {
                         Text("Can be cached for \(ttl) s").font(.caption).monospacedDigit().foregroundStyle(palette.textWeak)
                     }
@@ -536,8 +550,8 @@ struct DomainView: View {
                     if servers.isEmpty { Waiting(text: "None were found.") }
                     ForEach(servers, id: \.host, content: server)
                     if case .found(let r)? = d.registration, let m = RegistryMismatch(registry: r.nameServers, domain: servers.map(\.host)) {
-                        let parts = [m.onlyRegistry.isEmpty ? nil : "Only in the registration: \(m.onlyRegistry.joined(separator: ", "))",
-                                     m.onlyDomain.isEmpty ? nil : "Only in the NS records: \(m.onlyDomain.joined(separator: ", "))"]
+                        let parts = [m.onlyRegistry.isEmpty ? nil : "Only in the registration: \(m.onlyRegistry.listed())",
+                                     m.onlyDomain.isEmpty ? nil : "Only in the NS records: \(m.onlyDomain.listed())"]
                         CheckRow(level: .warn, name: "The registration doesn't match", detail: parts.compactMap { $0 }.joined(separator: ". "))
                     }
                 } else {
@@ -582,7 +596,7 @@ struct DomainView: View {
     }
 
     private func difference(_ d: Spread.Difference) -> String {
-        func list(_ values: [String]) -> String { values.isEmpty ? "nothing" : values.sorted().joined(separator: ", ") }
+        func list(_ values: [String]) -> String { values.isEmpty ? "nothing" : values.sorted().listed() }
         let kept = d.ttl.map { ". It may keep that for \($0) s" } ?? ""
         return "\("\(d.type)".uppercased()): says \(list(d.resolver)), the name servers say \(list(d.servers))\(kept)"
     }
@@ -627,12 +641,13 @@ struct DomainView: View {
         } content: {
             VStack(alignment: .leading, spacing: 10) {
                 if let texts {
-                    ForEach(Array(texts.enumerated()), id: \.offset) { i, text in
+                    ForEach(Array(texts.prefix(mostRows).enumerated()), id: \.offset) { i, text in
                         if i > 0 { Divider().overlay(palette.cardEdge) }
                         Text(text).font(.system(.footnote, design: .monospaced)).foregroundStyle(palette.text)
                             .textSelection(.enabled)
                             .fixedSize(horizontal: false, vertical: true)
                     }
+                    More(count: texts.count)
                 } else {
                     Waiting()
                 }
@@ -782,14 +797,14 @@ struct EmailView: View {
                     case .none: "Turned off"
                     }
                     CheckRow(level: p.missing.isEmpty ? .fine : p.mode == .enforce ? .bad : .warn, name: "MTA-STS",
-                             detail: p.missing.isEmpty ? what : "\(what).\nIt leaves out \(p.missing.joined(separator: ", ")).")
+                             detail: p.missing.isEmpty ? what : "\(what).\nIt leaves out \(p.missing.listed()).")
                 }
                 switch e.reports {
                 case nil: CheckRow(level: .unknown, name: "TLS reports", detail: "Looking up…")
                 case .unanswered?: CheckRow(level: .unknown, name: "TLS reports", detail: "The lookup went unanswered")
                 case TLSReports.none?: CheckRow(level: .unknown, name: "TLS reports", detail: "Not set up, so nobody hears of failed encryption")
                 case .badRecord?: CheckRow(level: .warn, name: "TLS reports", detail: "The DNS record isn't valid, so senders ignore it")
-                case .found(let to)?: CheckRow(level: .fine, name: "TLS reports", detail: "Sent to \(to.joined(separator: ", "))")
+                case .found(let to)?: CheckRow(level: .fine, name: "TLS reports", detail: "Sent to \(to.listed())")
                 }
             }
         }
@@ -817,7 +832,7 @@ struct EmailView: View {
                 case .neutral, nil: "Says nothing about others"
                 case .pass: "Lets anyone send"
                 }
-                let summary = "\(s.includes.isEmpty ? "" : "Includes \(s.includes.joined(separator: ", ")). ")\(rest). \(s.lookups) of \(SPF.lookupLimit) lookups used."
+                let summary = "\(s.includes.isEmpty ? "" : "Includes \(s.includes.listed()). ")\(rest). \(s.lookups) of \(SPF.lookupLimit) lookups used."
                 CheckRow(level: s.problems.isEmpty && s.rest != .pass ? .fine : .warn, name: "SPF",
                          detail: ([summary] + s.problems.map { $0.explained(domain) + "." }).joined(separator: "\n"))
                 raw(record)
@@ -930,7 +945,7 @@ struct EmailView: View {
     }
 
     private func raw(_ record: String) -> some View {
-        Text(record).font(.system(.caption2, design: .monospaced)).foregroundStyle(palette.textWeak)
+        Text(record.printable(4096)).font(.system(.caption2, design: .monospaced)).foregroundStyle(palette.textWeak)
             .textSelection(.enabled)
             .fixedSize(horizontal: false, vertical: true)
             .padding(.leading, 30)

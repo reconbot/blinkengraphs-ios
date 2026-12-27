@@ -16,6 +16,9 @@ enum LookupSockets {
     /// from the domain's own name servers.
     static let ask: Ask = WholeTexts(ask: { name, type in await Query.run(name, type) }, exchange: exchange).answer
 
+    /// Of one question. Nobody reads further, and a reply can hold thousands.
+    private static let mostRecords = 1000
+
     private final class Query: @unchecked Sendable {
         /// Every callback, the timeout and the teardown run on it.
         static let queue = DispatchQueue(label: "blinkengraphs.lookups")
@@ -54,7 +57,7 @@ enum LookupSockets {
                             // Without Add, a cached record is being withdrawn.
                             if flags & DNSServiceFlags(kDNSServiceFlagsAdd) != 0, let name, let data {
                                 let bytes = [UInt8](UnsafeRawBufferPointer(start: data, count: Int(length)))
-                                if let r = Record(name: String(cString: name), type: type, ttl: ttl, data: bytes) { query.records.append(r) }
+                                if query.records.count < mostRecords, let r = Record(name: String(cString: name), type: type, ttl: ttl, data: bytes) { query.records.append(r) }
                             }
                             query.heard += 1
                             // An alias alone isn't the answer: what it leads to is still coming. And without
@@ -167,10 +170,25 @@ enum LookupSockets {
         return URLSession(configuration: configuration)
     }()
 
-    private static func get(_ url: URL) async -> (status: Int, body: Data)? {
-        guard let (data, response) = try? await session.data(from: url), let http = response as? HTTPURLResponse else { return nil }
-        return (http.statusCode, data)
+    /// No file read here comes near it.
+    private static let fileLimit = 1 << 20
+
+    /// Read as it arrives and given up past `limit`, since a server can send until the memory is full.
+    /// The body of anything but a 200 is left unread.
+    private static func fetch(_ url: URL, limit: Int = fileLimit, delegate: (any URLSessionTaskDelegate)? = nil) async throws -> (status: Int, body: Data) {
+        let (bytes, response) = try await session.bytes(from: url, delegate: delegate)
+        defer { bytes.task.cancel() }
+        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        guard status == 200 else { return (status, Data()) }
+        var body = Data()
+        for try await byte in bytes {
+            guard body.count < limit else { throw URLError(.dataLengthExceedsMaximum) }
+            body.append(byte)
+        }
+        return (status, body)
     }
+
+    private static func get(_ url: URL) async -> (status: Int, body: Data)? { try? await fetch(url) }
 
     @MainActor private static var servers: RDAPServers?
     /// By IANA's file name, `ipv4` or `ipv6`.
@@ -216,6 +234,7 @@ enum LookupSockets {
     /// What a web server shows for itself, read even where a browser would refuse it. The handshake
     /// ends there, so no request is sent.
     static func certificate(_ host: String, port: UInt16) async -> CertificateReading {
+        guard port > 0, let port = NWEndpoint.Port(rawValue: port) else { return .none }
         let start = ContinuousClock.now
         let queue = DispatchQueue(label: "blinkengraphs.certificate")
         let tls = NWProtocolTLS.Options()
@@ -236,7 +255,7 @@ enum LookupSockets {
                 DispatchQueue.global().async { once.resume(answer(fetching: true)) }
                 queue.asyncAfter(deadline: .now() + 3) { once.resume(quick) }
             }, queue)
-            let connection = NWConnection(host: NWEndpoint.Host(host), port: NWEndpoint.Port(rawValue: port)!, using: NWParameters(tls: tls))
+            let connection = NWConnection(host: NWEndpoint.Host(host), port: port, using: NWParameters(tls: tls))
             connection.stateUpdateHandler = { state in
                 switch state {
                 // A refused connection waits for a better network, which wouldn't change the answer.
@@ -315,12 +334,13 @@ enum LookupSockets {
     }
 
     static func policy(_ url: String) async -> MTASTS.File {
+        guard let url = URL(string: url) else { return .failed(.unreachable) }
         do {
-            let (data, response) = try await session.data(for: URLRequest(url: URL(string: url)!), delegate: NoRedirects())
-            let status = (response as? HTTPURLResponse)?.statusCode ?? 0
-            guard status == 200 else { return .failed(.status(status)) }
             // Section 3.3 suggests this limit.
-            return data.count <= 65_536 ? .text(String(decoding: data, as: UTF8.self)) : .failed(.invalid)
+            let (status, body) = try await fetch(url, limit: 65_536, delegate: NoRedirects())
+            return status == 200 ? .text(String(decoding: body, as: UTF8.self)) : .failed(.status(status))
+        } catch let error as URLError where error.code == .dataLengthExceedsMaximum {
+            return .failed(.invalid)
         } catch let error as URLError where certificateErrors.contains(error.code) {
             return .failed(.badCertificate)
         } catch {
@@ -332,20 +352,13 @@ enum LookupSockets {
 
     static let bimi = BIMI.Tools(fetch: file, revocationList: revocationList, unzip: unzip, holds: holds, signed: signed)
 
-    private static let fileLimit = 1 << 20
-
     @Sendable private static func file(_ url: String) async -> BIMI.Tools.File {
         guard let url = URL(string: url) else { return .failed(.invalid) }
         do {
-            let (bytes, response) = try await session.bytes(from: url)
-            let status = (response as? HTTPURLResponse)?.statusCode ?? 0
-            guard status == 200 else { return .failed(.status(status)) }
-            var data = Data()
-            for try await byte in bytes {
-                guard data.count < fileLimit else { return .failed(.invalid) }
-                data.append(byte)
-            }
-            return .data(data)
+            let (status, body) = try await fetch(url)
+            return status == 200 ? .data(body) : .failed(.status(status))
+        } catch let error as URLError where error.code == .dataLengthExceedsMaximum {
+            return .failed(.invalid)
         } catch let error as URLError where certificateErrors.contains(error.code) {
             return .failed(.badCertificate)
         } catch {

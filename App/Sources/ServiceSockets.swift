@@ -44,6 +44,8 @@ private final class Exchange: @unchecked Sendable {
     /// After the last byte, before taking it for all of it.
     private static let quiet = 0.4
     private static let enough = 32_768
+    /// For everything it says. One byte at a time would otherwise never be quiet.
+    private static let longest = 8.0
 
     private let queue = DispatchQueue(label: "blinkengraphs.services")
     private let connection: NWConnection
@@ -92,6 +94,7 @@ private final class Exchange: @unchecked Sendable {
             if let send { connection.send(content: Data(send), completion: .contentProcessed { _ in }) }
             receive()
             deadline(Self.patience)
+            queue.asyncAfter(deadline: .now() + Self.longest) { [self] in finish(.heard(received)) }
         case .waiting(let error), .failed(let error):
             if connected { return finish(.heard(received)) }
             // https://developer.apple.com/documentation/network/nwpath/unsatisfiedreason/localnetworkdenied

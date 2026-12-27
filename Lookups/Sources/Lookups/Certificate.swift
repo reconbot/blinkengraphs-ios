@@ -20,7 +20,7 @@ public struct Certificate: Equatable, Sendable {
 
     /// `trusted`: the chain holds; `named`: it holds for this host too.
     public init(subject: String, issuer: String?, starts: Date, expires: Date, trusted: Bool, named: Bool, now: Date) {
-        self.subject = subject; self.issuer = issuer; self.starts = starts; self.expires = expires
+        self.subject = subject.tidy; self.issuer = issuer?.tidy; self.starts = starts; self.expires = expires
         fault = now > expires ? .expired : now < starts ? .notYetValid : !trusted ? .untrusted : !named ? .wrongName : nil
     }
 

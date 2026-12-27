@@ -13,12 +13,12 @@ public struct Registration: Equatable, Sendable {
     /// An RDAP domain object (RFC 9083).
     public init?(rdap data: Data) {
         guard let json = try? JSONDecoder().decode(RDAP.self, from: data), json.objectClassName == "domain" else { return nil }
-        registrar = json.entities?.first { $0.roles?.contains("registrar") == true }?.name
+        registrar = json.entities?.first { $0.roles?.contains("registrar") == true }?.name?.tidy
         func date(_ action: String) -> Date? { json.events?.first { $0.eventAction == action }.flatMap { Self.date($0.eventDate) } }
         registered = date("registration")
         expires = date("expiration")
-        nameServers = (json.nameservers ?? []).compactMap(\.ldhName).map(hostName).sorted()
-        status = json.status ?? []
+        nameServers = (json.nameservers ?? []).compactMap(\.ldhName).map(hostName).sorted().prefix(mostServers).map { $0.printable(255) }
+        status = (json.status ?? []).prefix(20).map(\.tidy)
     }
 
     public init(registrar: String? = nil, registered: Date? = nil, expires: Date? = nil, nameServers: [String] = [], status: [String] = []) {

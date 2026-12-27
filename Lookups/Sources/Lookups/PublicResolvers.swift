@@ -82,7 +82,7 @@ public struct Spread: Equatable, Sendable {
     static func difference(_ name: String, _ type: RecordType, servers: DNSReply, resolver: DNSReply) -> Difference? {
         func own(_ reply: DNSReply) -> [Record] { reply.answers.filter { $0.name == hostName(name) } }
         let ours = own(servers), theirs = own(resolver)
-        guard Set(ours.map(\.value.shown)) != Set(theirs.map(\.value.shown)) else { return nil }
+        guard Set(ours.map(\.value)) != Set(theirs.map(\.value)) else { return nil }
         return Difference(type: type, resolver: theirs.map(\.value.shown), servers: ours.map(\.value.shown), ttl: theirs.map(\.ttl).min())
     }
 }
