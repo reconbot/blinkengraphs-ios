@@ -2,15 +2,14 @@
 //   check                    fails a feat or fix pull request (TITLE, BODY) without testing steps
 //   write <body.md> <dir>    writes <dir>/iOS.txt and <dir>/tvOS.txt from a release's notes
 //   send <dir>               sets them on the builds of VERSION in App Store Connect and reads them back
-import { sign } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
+import { connect, findApp, findBuild, keyFromEnv } from "./app-store-connect.mjs";
 
 export const platforms = [
   { file: "iOS", name: "iPhone and iPad", heading: "What to test on iPhone and iPad", api: "IOS" },
   { file: "tvOS", name: "Apple TV", heading: "What to test on Apple TV", api: "TV_OS" },
 ];
-const BUNDLE_ID = "net.rbrtr.blinkengraphs";
 const LIMIT = 4000; // bytes, Apple's
 
 /** The list items under a heading of a pull request's body. */
@@ -63,39 +62,15 @@ export function note(platform, list, bodies) {
   return `${cut}...`;
 }
 
-function token({ key_id, issuer_id, key }) {
-  const part = (o) => Buffer.from(JSON.stringify(o)).toString("base64url");
-  const head = `${part({ alg: "ES256", kid: key_id, typ: "JWT" })}.${part({
-    iss: issuer_id, exp: Math.floor(Date.now() / 1000) + 600, aud: "appstoreconnect-v1",
-  })}`;
-  return `${head}.${sign("sha256", Buffer.from(head), { key, dsaEncoding: "ieee-p1363" }).toString("base64url")}`;
-}
-
 /**
  * fastlane's own `changelog` only edits languages the build already has, and would log success with none.
  * This adds the app's main language and reads the text back.
  */
-export async function send(platform, version, text, key, { url = "https://api.appstoreconnect.apple.com", wait = 30_000, tries = 8 } = {}) {
-  const call = async (method, path, data) => {
-    const r = await fetch(`${url}/v1/${path}`, {
-      method,
-      headers: { Authorization: `Bearer ${token(key)}`, "Content-Type": "application/json" },
-      body: data && JSON.stringify({ data }),
-    });
-    const body = await r.text();
-    if (!r.ok) throw new Error(`${method} ${path.split("?")[0]}: ${r.status} ${body}`);
-    return body ? JSON.parse(body).data : undefined;
-  };
-  const query = (o) => new URLSearchParams(o);
+export async function send(platform, version, text, key, { url, wait = 30_000, tries = 8 } = {}) {
+  const call = connect(key, url);
   const type = "betaBuildLocalizations";
-
-  const app = (await call("GET", `apps?${query({ "filter[bundleId]": BUNDLE_ID })}`)).find((a) => a.attributes.bundleId === BUNDLE_ID);
-  if (!app) throw new Error(`No app ${BUNDLE_ID}`);
-  const [build] = await call("GET", `builds?${query({
-    "filter[app]": app.id, "filter[preReleaseVersion.version]": version,
-    "filter[preReleaseVersion.platform]": platform.api, sort: "-uploadedDate", limit: 1,
-  })}`);
-  if (!build) throw new Error(`No ${platform.name} build of ${version}`);
+  const app = await findApp(call);
+  const build = await findBuild(call, app, platform, version);
   const main = app.attributes.primaryLocale;
   console.log(`${platform.name} ${version}, build ${build.attributes.version}, main language ${main}`);
 
@@ -147,8 +122,7 @@ async function run([command, a, b]) {
       console.log(`== ${p.file}\n${text}\n`);
     }
   } else if (command === "send") {
-    const key = { key_id: process.env.KEY_ID, issuer_id: process.env.ISSUER_ID, key: process.env.KEY_P8 };
-    const results = await Promise.allSettled(platforms.map((p) => send(p, process.env.VERSION, readFileSync(`${a}/${p.file}.txt`, "utf8").trim(), key)));
+    const results = await Promise.allSettled(platforms.map((p) => send(p, process.env.VERSION, readFileSync(`${a}/${p.file}.txt`, "utf8").trim(), keyFromEnv())));
     const failed = results.filter((r) => r.status === "rejected").map((r) => r.reason.message);
     if (failed.length) throw new Error(failed.join("; "));
   } else throw new Error(`Unknown command ${command}`);

@@ -23,10 +23,10 @@ The Account Holder does these in order.
 
 ## Outside testers
 
-1. In TestFlight, fill in Test Information and add an External Testing group. The Privacy Policy URL is `https://github.com/reconbot/blinkengraphs-ios/blob/main/PRIVACY.md`. App Store Connect's Apple TV Privacy Policy field takes text, not a link ([Apple](https://developer.apple.com/help/app-store-connect/manage-app-information/manage-app-privacy/)): paste `PRIVACY.md`.
-2. Set the repository variable `TESTFLIGHT_EXTERNAL_GROUP` to the group's name, spelled exactly: a name that matches no group is ignored.
+1. In TestFlight, fill in Test Information and add an External Testing group named `Testers`. The Privacy Policy URL is `https://github.com/reconbot/blinkengraphs-ios/blob/main/PRIVACY.md`. App Store Connect's Apple TV Privacy Policy field takes text, not a link ([Apple](https://developer.apple.com/help/app-store-connect/manage-app-information/manage-app-privacy/)): paste `PRIVACY.md`.
+2. Add people to the group, or turn on its public link.
 
-Each later build goes to that group and to TestFlight App Review. The first gets a full review.
+To send them a release, run [Publish to Testers](https://github.com/reconbot/blinkengraphs-ios/actions/workflows/publish-testers.yml) from `main` ([ADR 0045](adr/0045-outside-testers-by-hand.md)). It takes a release tag, or the latest release if the tag is empty, and sends the iPhone and Apple TV builds already in TestFlight to the group `Testers`. **Only report** checks everything and sends nothing. Testers are notified once Apple approves the build; the first gets a full review. Apple reviews [one build of a version at a time, and takes six in 24 hours](https://developer.apple.com/help/app-store-connect/test-a-beta-version/invite-external-testers/).
 
 ## What to Test
 
@@ -44,6 +44,7 @@ Say what to do and what should happen, in the app's own words. To correct a buil
 
 ## When it fails
 
+- **"Test Information lacks …":** fill in the fields it names, in the app's TestFlight tab under Test Information, and run Publish to Testers again.
 - **"What to Test … is not set":** the build is uploaded, but Apple didn't keep its text. Run the workflow with the tag and **notes only**.
 - **The provisioning profile doesn't include the `com.apple.developer.networking.wifi-info` entitlement:** the App ID lacks Access Wi-Fi Information (step 1).
 - **"You haven't been given access to cloud-managed distribution certificates":** the API key isn't Admin. A key's role can't be changed; generate another.
