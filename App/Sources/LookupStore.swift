@@ -431,6 +431,8 @@ final class LookupStore {
         <script src="/wp-content/plugins/contact-form-7/includes/js/index.js"></script><script src="/wp-includes/js/jquery/jquery-3.7.1.min.js"></script>
         <div class="sm:flex md:flex lg:flex sm:p-2 md:p-4 lg:p-6 hover:underline focus:outline-none"></div>
         <script async src="https://www.googletagmanager.com/gtag/js?id=G-EXAMPLE"></script><script src="https://js.stripe.com/v3/"></script>
+        <script src="https://static.hotjar.com/c/hotjar-1.js"></script><script src="https://cdn.cookielaw.org/scripttemplates/otSDKStub.js"></script>
+        <script src="https://static.klaviyo.com/onsite/js/a.js"></script><script src="https://widget.trustpilot.com/bootstrap/v5/tp.min.js"></script>
         <link rel="stylesheet" href="/npm/swiper@11.2.0/swiper-bundle.min.css">
         """#.utf8), headers: ["x-powered-by": "PHP/8.4.2"], cookies: [], host: "www.shop.example.com"), host: "www.shop.example.com")
         place = Place(reverse: "one.one.one.one", owner: .found(owner), certificate: certificate("one.one.one.one"))

@@ -37,6 +37,8 @@ final class ScreenshotRun {
         case checks
         /// The target's Domain, Email and Services views, with made-up answers.
         case lookups(TargetView)
+        /// Scrolled to "Built with", its rows closed or open.
+        case builtWith(open: Bool)
         /// Scrolled to the target's addresses and the speed test.
         case address
         #endif
@@ -130,6 +132,9 @@ final class ScreenshotRun {
         }
         for (name, view) in [("domain-of-address", TargetView.domain), ("email-of-address", .email)] {
             out.append(Shot(name: "\(name)-dark", demo: .wifi, dark: true, bottom: false, range: .fifteenMinutes, screen: .lookups(view)))
+        }
+        for (name, open) in [("built-with", false), ("built-with-open", true)] {
+            out.append(Shot(name: "\(name)-dark", demo: .targetDown, dark: true, bottom: false, range: .fifteenMinutes, screen: .builtWith(open: open)))
         }
         out.append(Shot(name: "hops-read-wifi-dark", demo: .wifi, dark: true, bottom: true, range: .fifteenMinutes, hopsRead: 19))
         #endif
@@ -261,6 +266,9 @@ struct ShotView: View {
         case .checks: DashboardView(dashboard: run.dashboard, anchorBottom: false, scrolled: 0.42)
         case .lookups(let view):
             DashboardView(dashboard: run.dashboard, anchorBottom: run.current?.bottom ?? false, view: view).id(run.current?.name)
+        case .builtWith(let open):
+            DashboardView(dashboard: run.dashboard, anchorBottom: false, scrolled: open ? 0.3 : 0.34, view: .domain)
+                .environment(\.builtWithOpenPreview, open).id(run.current?.name)
         case .address: DashboardView(dashboard: run.dashboard, anchorBottom: false, scrolled: 0.72)
         case .advanced: DashboardView(dashboard: run.dashboard, anchorBottom: false, advancedOpen: true)
         #else
