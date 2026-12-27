@@ -1,14 +1,19 @@
 /// Text a server sent, made fit to draw. It may be endless, turn the line around it right to left, or pile
 /// hundreds of accents on one letter; Unicode's advice is https://www.unicode.org/reports/tr36/.
 public extension String {
-    /// Its line breaks stay, other control characters become spaces, and characters that only steer the
-    /// text around them go. Cut to `limit` scalars, since one Character can hold any number of those.
-    func printable(_ limit: Int) -> String {
-        var out = String.UnicodeScalarView(), count = 0, marks = 0
+    /// Its first `lines` lines stay lines, other control characters become spaces, and characters that only steer
+    /// the text around them go. Cut to `limit` scalars, since one Character can hold any number of those.
+    func printable(_ limit: Int, lines: Int = 40) -> String {
+        var out = String.UnicodeScalarView(), count = 0, marks = 0, breaks = 0
         for scalar in unicodeScalars {
             var kept = scalar
             switch scalar.properties.generalCategory {
-            case .control where scalar != "\n", .lineSeparator, .paragraphSeparator: kept = " "
+            case .control where scalar == "\n" && breaks < lines - 1:
+                breaks += 1
+                marks = 0
+            case .control, .lineSeparator, .paragraphSeparator:
+                kept = " "
+                marks = 0
             case .format, .unassigned, .privateUse, .surrogate: continue
             case .nonspacingMark, .enclosingMark:
                 marks += 1

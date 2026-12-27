@@ -87,14 +87,17 @@ jobs:
           # `simctl io screenshot` for every shot cost 5–25 s each while the new simulator was still busy.
           # Three launches, not one: shots slowed from 2 s to over 30 s as a single launch went on.
           shots="$docs/shots"
-          for part in 0 1 2; do
+          for part in 0 1 2 hostile; do
             rm -f "$shots/done"
-            xcrun simctl launch --terminate-running-process "$UDID" "$bid" -capture YES -captureParts 3 -capturePart "$part" >/dev/null
+            choice=(-captureParts 3 -capturePart "$part")
+            [ "$part" = hostile ] && choice=(-captureHostile YES)
+            xcrun simctl launch --terminate-running-process "$UDID" "$bid" -capture YES "${choice[@]}" >/dev/null
             for _ in $(seq 600); do [ -f "$shots/done" ] && break; sleep 0.5; done
             [ -f "$shots/done" ] || { echo "::error::Capture part $part didn't finish in 5 min"; ls -lTtr "$shots"; exit 1; }
             t "captured part $part"
           done
           ls -lTtr "$shots"
+          cat "$shots"/hostile-*.txt
           cp "$shots"/*.png out/
           # Half size: still sharp on a PR, a quarter of the bytes on the branch. One pass, after capture.
           sips -Z 1311 out/*.png >/dev/null
@@ -150,6 +153,13 @@ jobs:
           for first, second, caption in [("opened", "details", "The remote: opened, then down"), ("back", "privacy-down", "Back up; the Privacy Policy, scrolled")]:
               cells = "".join(f'<td><img src="tv-remote-{name}.png" width="360"></td>' for name in (first, second))
               out.append(f"<tr><th>{caption}</th>{cells}</tr>")
+          out += ["</table>", "", "### Replies written to break the screen", ""]
+          import glob, os
+          for view in ("connection", "domain", "email", "services"):
+              pages = sorted(glob.glob(f"out/hostile-{view}-*.png"), key=lambda p: int(p.split("-")[-1][:-4]))
+              cells = "".join(f'<img src="{os.path.basename(p)}" width="140"> ' for p in pages)
+              out.append(f"<details><summary>{view.capitalize()}</summary>{cells}</details>")
+          out += ["", "<table>", '<tr><td><img src="tv-hostile.png" width="360"></td><td><img src="tv-hostile-details-0.png" width="360"></td></tr>']
           out += ["</table>", "", '<img src="app-icon.png" width="96" alt="App icon">']
           print("\n".join(out))
           PY
@@ -203,6 +213,7 @@ jobs:
           for _ in $(seq 600); do [ -f "$shots/done" ] && break; sleep 0.5; done
           [ -f "$shots/done" ] || { echo "::error::The capture run didn't finish in 5 min"; ls -lTtr "$shots"; exit 1; }
           mkdir -p out
+          cat "$shots"/hostile-*.txt
           for f in "$shots"/*.png; do cp "$f" "out/tv-$(basename "$f")"; done
       - name: Press the remote
         # `shell: bash` sets pipefail, so a failed test still fails the step.

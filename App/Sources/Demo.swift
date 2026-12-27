@@ -13,6 +13,8 @@ enum Demo: String, CaseIterable {
     case wifiLoss = "wifi-loss"
     /// A target that stopped answering on a good network, and one that never has.
     case targetDown = "target-down", targetWaiting = "target-waiting"
+    /// Every text that comes from someone else is as bad as it can be (ADR 0047).
+    case hostile
 
     static var fromLaunchArguments: Demo? {
         UserDefaults.standard.string(forKey: "demo").flatMap(Demo.init(rawValue:))
@@ -22,6 +24,7 @@ enum Demo: String, CaseIterable {
         let target: PingTarget = switch self {
         case .targetDown: PingTarget("shop.example.com")!
         case .targetWaiting: PingTarget("nas.local")!
+        case .hostile: PingTarget(Hostile.host)!
         default: .cloudflare
         }
         return TargetPlan(target, defaults: SpecResources.defaults.probeConfig)
@@ -108,8 +111,10 @@ enum Demo: String, CaseIterable {
         }
         #if os(iOS)
         if self == .wifi { d.wifiName = "Example Wi-Fi" }
+        if self == .hostile { d.wifiName = WiFiName.shown(Hostile.network) }
         #endif
         if ![.captive, .checking, .vpn, .offline].contains(self) { d.provider = self == .cellular ? "Example Mobile" : "Example Fiber" }
+        if self == .hostile { d.provider = Hostile.provider }
         d.targetAddresses = ["192.0.2.10", "2001:db8::10"]
         // Each second of the last minute, each from the network's own state, so the target's fault settles.
         var judge = TargetJudge()
@@ -156,7 +161,7 @@ enum Demo: String, CaseIterable {
         case .wifi, .offline, .targetDown, .targetWaiting:
             if gw { return Shape(base: 2.5, jitter: 1.2, loss: 0) }
             return Shape(base: (v6 ? 11 : 13) * factor, jitter: 2.5, loss: 0, spikeEvery: 240)
-        case .ispLoss:
+        case .ispLoss, .hostile:
             if gw { return Shape(base: 3, jitter: 1.5, loss: 0) }
             return Shape(base: (v6 ? 78 : 86) * factor, jitter: 16, loss: 0.21, spikeEvery: 150)
         case .wifiLoss:
@@ -184,7 +189,7 @@ enum Demo: String, CaseIterable {
         var p = PathState()
         p.ipv4 = true; p.ipv6 = true; p.dns = true; p.linkQuality = "Good"
         switch self {
-        case .wifi, .ispLoss, .captive, .checking, .lanAndISP, .targetDown, .targetWaiting, .wifiLoss:
+        case .wifi, .ispLoss, .captive, .checking, .lanAndISP, .targetDown, .targetWaiting, .wifiLoss, .hostile:
             p.interfaces = ["Wi-Fi"]; p.interfaceName = "en0"; p.gateway = "192.168.1.1"
             p.addresses = ["192.168.1.20", "2001:db8:1:4000::20"]
         case .cellular:
@@ -229,6 +234,11 @@ enum Demo: String, CaseIterable {
                      "198.51.100.17": "cloudflare.ix.example.net", "1.1.1.1": "one.one.one.one",
                      "2001:db8:ff::1": "lo0.bras1.example.net", "2606:4700:4700::1111": "one.one.one.one"]
         switch self {
+        case .hostile:
+            // As many hops as a trace follows, every one named by whoever runs it.
+            let path = (1...30).map { (addr: Optional("2001:db8:ffff:ffff:ffff:ffff:ffff:\(String($0 + 4096, radix: 16))"), ms: Double($0) * 300) }
+            let table = table(path)
+            return (table, table, Dictionary(uniqueKeysWithValues: path.enumerated().compactMap { i, hop in Hostile.hopName(i).map { (hop.addr!, $0) } }))
         case .cellular:
             return (nil, table([(nil, 0), ("2001:db8:ff::1", 24), (nil, 0), ("2001:db8:ff:10::2", 29),
                                 ("2606:4700:4700::1111", 31)]), names)

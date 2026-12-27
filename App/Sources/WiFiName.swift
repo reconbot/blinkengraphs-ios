@@ -1,5 +1,6 @@
 #if os(iOS)
 import CoreLocation
+import Lookups
 import NetworkExtension
 import Observation
 
@@ -28,7 +29,13 @@ final class WiFiName: NSObject, CLLocationManagerDelegate {
         canAsk = manager.authorizationStatus == .notDetermined
         guard [.authorizedWhenInUse, .authorizedAlways].contains(manager.authorizationStatus),
               manager.accuracyAuthorization == .fullAccuracy else { return name = nil }
-        Task { name = await NEHotspotNetwork.fetchCurrent()?.ssid }
+        Task { name = await NEHotspotNetwork.fetchCurrent().flatMap { Self.shown($0.ssid) } }
+    }
+
+    /// A network's name is up to 32 bytes of anything, written by whoever set it up; nil when none of it prints.
+    nonisolated static func shown(_ ssid: String) -> String? {
+        let name = ssid.tidy
+        return name.isEmpty ? nil : name
     }
 
     nonisolated func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {

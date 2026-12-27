@@ -57,6 +57,8 @@ final class ScreenshotRun {
         var resumed: Double?
         /// A speed test finished two minutes ago, at this many Mbps.
         var mbps: Double?
+        /// Drawn a screenful at a time, up to this many: `name-0`, `name-1` and so on.
+        var pages: Int?
     }
 
     static var requested: Bool { UserDefaults.standard.bool(forKey: "capture") }
@@ -66,6 +68,7 @@ final class ScreenshotRun {
     /// after 45 others, so the workflow starts afresh between parts.
     private static var part: (index: Int, shots: ArraySlice<Shot>) {
         let parts = max(1, UserDefaults.standard.integer(forKey: "captureParts"))
+        if UserDefaults.standard.bool(forKey: "captureHostile") { return (parts, shots[...]) }
         let index = min(max(0, UserDefaults.standard.integer(forKey: "capturePart")), parts - 1)
         return (index, shots[(shots.count * index / parts)..<(shots.count * (index + 1) / parts)])
     }
@@ -75,7 +78,17 @@ final class ScreenshotRun {
     /// then a few Themes.
     static let shots: [Shot] = {
         var out: [Shot] = []
+        #if os(iOS)
+        // In a launch of their own, `-captureHostile YES`, which keeps the shots already made.
+        if UserDefaults.standard.bool(forKey: "captureHostile") {
+            return [("connection", Screen.dashboard), ("domain", .lookups(.domain)), ("email", .lookups(.email)), ("services", .lookups(.services))].map {
+                Shot(name: "hostile-\($0)", demo: .hostile, dark: true, bottom: false, screen: $1, mbps: 99_999, pages: 12)
+            }
+        }
+        #endif
         #if os(tvOS)
+        out.append(Shot(name: "hostile", demo: .hostile, dark: true, bottom: false, mbps: 99_999))
+        out.append(Shot(name: "hostile-details", demo: .hostile, dark: true, bottom: false, screen: .details(0), pages: 6))
         for dark in [true, false] {
             let look = dark ? "dark" : "light"
             for demo in [Demo.wifiLoss, .ispLoss, .wifi, .offline, .captive, .vpn, .checking, .lanAndISP, .targetDown, .targetWaiting] {
@@ -180,8 +193,9 @@ final class ScreenshotRun {
                              pings: [ProbeResult(at: end - 20, rttMs: 4), ProbeResult(at: end - 4, rttMs: mbps < 8 ? 212 : 9)])
             })
             #if os(iOS)
-            LookupStore.shared.preview(now: Date(timeIntervalSince1970: dashboard.now))
-            if let plan = dashboard.plan { ServiceStore.shared.preview(plan.target) }
+            let now = Date(timeIntervalSince1970: dashboard.now), hostile = shot.demo == .hostile
+            if hostile { LookupStore.shared.previewHostile(now: now) } else { LookupStore.shared.preview(now: now) }
+            if let plan = dashboard.plan { ServiceStore.shared.preview(plan.target, hostile: hostile) }
             #endif
             window?.overrideUserInterfaceStyle = shot.dark ? .dark : .light
             #if os(tvOS)
@@ -208,6 +222,10 @@ final class ScreenshotRun {
             // The Email rows are read from a table after the view appears; then WebKit starts, to draw the brand logo.
             if reads { try? await Task.sleep(for: .seconds(shot.bottom ? 5 : 1)) }
             #endif
+            if let pages = shot.pages {
+                await capture(shot.name, pages: pages, in: dir)
+                continue
+            }
             if let png = capture() { try? png.write(to: dir.appendingPathComponent("\(shot.name).png")) }
         }
         fm.createFile(atPath: dir.appendingPathComponent("done").path, contents: nil)
@@ -215,6 +233,36 @@ final class ScreenshotRun {
 
     private var window: UIWindow? {
         UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows).first
+    }
+
+    /// Every screenful from the top, and how long each took to draw: text that is slow to lay out would freeze the app.
+    private func capture(_ name: String, pages: Int, in dir: URL) async {
+        guard let window, let scroll = Self.scrollView(in: window) else { return }
+        var times: [String] = []
+        for page in 0..<pages {
+            let began = ContinuousClock.now
+            window.layoutIfNeeded()
+            let top = -scroll.adjustedContentInset.top, end = scroll.contentSize.height - scroll.bounds.height
+            let y = top + Double(page) * scroll.bounds.height * 0.9
+            // The rest is spread over a page longer than this many screenfuls.
+            let last = max(top, end), spread = top + (last - top) * Double(page) / Double(max(1, pages - 1))
+            scroll.setContentOffset(CGPoint(x: 0, y: min(last, max(y, page > pages / 2 ? spread : y))), animated: false)
+            try? await Task.sleep(for: .milliseconds(150))
+            if let png = capture() { try? png.write(to: dir.appendingPathComponent("\(name)-\(page).png")) }
+            times.append("\(name)-\(page): \(ContinuousClock.now - began), at \(Int(scroll.contentOffset.y)) of \(Int(scroll.contentSize.height)), wide \(Int(scroll.contentSize.width)) of \(Int(scroll.bounds.width))")
+            if y >= last { break }
+        }
+        try? (times.joined(separator: "\n") + "\n").write(to: dir.appendingPathComponent("\(name).txt"), atomically: true, encoding: .utf8)
+    }
+
+    /// The largest one is the screen's.
+    private static func scrollView(in view: UIView) -> UIScrollView? {
+        var found: [UIScrollView] = [], rest = [view]
+        while let next = rest.popLast() {
+            if let s = next as? UIScrollView { found.append(s) }
+            rest += next.subviews
+        }
+        return found.max { $0.bounds.width * $0.bounds.height < $1.bounds.width * $1.bounds.height }
     }
 
     private func capture() -> Data? {
