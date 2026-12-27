@@ -33,7 +33,7 @@ final class RemoteTests: XCTestCase {
 
     func testPrivacyPolicyScrolls() {
         settle()
-        press(.down, times: 1)
+        press(.up, times: 1)
         press(.select, times: 1)
         let row = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Privacy Policy' AND hasFocus == true"))
         for _ in 0..<15 where row.count == 0 { press(.down, times: 1) }

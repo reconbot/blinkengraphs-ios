@@ -43,8 +43,7 @@ struct DashboardView: View {
         .scrollPosition($position)
         // Without it tvOS could open on a card below, with the answer scrolled off.
         .defaultFocus($focus, scrolled == 0 ? .speed : nil)
-        // tvOS scrolls only until the focused button shows, and nothing above the Speed card takes focus,
-        // so coming back up would leave the answer out of reach.
+        // tvOS scrolls only until the focused card shows, which can leave the answer half off.
         .onChange(of: focus) {
             if focus != nil { withAnimation(.smooth(duration: 0.3)) { position.scrollTo(edge: .top) } }
         }
@@ -65,13 +64,14 @@ struct DashboardView: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             VStack(alignment: .trailing, spacing: 32) {
+                Button { showingSettings = true } label: { Image(systemName: "gearshape") }
+                    .buttonStyle(ChromeButtonStyle())
+                    .accessibilityLabel("Settings")
+                    .focused($focus, equals: .settings)
                 PathColumn(dashboard: dashboard)
                 Button { SpeedTest.shared.start { Monitor.shared.dashboard } } label: { SpeedCard(dashboard: dashboard) }
                     .buttonStyle(CardButtonStyle())
                     .focused($focus, equals: .speed)
-                Button("Settings", systemImage: "gearshape") { showingSettings = true }
-                    .buttonStyle(ChromeButtonStyle())
-                    .focused($focus, equals: .settings)
             }
             .frame(width: 660)
         }
