@@ -282,6 +282,31 @@ enum LookupSockets {
         return Dictionary(http.allHeaderFields.map { ("\($0.key)".lowercased(), "\($0.value)") }, uniquingKeysWith: { first, _ in first })
     }
 
+    /// The front page, as a browser would find it: redirects are followed, unlike above. Its scripts
+    /// don't run and nothing it refers to is loaded.
+    static func page(_ host: String, port: UInt16) async -> PageReading {
+        guard let url = URL(string: "https://\(host):\(port)/") else { return .unanswered }
+        do {
+            let (bytes, response) = try await session.bytes(from: url)
+            guard let http = response as? HTTPURLResponse else { return .unanswered }
+            guard http.statusCode == 200 else { return .refused(http.statusCode) }
+            guard http.mimeType?.contains("html") == true else { return .notHTML }
+            var html = Data()
+            // The rest is dropped. Of some 150 front pages, a few had a mark past 512 KB.
+            for try await byte in bytes {
+                html.append(byte)
+                if html.count == fileLimit { break }
+            }
+            let fields = Dictionary(http.allHeaderFields.map { ("\($0.key)", "\($0.value)") }, uniquingKeysWith: { first, _ in first })
+            let last = http.url ?? url
+            let built = BuiltWith(html: html, headers: Dictionary(fields.map { ($0.key.lowercased(), $0.value) }, uniquingKeysWith: { first, _ in first }),
+                                  cookies: HTTPCookie.cookies(withResponseHeaderFields: fields, for: last).map(\.name), host: last.host() ?? host)
+            return .read(built, host: last.host() ?? host)
+        } catch {
+            return .unanswered
+        }
+    }
+
     // MARK: Mail policy
 
     /// Senders follow no redirect to a policy (RFC 8461 section 3.3).

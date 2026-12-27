@@ -8,7 +8,7 @@
 
 Type a site or an address, or leave it on Cloudflare. blinkengraphs checks it every second, checks your router and provider beside it, and says in plain words where the connection is failing.
 
-The same box looks up the site's domain and email: the companies that run its website, address, DNS and mail, registration, name servers, DNS records with every TXT record, SPF, DMARC, DKIM, the brand logo (BIMI) and its certificate, and whether its mail servers answer. **Services** tries common ports and names the software behind the open ones.
+The same box looks up the site's domain and email: the companies that run its website, address, DNS and mail, what the website was made with, registration, name servers, DNS records with every TXT record, SPF, DMARC, DKIM, the brand logo (BIMI) and its certificate, and whether its mail servers answer. **Services** tries common ports and names the software behind the open ones.
 
 <p align="center">
   <img align="top" src="https://raw.githubusercontent.com/reconbot/blinkengraphs-ios/ci-screenshots/main/isp-loss-dark-top.png" width="230" alt="An ISP problem, with the path from iPhone to Cloudflare colored by loss">
@@ -91,6 +91,7 @@ Besides your target, and on Apple TV your own Probes, the app contacts only thes
 | `speed.cloudflare.com` | The speed test, only when you press Test speed: up to 200 MB down and 100 MB up |
 | `1.1.1.1` and `8.8.8.8` | Domain view, on iPhone and iPad: DNS queries for the target, to compare with its own name servers, and for DNSSEC |
 | `data.iana.org`, and the registries it names for the domain and the address | iPhone and iPad: registration details, and who runs the target's address, over RDAP |
+| The target's web server, and where it redirects to | Domain view: a request for the front page's headers and one for the page, to tell who hosts the site and what it was made with |
 | `mta-sts.` and the domain | Email view: its mail encryption policy, where it publishes one |
 | The web servers a domain's BIMI record names, and the revocation lists of the certificate's issuer | Email view: the brand logo and its certificate, where the domain publishes them |
 | The domain's name servers and mail servers, and Microsoft's or Google's sending server where the domain uses their mail | Domain and Email views: DNS queries, and a mail connection that ends before a password or message |

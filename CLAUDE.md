@@ -14,7 +14,7 @@ The rules code is reconbot/blinkengraphs-kit's `BlinkengraphsCore`, and the Prob
 
 `Target/` is a package with no UI: the target, its Probes, and its part in the Verdict (ADR 0035), and Apple TV's plain-words `Answer` (ADR 0036) and `Speed` (ADR 0037). `project.yml` and `Target/Package.swift` pin the same kit; move both together.
 
-`Lookups/` is a package with no UI and no sockets for what the target's DNS, registration and mail records mean (ADR 0038), and for naming the services on its ports (ADR 0041). Its `recog*.json` files are written by `scripts/recog.py`; don't edit them.
+`Lookups/` is a package with no UI and no sockets for what the target's DNS, registration and mail records mean (ADR 0038), for naming the services on its ports (ADR 0041), and for what its website was made with (ADR 0045). Its `recog*.json` files are written by `scripts/recog.py`; don't edit them.
 
 Local checks: `scripts/kit-vectors.sh`, `swift test --package-path Target`, `swift test --package-path Lookups`, and `swiftc -frontend -parse App/Sources/*.swift` for syntax; the app builds only with Xcode, so on Linux CI is its first build. Where a Swift toolchain is on `PATH` (`swift --version`), run these before pushing; CI is the second check. On Linux with none, unpack the swift.org release tarball for the distro to `/opt/swift` and add `/opt/swift/usr/bin` to `PATH`.
 
