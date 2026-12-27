@@ -128,6 +128,9 @@ final class ScreenshotRun {
                                 range: .fifteenMinutes, screen: screen, mbps: 94))
             }
         }
+        for (name, view) in [("domain-of-address", TargetView.domain), ("email-of-address", .email)] {
+            out.append(Shot(name: "\(name)-dark", demo: .wifi, dark: true, bottom: false, range: .fifteenMinutes, screen: .lookups(view)))
+        }
         out.append(Shot(name: "hops-read-wifi-dark", demo: .wifi, dark: true, bottom: true, range: .fifteenMinutes, hopsRead: 19))
         #endif
         #if os(iOS)
@@ -197,7 +200,7 @@ final class ScreenshotRun {
                              pings: [ProbeResult(at: end - 20, rttMs: 4), ProbeResult(at: end - 4, rttMs: mbps < 8 ? 212 : 9)])
             })
             #if os(iOS)
-            LookupStore.shared.preview()
+            LookupStore.shared.preview(now: Date(timeIntervalSince1970: dashboard.now))
             if let plan = dashboard.plan { ServiceStore.shared.preview(plan.target) }
             #endif
             window?.overrideUserInterfaceStyle = shot.dark ? .dark : .light

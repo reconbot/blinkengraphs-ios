@@ -116,7 +116,8 @@ jobs:
                                 ("checks-isp-loss-dark", "Checks, ISP loss"), ("checks-target-down-dark", "Checks, target down"),
                                 ("checks-target-waiting-light", "Checks, no answer yet"),
                                 ("paused-light", "After a Pause"), ("paused-synthwave-84", "The same, SynthWave '84"),
-                                ("hops-read-wifi-dark", "Hop Traces, one round read")]:
+                                ("hops-read-wifi-dark", "Hop Traces, one round read"),
+                                ("domain-of-address-dark", "Domain, of an address"), ("email-of-address-dark", "Email, of an address")]:
               out.append(f'<td align="center"><img src="{name}.png" width="180"><br><sub>{caption}</sub></td>')
           out += ["</tr></table>", "", "### How the Verdict was reached", "", "<table>"]
           out.append("<tr>" + "".join(f'<td align="center"><img src="steps-{name}.png" width="180"><br><sub>{caption}</sub></td>'

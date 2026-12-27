@@ -7,7 +7,7 @@ func tags(_ record: String) -> [(name: String, value: String)] {
     }
 }
 
-private func trim(_ s: Substring) -> String {
+func trim(_ s: Substring) -> String {
     var s = s
     while s.first?.isWhitespace == true { s.removeFirst() }
     while s.last?.isWhitespace == true { s.removeLast() }

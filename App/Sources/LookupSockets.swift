@@ -4,6 +4,7 @@ import dnssd
 import Foundation
 import Lookups
 import Network
+import Security
 
 /// Sends what `Lookups/` asks for (ADR 0038): the system's resolver, a domain's own name servers,
 /// its registry, and its mail servers. Every call ends by itself within a few seconds.
@@ -12,7 +13,7 @@ enum LookupSockets {
 
     /// `Lookups.Ask` through dnssd, the resolver the rest of the phone uses, with TXT sets read whole
     /// from the domain's own name servers.
-    static let ask: Ask = WholeTexts(ask: { name, type in await Query.run(name, type) }, direct: texts).answer
+    static let ask: Ask = WholeTexts(ask: { name, type in await Query.run(name, type) }, exchange: exchange).answer
 
     private final class Query: @unchecked Sendable {
         /// Every callback, the timeout and the teardown run on it.
@@ -99,9 +100,9 @@ enum LookupSockets {
     }
 
     /// Over TCP, where nothing is cut to fit a datagram.
-    private static let texts: WholeTexts.Direct = { host, name in
+    static let exchange: Exchange = { host, question in
         let id = UInt16.random(in: .min ... .max)
-        guard let query = DNSReply.query(id: id, name: name, type: .txt) else { return nil }
+        guard let query = DNSReply.query(id: id, question) else { return nil }
         return await stream(query, to: host).flatMap { DNSReply($0, id: id) }
     }
 
@@ -169,6 +170,21 @@ enum LookupSockets {
     }
 
     @MainActor private static var servers: RDAPServers?
+    /// By IANA's file name, `ipv4` or `ipv6`.
+    @MainActor private static var networks: [String: RDAPNetworks] = [:]
+
+    /// Who holds a public address.
+    @MainActor static func owner(_ address: String) async -> OwnerReading {
+        let file = address.contains(":") ? "ipv6" : "ipv4"
+        if networks[file] == nil, let list = await get(URL(string: "https://data.iana.org/rdap/\(file).json")!), list.status == 200 {
+            networks[file] = RDAPNetworks(list.body)
+        }
+        guard let list = networks[file] else { return .unanswered }
+        guard let url = list.url(for: address) else { return .unlisted }
+        guard let reply = await get(url) else { return .unanswered }
+        if reply.status == 404 { return .unlisted }
+        return reply.status == 200 ? NetworkOwner(rdap: reply.body).map { .found($0) } ?? .unanswered : .unanswered
+    }
 
     @MainActor private static func rdapServers() async -> RDAPServers? {
         if servers == nil, let list = await get(URL(string: "https://data.iana.org/rdap/dns.json")!), list.status == 200 {
@@ -190,6 +206,86 @@ enum LookupSockets {
             labels.removeFirst()
         }
         return .missing
+    }
+
+    // MARK: Web certificate
+
+    /// What a web server shows for itself, read even where a browser would refuse it. The handshake
+    /// ends there, so no request is sent.
+    static func certificate(_ host: String, port: UInt16) async -> CertificateReading {
+        let start = ContinuousClock.now
+        let queue = DispatchQueue(label: "blinkengraphs.certificate")
+        let tls = NWProtocolTLS.Options()
+        return await withCheckedContinuation { continuation in
+            let once = Once<CertificateReading> { continuation.resume(returning: $0) }
+            sec_protocol_options_set_verify_block(tls.securityProtocolOptions, { handshake, _, decide in
+                // As sent. Asking the trust object for its chain would evaluate it, online and unbounded.
+                nonisolated(unsafe) var chain: [SecCertificate] = []
+                _ = sec_protocol_metadata_access_peer_certificate_chain(handshake) { chain.append(sec_certificate_copy_ref($0).takeRetainedValue()) }
+                let sent = chain
+                decide(false)
+                let took = ms(since: start)
+                @Sendable func answer(fetching: Bool) -> CertificateReading { certificate(sent, host: host, fetching: fetching).map { .found($0, ms: took) } ?? .none }
+                let quick = answer(fetching: false)
+                guard case .found(let c, _) = quick, c.fault == .untrusted else { return once.resume(quick) }
+                // A browser fetches a certificate the server forgot to send. For one nobody vouches for,
+                // that search can take longer than anyone waits.
+                DispatchQueue.global().async { once.resume(answer(fetching: true)) }
+                queue.asyncAfter(deadline: .now() + 3) { once.resume(quick) }
+            }, queue)
+            let connection = NWConnection(host: NWEndpoint.Host(host), port: NWEndpoint.Port(rawValue: port)!, using: NWParameters(tls: tls))
+            connection.stateUpdateHandler = { state in
+                switch state {
+                // A refused connection waits for a better network, which wouldn't change the answer.
+                case .waiting(.posix(.ECONNREFUSED)), .failed(.tls), .failed(.posix(.ECONNRESET)): once.resume(.none)
+                case .waiting(.dns), .failed, .cancelled: once.resume(.unanswered)
+                default: break
+                }
+            }
+            connection.start(queue: queue)
+            // Holds the connection until then, and ends it.
+            queue.asyncAfter(deadline: .now() + 6) {
+                once.resume(.unanswered)
+                connection.cancel()
+            }
+        }
+    }
+
+    /// `fetching`: whether missing certificates may be looked for online.
+    private static func certificate(_ chain: [SecCertificate], host: String, fetching: Bool) -> Certificate? {
+        guard let own = chain.first, let starts = SecCertificateCopyNotValidBeforeDate(own) as Date?,
+              let expires = SecCertificateCopyNotValidAfterDate(own) as Date? else { return nil }
+        func holds(_ name: String?) -> Bool {
+            var trust: SecTrust?
+            SecTrustCreateWithCertificates(chain as CFArray, SecPolicyCreateSSL(true, name as CFString?), &trust)
+            guard let trust else { return false }
+            SecTrustSetNetworkFetchAllowed(trust, fetching)
+            return SecTrustEvaluateWithError(trust, nil)
+        }
+        func summary(_ c: SecCertificate) -> String? { SecCertificateCopySubjectSummary(c) as String? }
+        return Certificate(subject: summary(own) ?? host, issuer: chain.dropFirst().first.flatMap(summary), starts: starts, expires: expires,
+                           trusted: holds(nil), named: holds(host), now: Date())
+    }
+
+    // MARK: Mail policy
+
+    /// Senders follow no redirect to a policy (RFC 8461 section 3.3).
+    private final class NoRedirects: NSObject, URLSessionTaskDelegate {
+        func urlSession(_: URLSession, task _: URLSessionTask, willPerformHTTPRedirection _: HTTPURLResponse, newRequest _: URLRequest) async -> URLRequest? { nil }
+    }
+
+    static func policy(_ url: String) async -> MTASTS.File {
+        do {
+            let (data, response) = try await session.data(for: URLRequest(url: URL(string: url)!), delegate: NoRedirects())
+            let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+            guard status == 200 else { return .failed(.status(status)) }
+            // Section 3.3 suggests this limit.
+            return data.count <= 65_536 ? .text(String(decoding: data, as: UTF8.self)) : .failed(.invalid)
+        } catch let error as URLError where certificateErrors.contains(error.code) {
+            return .failed(.badCertificate)
+        } catch {
+            return .failed(.unreachable)
+        }
     }
 
     // MARK: Mail servers

@@ -1,7 +1,7 @@
 import Foundation
 
 public enum RecordType: UInt16, Sendable, CaseIterable {
-    case a = 1, ns = 2, cname = 5, soa = 6, ptr = 12, mx = 15, txt = 16, aaaa = 28, srv = 33, spf = 99, caa = 257
+    case a = 1, ns = 2, cname = 5, soa = 6, ptr = 12, mx = 15, txt = 16, aaaa = 28, srv = 33, dnskey = 48, spf = 99, caa = 257
 }
 
 public struct Record: Equatable, Sendable {
@@ -14,6 +14,20 @@ public struct Record: Equatable, Sendable {
         case authority(primary: String, serial: UInt32)
         case issuer(tag: String, value: String)
         case service(priority: UInt16, port: UInt16, host: String)
+        /// A DNSSEC key, which only has to be there.
+        case key
+
+        /// As the app shows it.
+        public var shown: String {
+            switch self {
+            case .address(let s), .host(let s), .text(let s): s
+            case .mail(let preference, let host): host.isEmpty ? "Takes no mail" : "\(preference) \(host)"
+            case .authority(let primary, let serial): "\(primary), version \(serial)"
+            case .issuer(let tag, let value): "\(tag) \(value)"
+            case .service(_, let port, let host): "\(host):\(port)"
+            case .key: "DNSSEC key"
+            }
+        }
     }
 
     /// Lowercased, without the root dot.
@@ -39,6 +53,7 @@ public struct Record: Equatable, Sendable {
         case .aaaa: reader.bytes(16).map { .address(Self.ipv6($0)) }
         case .ns, .cname, .ptr: reader.name().map { .host($0) }
         case .mx: reader.u16().flatMap { p in reader.name().map { .mail(preference: p, host: $0) } }
+        case .dnskey: .key
         case .txt, .spf: reader.strings().map { .text($0) }
         case .soa: reader.name().flatMap { primary in
             reader.name().flatMap { _ in reader.u32() }.map { .authority(primary: primary, serial: $0) }
@@ -81,6 +96,8 @@ public struct DNSReply: Equatable, Sendable {
     public let code: UInt8
     /// The server speaks for the zone; one that doesn't is lame.
     public let authoritative: Bool
+    /// A resolver checked its DNSSEC signatures, and they hold.
+    public let authentic: Bool
     /// Cut to fit a datagram: ask again over TCP.
     public let truncated: Bool
     public let answers: [Record]
@@ -94,6 +111,7 @@ public struct DNSReply: Equatable, Sendable {
         code = UInt8(flags & 0xF)
         authoritative = flags & 0x0400 != 0
         truncated = flags & 0x0200 != 0
+        authentic = flags & 0x0020 != 0
         for _ in 0..<questions { guard r.name() != nil, r.bytes(4) != nil else { return nil } }
         var sections: [[Record]] = []
         for count in [answers, authority] {
@@ -117,11 +135,16 @@ public struct DNSReply: Equatable, Sendable {
         self.authority = sections[1]
     }
 
-    /// Nil for a name DNS can't carry. Recursion isn't asked for: the server is to answer for itself.
-    public static func query(id: UInt16, name: String, type: RecordType) -> [UInt8]? {
+    public static func query(id: UInt16, name: String, type: RecordType) -> [UInt8]? { query(id: id, Question(name, type)) }
+
+    /// Nil for a name DNS can't carry.
+    public static func query(id: UInt16, _ question: Question) -> [UInt8]? {
+        let name = question.name, type = question.type
+        // RD, then AD, which asks a resolver to say whether it checked (RFC 6840 section 5.7), and CD.
+        let flags: (UInt8, UInt8) = (question.recursive ? 0x01 : 0, (question.recursive ? 0x20 : 0) | (question.unchecked ? 0x10 : 0))
         let labels = hostName(name).split(separator: ".", omittingEmptySubsequences: false)
         guard labels.allSatisfy({ (1...63).contains($0.utf8.count) }), name.utf8.count <= 253 else { return nil }
-        var out: [UInt8] = [UInt8(id >> 8), UInt8(id & 0xFF), 0, 0, 0, 1, 0, 0, 0, 0, 0, 0]
+        var out: [UInt8] = [UInt8(id >> 8), UInt8(id & 0xFF), flags.0, flags.1, 0, 1, 0, 0, 0, 0, 0, 0]
         for label in labels { out.append(UInt8(label.utf8.count)); out += Array(label.utf8) }
         return out + [0, UInt8(type.rawValue >> 8), UInt8(type.rawValue & 0xFF), 0, 1]
     }
