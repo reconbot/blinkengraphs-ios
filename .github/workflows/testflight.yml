@@ -19,6 +19,7 @@ on:
       - project.yml
       - Config/**
       - App/PrivacyInfo.xcprivacy
+      - App/Blinkengraphs.entitlements
       - App/Assets.xcassets/**
 
 permissions:
@@ -65,8 +66,8 @@ jobs:
           HOMEBREW_NO_AUTO_UPDATE: "1"
       - run: xcodegen generate
       # Unsigned: a signed archive needs a development certificate, and a fresh runner would make a
-      # new one each run until Apple's limit. The export signs instead. It can do so only while the
-      # app has no entitlements, which an unsigned archive drops.
+      # new one each run until Apple's limit. The export signs instead, with the entitlements of the
+      # archive's signature, so the iOS app gets an ad hoc one that carries them (ADR 0040).
       - name: Archive
         env:
           PLATFORM: ${{ matrix.platform }}
@@ -79,6 +80,10 @@ jobs:
             CURRENT_PROJECT_VERSION="$build" \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY=""
           app="$RUNNER_TEMP/Blinkengraphs.xcarchive/Products/Applications/Blinkengraphs.app"
+          if [ "$PLATFORM" = iOS ]; then
+            codesign --force --sign - --entitlements App/Blinkengraphs.entitlements "$app"
+            codesign -d --entitlements - --xml "$app" | grep -q com.apple.developer.networking.wifi-info
+          fi
           plutil -p "$app/Info.plist"
           plutil -lint "$app/PrivacyInfo.xcprivacy"
           # upload-artifact drops symlinks and file modes; tar keeps them.

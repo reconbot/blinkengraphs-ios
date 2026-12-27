@@ -43,7 +43,7 @@ Cloudflare handles what it receives under its own policies: https://www.cloudfla
 - On Apple TV, a history of results for up to a year: the hosts checked, times, latency, loss, faults found, and which connection was in use, identified by its type, and your router's local address. On iPhone and iPad, results are held in memory only and are gone when the app closes.
 - The last five crash and hang reports from iOS for the version you have, on iPhone and iPad.
 
-The app shows your public IP address and does not save it. It does not ask for your location, contacts, photos, camera or microphone. If you back up your device, the backup may include the app's data.
+The app shows your public IP address and does not save it. On iPhone and iPad it can show your Wi-Fi network's name. iOS allows that only with your permission for precise location, which the app asks for when you tap "Show the network's name"; it does not read your location, and the name is not saved, sent or put in a report. It does not ask for your contacts, photos, camera or microphone. If you back up your device, the backup may include the app's data.
 
 ## What you choose to share
 
