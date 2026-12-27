@@ -44,6 +44,8 @@ struct Dashboard: Sendable {
     var plan: TargetPlan?
     var reading: TargetReading?
     var targetShown = TargetJudge.Shown.network
+    /// The Wi-Fi network's name, while the checks go out on it and the person lets the app know it.
+    var wifiName: String?
     /// The addresses its checks are sent to now.
     var targetAddresses: Set<String> = []
 

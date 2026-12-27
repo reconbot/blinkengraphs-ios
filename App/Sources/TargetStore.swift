@@ -143,10 +143,11 @@ extension Dashboard {
 
     /// How the network is reached, for a person: "Wi-Fi", "Cellular".
     var connectionKind: String {
-        if let via = plan?.options.via, via != "auto" { return via }
+        let named = wifiName.map { " · \($0)" } ?? ""
+        if let via = plan?.options.via, via != "auto" { return via + named }
         guard path.satisfied else { return "No connection" }
         // The first past the tunnel is what carries it.
-        guard path.vpn else { return path.link.displayName }
+        guard path.vpn else { return path.link.displayName + named }
         return path.shownInterfaces.first { $0 != "VPN" }.map { "\($0), through a VPN" } ?? "VPN"
     }
 

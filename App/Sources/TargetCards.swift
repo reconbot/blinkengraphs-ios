@@ -204,7 +204,7 @@ struct PathColumn: View {
         var stats = lead?.stats ?? ProbeStats(loss: 0, rttMs: nil, baselineMs: nil, jitterMs: nil)
         if dashboard.targetShown != .network { stats.loss = 0 }
         let line = PathLine(gateway: gateway, target: stats, label: plan.target.name, hops: hops)
-        var out = [Stop(name: Platform.deviceName, detail: auto ? dashboard.path.addresses.first ?? "" : "",
+        var out = [Stop(name: Platform.deviceName, detail: [dashboard.wifiName, auto ? dashboard.path.addresses.first : nil].compactMap { $0 }.joined(separator: " · "),
                         value: dashboard.connectionName ?? "Offline", color: palette.severity(up ? .ok : .crit))]
         let address = auto ? dashboard.path.gateway : dashboard.adapters[plan.options.via]?.gateway
         let router = address.map { dashboard.hopNames[$0] ?? $0 } ?? ""
@@ -364,11 +364,15 @@ struct AddressCard: View {
 
     var body: some View {
         Card(title: "Public Address", accent: palette.color("color.section.upload")) {
-            Text(dashboard.connectionKind).font(.caption).foregroundStyle(palette.textWeak)
+            Text(dashboard.connectionKind).font(.caption).foregroundStyle(palette.textWeak).lineLimit(1).truncationMode(.middle)
         } content: {
             VStack(alignment: .leading, spacing: 10) {
                 row("IPv4", dashboard.publicAddress(.ipv4))
                 row("IPv6", dashboard.publicAddress(.ipv6))
+                if dashboard.live, dashboard.connectionKind == LinkKind.wifi.rawValue, WiFiName.shared.canAsk {
+                    Button("Show the network's name", systemImage: "wifi") { WiFiName.shared.ask() }.font(.subheadline).frame(minHeight: 44)
+                    Text("iOS asks for your precise location first. The app doesn't read it.").font(.caption).foregroundStyle(palette.textWeak)
+                }
             }
         }
     }

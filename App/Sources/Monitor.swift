@@ -32,6 +32,9 @@ final class Monitor {
                          layout: layout, live: true, captivePortal: snapshot.captivePortal,
                          publicAddress: snapshot.publicAddress, links: snapshot.links,
                          adapters: Dictionary(uniqueKeysWithValues: engine.linkPaths.map { ($0.key.rawValue, $0.value.link) }))
+        #if os(iOS)
+        if path.satisfied, (plan.options.via == "auto" ? path.link.kindName : plan.options.via) == LinkKind.wifi.rawValue { dashboard.wifiName = WiFiName.shared.name }
+        #endif
         let elapsed = ContinuousClock.now - launched
         dashboard.targetAddresses = Set(plan.items.compactMap { engine.address(of: $0.probe) })
         dashboard.measure(plan, on: engine.route.link, judge: &judge, clock: elapsed / .seconds(1))
@@ -142,6 +145,9 @@ final class Monitor {
 
     private func apply(_ state: PathState) {
         path = state
+        #if os(iOS)
+        WiFiName.shared.refresh()
+        #endif
         engine.apply(state.route)
     }
 }
