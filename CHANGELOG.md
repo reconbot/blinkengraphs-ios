@@ -1,5 +1,22 @@
 # Changelog
 
+## [5.3.0](https://github.com/reconbot/blinkengraphs-ios/compare/v5.2.0...v5.3.0) (2026-12-27)
+
+
+### Features
+
+* a Services view finds what runs on a host's common ports ([#128](https://github.com/reconbot/blinkengraphs-ios/issues/128)) ([2532fcc](https://github.com/reconbot/blinkengraphs-ios/commit/2532fccfa178a4d134f1c7b67800b6eeb5ba30ba))
+* check all of an SPF record against RFC 7208 ([#126](https://github.com/reconbot/blinkengraphs-ios/issues/126)) ([f6dd8db](https://github.com/reconbot/blinkengraphs-ios/commit/f6dd8db399120d2abe9d6f9b6e4bb49e6a34f493))
+* judge the internet by two hosts, never the target ([#120](https://github.com/reconbot/blinkengraphs-ios/issues/120)) ([de2c224](https://github.com/reconbot/blinkengraphs-ios/commit/de2c22441eb38dddd6fcfa4f8c1859ea60375d2f))
+* show the Wi-Fi network's name when asked for ([#125](https://github.com/reconbot/blinkengraphs-ios/issues/125)) ([e2dbbb2](https://github.com/reconbot/blinkengraphs-ios/commit/e2dbbb25b370a55ec3b29ba2bc4faf624b57e75e))
+* web certificate, mail encryption policy, DNS spread, DNSSEC and network owner ([#127](https://github.com/reconbot/blinkengraphs-ios/issues/127)) ([9c4a962](https://github.com/reconbot/blinkengraphs-ios/commit/9c4a962e24bb498e1287f73e5c4cee7ccda8e685))
+
+
+### Bug Fixes
+
+* loss on the local network is not blamed on the ISP ([#122](https://github.com/reconbot/blinkengraphs-ios/issues/122)) ([4fb90c1](https://github.com/reconbot/blinkengraphs-ios/commit/4fb90c1428f31a8f59441da0c0637528f9d58b3b))
+* the mail test no longer crashes, and target search, speed test and Debug reworked ([#124](https://github.com/reconbot/blinkengraphs-ios/issues/124)) ([e316ee0](https://github.com/reconbot/blinkengraphs-ios/commit/e316ee07cf757824e21c289e223ceb5cddd2ed44))
+
 ## [5.2.0](https://github.com/reconbot/blinkengraphs-ios/compare/v5.1.0...v5.2.0) (2026-12-26)
 
 
