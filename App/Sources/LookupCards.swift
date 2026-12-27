@@ -4,24 +4,25 @@ import Lookups
 import SwiftUI
 import Target
 
-/// The three questions the screen answers about one target (ADR 0038).
+/// The questions the screen answers about one target (ADR 0038, 0041).
 enum TargetView: String, CaseIterable, Identifiable {
-    case connection = "Connection", domain = "Domain", email = "Email"
+    case connection = "Connection", domain = "Domain", email = "Email", services = "Services"
     var id: Self { self }
 }
 
 // MARK: - Shared rows
 
 /// A lookup view's answer, in the Verdict's shape.
-private struct LookupHeadline: View {
+struct LookupHeadline: View {
     /// Nil while asking.
     let headline: Headline?
+    var waiting = "Looking up…"
     @Environment(\.palette) private var palette
 
     var body: some View {
         let tint = headline.map { $0.level.color(palette) } ?? palette.textWeak
         VStack(alignment: .leading, spacing: 3) {
-            Text(headline?.title ?? "Looking up…")
+            Text(headline?.title ?? waiting)
                 .font(.system(.title2, design: palette.design, weight: .bold))
                 .foregroundStyle(headline == nil || headline?.level == .unknown ? palette.text : tint)
             if let note = headline?.note { Text(note).font(.subheadline).foregroundStyle(palette.text) }
@@ -77,7 +78,7 @@ private struct CheckRow: View {
 }
 
 /// A name and its value, or several under one name. Long presses copy the text.
-private struct FactRow: View {
+struct FactRow: View {
     let name: String
     let values: [String]
     @Environment(\.palette) private var palette

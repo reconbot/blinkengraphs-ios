@@ -113,6 +113,7 @@ struct SettingsView: View {
                         .disabled(probes.isEmpty && TargetStore.shared.isDefault)
                         #else
                         Link("Privacy Policy", destination: PrivacyPolicy.url)
+                        NavigationLink("Licenses") { LicensesView() }
                         Button("Reset target, recents and Advanced", role: .destructive) { TargetStore.shared.reset() }
                             .disabled(TargetStore.shared.isDefault)
                         #endif

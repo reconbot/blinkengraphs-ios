@@ -52,6 +52,7 @@ struct DashboardView: View {
                     switch view {
                     case .domain: DomainView(target: plan.target, live: dashboard.live, now: Date(timeIntervalSince1970: dashboard.now))
                     case .email: EmailView(target: plan.target, live: dashboard.live)
+                    case .services: ServicesView(target: plan.target, address: address(plan.target))
                     case .connection:
                         AdvancedPanel(plan: plan, adapters: Set(dashboard.adapters.keys), reading: dashboard.reading, open: advancedOpen,
                                       change: store.set)
@@ -94,7 +95,7 @@ struct DashboardView: View {
         }
         .defaultScrollAnchor(anchorBottom ? .bottom : UnitPoint(x: 0.5, y: scrolled ?? 0))
         .scrollDismissesKeyboard(.immediately)
-        .refreshable { await LookupStore.shared.reload(view, plan.target) }
+        .refreshable { await LookupStore.shared.reload(view, plan.target, address: address(plan.target)) }
         // With no title bar, the cards would scroll through the clock.
         .safeAreaInset(edge: .top, spacing: 0) {
             Color.clear.frame(height: 0).background(palette.background.ignoresSafeArea(edges: .top))
@@ -113,6 +114,9 @@ struct DashboardView: View {
         VerdictHeadline(dashboard: dashboard, signIn: SpecResources.defaults.probeConfig.diagnostics.signInURL)
         PathColumn(dashboard: dashboard)
     }
+
+    /// Where to connect for the target; the router is known by its address on this network.
+    private func address(_ target: PingTarget) -> String? { target == .router ? dashboard.path.gateway : target.host }
 
     private var settingsButton: some View {
         Button { showingSettings = true } label: {

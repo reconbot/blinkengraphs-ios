@@ -35,7 +35,7 @@ final class ScreenshotRun {
         case typing(String), advanced
         /// Scrolled to the checks and the connection, between the other shots' top and bottom.
         case checks
-        /// The target's Domain and Email views, with made-up answers.
+        /// The target's Domain, Email and Services views, with made-up answers.
         case lookups(TargetView)
         /// Scrolled to the target's addresses and the speed test.
         case address
@@ -122,7 +122,8 @@ final class ScreenshotRun {
         }
         for dark in [false, true] {
             for (name, screen, bottom) in [("domain", Screen.lookups(.domain), false), ("domain", .lookups(.domain), true),
-                                           ("email", .lookups(.email), false), ("email", .lookups(.email), true), ("address", .address, false)] {
+                                           ("email", .lookups(.email), false), ("email", .lookups(.email), true), ("address", .address, false),
+                                           ("services", .lookups(.services), false)] {
                 out.append(Shot(name: "\(name)-\(dark ? "dark" : "light")\(bottom ? "-bottom" : "")", demo: .targetDown, dark: dark, bottom: bottom,
                                 range: .fifteenMinutes, screen: screen, mbps: 94))
             }
@@ -197,6 +198,7 @@ final class ScreenshotRun {
             })
             #if os(iOS)
             LookupStore.shared.preview()
+            if let plan = dashboard.plan { ServiceStore.shared.preview(plan.target) }
             #endif
             window?.overrideUserInterfaceStyle = shot.dark ? .dark : .light
             #if os(tvOS)

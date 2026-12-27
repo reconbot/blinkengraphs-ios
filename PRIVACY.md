@@ -28,6 +28,8 @@ When you open Domain or Email on iPhone and iPad, the app looks up the domain of
 - The domain's mail servers, and the server its people send mail through, get a connection that ends before any password or message. For a domain that uses Microsoft's or Google's mail, that server is Microsoft's or Google's.
 - If none of the mail servers answers, a Cloudflare mail server (route1.mx.cloudflare.net) is tried, to tell whether your network blocks mail.
 
+When you press Find services in the Services view on iPhone and iPad, the app tries about 40 common ports on the host you typed and asks what answers to identify itself. It sends no name or password. The host's owner can see the attempts and the IP address they came from.
+
 The results are held in memory only.
 
 If you press Test speed on iPhone, iPad or Apple TV, the app downloads up to 200 MB from Cloudflare (speed.cloudflare.com) and uploads up to 100 MB of zeros to it, to measure your connection. It sends no result anywhere.

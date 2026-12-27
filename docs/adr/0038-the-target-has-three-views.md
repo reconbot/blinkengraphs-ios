@@ -1,6 +1,6 @@
 # 38. The target has three views: Connection, Domain and Email
 
-**Status:** accepted; builds on [ADR 0035](0035-one-target-on-iphone.md). iPhone and iPad only.
+**Status:** accepted; builds on [ADR 0035](0035-one-target-on-iphone.md). iPhone and iPad only. [ADR 0041](0041-services-on-common-ports.md) adds a fourth, Services.
 
 The owner wanted diagnostics about the target itself, not the way to it, with [MXToolbox](https://mxtoolbox.com) as the model: forward and reverse DNS, registration, name servers, SPF, DMARC, DKIM, the mail servers and a speed test.
 

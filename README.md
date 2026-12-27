@@ -8,7 +8,7 @@
 
 Type a site or an address, or leave it on Cloudflare. blinkengraphs checks it every second, checks your router and provider beside it, and says in plain words where the connection is failing.
 
-The same box looks up the site's domain and email: registration, name servers, DNS records with every TXT record, SPF, DMARC, DKIM, and whether its mail servers answer.
+The same box looks up the site's domain and email: registration, name servers, DNS records with every TXT record, SPF, DMARC, DKIM, and whether its mail servers answer. **Services** tries common ports and names the software behind the open ones.
 
 <p align="center">
   <img align="top" src="https://raw.githubusercontent.com/reconbot/blinkengraphs-ios/ci-screenshots/main/isp-loss-dark-top.png" width="230" alt="An ISP problem, with the path from iPhone to Cloudflare colored by loss">
@@ -46,6 +46,7 @@ Details holds everything measured on the network the TV is on, Ethernet or Wi-Fi
 - **Verdict:** names the fault, following the spec's rules: LAN or Wi-Fi, ISP, IPv4 or IPv6 broken, DNS, ping filtering, a VPN or its exit, a captive portal, or no network at all. When your network is fine and the target isn't, it says so. Tap it for every step it checked, in order, and what each one read.
 - **Path:** your phone, your router, your provider and the target, each with its latency and loss.
 - **Checks:** ping and HTTPS over IPv4 and IPv6, DNS, and a TCP port if you give one, on one graph of the last 5 minutes that scrolls back through 15. A check that has never answered says "no answer yet" and keeps trying; it counts only once it has answered.
+- **Services:** a button tries 40 common ports on the target, such as web, mail, SSH, file sharing and databases, and names what answers: "OpenSSH 9.6p1", "Proxmox Virtual Environment". It warns about Telnet, and about a Redis or MQTT server that needs no password ([ADR 0041](docs/adr/0041-services-on-common-ports.md)).
 - **Advanced:** which connection to use (automatic, Wi-Fi or cellular), how often to check, the IP version, and which checks run.
 - **Public Address:** Wi-Fi or cellular, and the IPv4 and IPv6 addresses the internet sees. If one is missing, it says whether the network doesn't support it or the lookup failed. A DNS and an HTTPS lookup are compared, and you are told when they disagree.
 - **Hop Trace:** mtr-style, to the target, with router names, a latency graph per hop that shows where a spike began, and each run of silent hops folded into one line.
@@ -135,9 +136,10 @@ scripts/kit-vectors.sh
 | `defaults.override.json` | This platform's overrides of the spec's shared defaults |
 | `App/` | The SwiftUI app: probing and UI |
 | `Target/` | The target, its checks and its part in the Verdict, and Apple TV's answer, tested on Linux |
+| `Lookups/` | What DNS, registration, mail and service replies mean, tested on Linux |
 | `project.yml` | XcodeGen project spec; the `.xcodeproj` is generated |
 | `docs/adr/` | Decisions |
 
 ## License
 
-[MIT](LICENSE)
+[MIT](LICENSE). Service names come from [Recog](https://github.com/rapid7/recog), under its [BSD license](Lookups/Sources/Lookups/Resources/recog-license.txt).
