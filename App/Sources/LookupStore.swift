@@ -49,6 +49,18 @@ final class LookupStore {
         var dnssec: DNSSEC?
         /// What public resolvers say; empty when the name servers didn't.
         var spread: [Spread]?
+        var backers = Backers()
+
+        /// The companies behind it; each nil while asking.
+        struct Backers: Equatable {
+            /// Empty when the name has none.
+            var addresses: [String]?
+            /// Of the first address.
+            var owner: OwnerReading?
+            var web: WebHost?
+            var route: MailRoute?
+            var mail: MailHost?
+        }
 
         struct Row: Equatable { var type: RecordType; var answer: DNSAnswer }
     }
@@ -230,7 +242,40 @@ final class LookupStore {
             let d = await DNSSEC.read(name, exchange: LookupSockets.exchange)
             set { $0.dnssec = d }
         }
-        for t in [registration, servers, records, texts, certificate, own, dnssec] { await t.value }
+        let web = Task {
+            async let v4 = ask(host, .a)
+            async let v6 = ask(host, .aaaa)
+            async let headers = LookupSockets.headers(host, port: port)
+            let forward = await Forward(host, v4.records + v6.records)
+            set { $0.backers.addresses = forward.addresses }
+            guard let first = forward.addresses.first else { return }
+            let owner = await LookupSockets.owner(first)
+            set { $0.backers.owner = owner }
+            let network: NetworkOwner? = if case .found(let o) = owner { o } else { nil }
+            let found = await WebHost(chain: forward.chain, headers: headers, owner: network)
+            set { $0.backers.web = found }
+        }
+        let mail = Task {
+            var name = name
+            var route = await MailRoute.read(name, ask: ask)
+            // `www` can be a zone of its own, with the mail at the domain above it.
+            if route == .itself, let dot = name.firstIndex(of: "."), case .zone(let above) = await Zone.find(String(name[name.index(after: dot)...]), ask: ask) {
+                let higher = await MailRoute.read(above, ask: ask)
+                if case .servers = higher { (name, route) = (above, higher) }
+            }
+            guard case .servers(let s) = route else {
+                let none = route
+                return set { $0.backers.route = none }
+            }
+            let settled = route
+            let domain = name
+            async let texts = ask(domain, .txt)
+            async let discover = ask("autodiscover.\(domain)", .cname)
+            let leads = await discover.records.lazy.compactMap { if case .host(let h) = $0.value { h } else { nil } }.first
+            let host = await MailHost(servers: s.map(\.host), zone: domain, spf: texts.texts.first { $0.lowercased().hasPrefix("v=spf1 ") }, autodiscover: leads)
+            set { $0.backers.route = settled; $0.backers.mail = host }
+        }
+        for t in [registration, servers, records, texts, certificate, own, dnssec, web, mail] { await t.value }
     }
 
     func loadEmail(_ host: String, again: Bool = false) async {
@@ -370,6 +415,11 @@ final class LookupStore {
             spread: [.init(resolver: PublicResolver.all[0], outcome: .same),
                      .init(resolver: PublicResolver.all[1], outcome: .different([
                          .init(type: .a, resolver: ["shops-old.cdn.example.net"], servers: ["shops.cdn.example.net"], ttl: 240)]))])
+        domain?.backers = Domain.Backers(
+            addresses: ["192.0.2.10", "192.0.2.11"], owner: .found(owner),
+            web: WebHost(chain: ["shop.example.com", "shops.myshopify.com"], headers: ["cf-ray": "a704db1bf93d0aa9-IAD"], owner: nil),
+            route: .servers([]),
+            mail: MailHost(servers: ["mxa-00000001.gslb.pphosted.com"], zone: "example.com", spf: spf, autodiscover: nil))
         place = Place(reverse: "one.one.one.one", owner: .found(owner), certificate: certificate("one.one.one.one"))
         mail = Mail(reading: .refused, blocked: false)
         let smtp = SendingServer(host: "smtp.example.com", port: 465, security: .tls, source: .published)

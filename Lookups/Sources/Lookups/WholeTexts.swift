@@ -6,16 +6,40 @@ public struct WholeTexts: Sendable {
 
     private let ask: Ask
     private let exchange: Exchange
+    /// How long the resolver may lag behind the name servers. Some drop a long set, and the system
+    /// then says nothing for as long as it is given.
+    private let patience: Duration
 
-    public init(ask: @escaping Ask, exchange: @escaping Exchange) { self.ask = ask; self.exchange = exchange }
+    public init(ask: @escaping Ask, patience: Duration = .seconds(1), exchange: @escaping Exchange) {
+        self.ask = ask; self.patience = patience; self.exchange = exchange
+    }
 
     /// Everything but a TXT question goes to the system's resolver alone.
     public func answer(_ name: String, _ type: RecordType) async -> DNSAnswer {
         guard type == .txt, !Self.holdsOneRecord(name) else { return await ask(name, type) }
-        async let system = ask(name, .txt)
-        async let whole = authoritative(name)
-        return Self.choose(system: await system, whole: await whole)
+        // Tasks of their own, since a system lookup can't be cancelled and a task group would wait for it.
+        let (events, sender) = AsyncStream.makeStream(of: Event.self)
+        Task { sender.yield(.system(await ask(name, .txt))) }
+        Task {
+            let whole = await authoritative(name)
+            sender.yield(.whole(whole))
+            guard whole?.isEmpty == false else { return }
+            try? await Task.sleep(for: patience)
+            sender.yield(.late)
+        }
+        var system: DNSAnswer?, whole: [Record]??
+        for await event in events {
+            switch event {
+            case .system(let s): system = s
+            case .whole(let w): whole = w
+            case .late: system = system ?? .failed
+            }
+            if let system, let whole { return Self.choose(system: system, whole: whole) }
+        }
+        return .failed
     }
+
+    private enum Event { case system(DNSAnswer), whole([Record]?), late }
 
     /// These names hold one record each, and most DKIM names tried are guesses.
     static func holdsOneRecord(_ name: String) -> Bool {
