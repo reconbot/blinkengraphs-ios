@@ -12,54 +12,68 @@ enum PrivacyPolicy {
 struct PrivacyPolicyView: View {
     @Environment(\.palette) private var palette
 
-    private struct Paragraph: Identifiable {
-        let id: Int
-        let text: String
-        let isHeading: Bool
-    }
-
-    private let paragraphs: [Paragraph] = {
+    private static let text: String = {
         let file = Bundle.main.url(forResource: "PRIVACY", withExtension: "md")
-        let text = file.flatMap { try? String(contentsOf: $0, encoding: .utf8) } ?? PrivacyPolicy.url.absoluteString
-        // The "# " title is the screen's own title.
-        let lines = text.split(separator: "\n").filter { !$0.hasPrefix("# ") }
-        return lines.enumerated().map { i, line in
-            if line.hasPrefix("## ") { return Paragraph(id: i, text: String(line.dropFirst(3)), isHeading: true) }
-            if line.hasPrefix("- ") { return Paragraph(id: i, text: "• " + line.dropFirst(2), isHeading: false) }
-            return Paragraph(id: i, text: String(line), isHeading: false)
-        }
+        return file.flatMap { try? String(contentsOf: $0, encoding: .utf8) } ?? PrivacyPolicy.url.absoluteString
     }()
 
     var body: some View {
-        ScrollView {
-            LazyVStack(alignment: .leading, spacing: 8) {
-                ForEach(paragraphs) { PolicyParagraph(text: $0.text, isHeading: $0.isHeading) }
-            }
+        ScrollingText(text: styled)
             .frame(maxWidth: 1300)
             .frame(maxWidth: .infinity)
-            .padding(.vertical, 40)
+            .background(palette.background.ignoresSafeArea())
+            .navigationTitle("Privacy Policy")
+    }
+
+    private var styled: NSAttributedString {
+        let out = NSMutableAttributedString()
+        // The "# " title is the screen's own title.
+        for line in Self.text.split(separator: "\n") where !line.hasPrefix("# ") {
+            let heading = line.hasPrefix("## "), item = line.hasPrefix("- ")
+            let style = NSMutableParagraphStyle()
+            style.paragraphSpacing = 20
+            style.paragraphSpacingBefore = heading ? 24 : 0
+            style.headIndent = item ? 28 : 0
+            style.tabStops = [NSTextTab(textAlignment: .left, location: 28)]
+            out.append(NSAttributedString(string: (heading ? String(line.dropFirst(3)) : item ? "•\t\(line.dropFirst(2))" : String(line)) + "\n", attributes: [
+                .font: UIFont.preferredFont(forTextStyle: heading ? .headline : .body),
+                .foregroundColor: UIColor(palette.text),
+                .paragraphStyle: style,
+            ]))
         }
-        .background(palette.background.ignoresSafeArea())
-        .navigationTitle("Privacy Policy")
+        return out
     }
 }
 
-/// Focusable, because the remote scrolls only by moving focus.
-private struct PolicyParagraph: View {
-    let text: String
-    let isHeading: Bool
-    @FocusState private var focused: Bool
-    @Environment(\.palette) private var palette
+/// Text that the remote scrolls as one page. A SwiftUI ScrollView on tvOS moves only from one thing
+/// that takes focus to the next; a text view scrolls under a swipe once its pan takes the remote's touches.
+private struct ScrollingText: UIViewRepresentable {
+    let text: NSAttributedString
 
-    var body: some View {
-        Text(text)
-            .font(isHeading ? .headline : .body)
-            .foregroundStyle(palette.text)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(16)
-            .background(RoundedRectangle(cornerRadius: 12).fill(palette.card).opacity(focused ? 1 : 0))
-            .focusable()
-            .focused($focused)
+    func makeUIView(context: Context) -> UITextView {
+        let view = PagedTextView()
+        view.backgroundColor = .clear
+        // Without it a text view on tvOS doesn't take focus.
+        view.isSelectable = true
+        view.panGestureRecognizer.allowedTouchTypes = [NSNumber(value: UITouch.TouchType.indirect.rawValue)]
+        view.textContainerInset = UIEdgeInsets(top: 40, left: 0, bottom: 80, right: 0)
+        return view
+    }
+
+    func updateUIView(_ view: UITextView, context: Context) {
+        // Setting it again would lose the place.
+        if view.attributedText != text { view.attributedText = text }
+    }
+
+    /// A press on the ring's top or bottom, or an older remote's arrow, moves most of a screen.
+    private final class PagedTextView: UITextView {
+        override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
+            let down = presses.contains { $0.type == .downArrow }
+            guard down || presses.contains(where: { $0.type == .upArrow }) else { return super.pressesBegan(presses, with: event) }
+            let top = -adjustedContentInset.top, bottom = max(top, contentSize.height + adjustedContentInset.bottom - bounds.height)
+            let y = contentOffset.y + (down ? 0.7 : -0.7) * bounds.height
+            setContentOffset(CGPoint(x: contentOffset.x, y: min(max(y, top), bottom)), animated: true)
+        }
     }
 }
 #endif

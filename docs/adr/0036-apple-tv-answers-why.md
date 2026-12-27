@@ -1,6 +1,6 @@
 # 36. Apple TV opens on why the internet isn't working
 
-**Status:** accepted; it replaces the first screen of [ADR 0023](0023-apple-tv-in-this-repo.md), which becomes Details. Builds on [ADR 0035](0035-one-target-on-iphone.md).
+**Status:** accepted; it replaces the first screen of [ADR 0023](0023-apple-tv-in-this-repo.md), which becomes Details. [ADR 0042](0042-apple-tv-one-page-one-target.md) replaces Details, the 15 minutes and the person's own Probes. Builds on [ADR 0035](0035-one-target-on-iphone.md).
 
 The owner's case: a streaming app misbehaved, the children were upset, and the Wi-Fi was the suspect. The dashboard answered in the Verdict's terms, "Gateway OK, icmp://[2606:4700:4700::1111] losing 28%", to a room that wanted to know whose fault it was and what to do.
 

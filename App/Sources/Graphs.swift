@@ -2,35 +2,16 @@ import BlinkengraphsCore
 import SwiftUI
 import Target
 
-extension GraphRange {
-    /// Gridlines, counted back from now: the step of the shortest fixed range that covers `span`.
-    static func axisStep(span: Double) -> Double {
-        switch span {
-        case ...60: 20
-        case ...900: 300
-        case ...3600: 900
-        case ...86_400: 21_600
-        default: 86_400 * max(1, (span / 86_400 / 7).rounded(.up))
-        }
-    }
-}
-
-/// One graphed Probe's line (ProbeLayout), drawn from one source per range
-/// (spec rules/history.md, "Graph ranges").
+/// One Probe's line (spec rules/history.md, "Drawing").
 struct Series: Identifiable {
     var probe: Probe
     var color: Color
-    /// The legend's name: the Probe's label, or in Compare the label and its Link
-    /// ("Cloudflare IPv4 · Wi-Fi").
     var label: String
-    var link: BlinkengraphsCore.Link
     /// One per bucket with results or Paused, oldest first; a point's time is its bucket's start.
     var points: [GraphPoint]
     /// The graphs' right edge, which moves every refresh; buckets don't.
     var now: Double
     var span: Double
-    /// The range, by name: `span` of All grows with the clock.
-    var zoom: String
     var id: String { label }
 
     /// A point's time against `now`: negative seconds, sliding left as time passes.
@@ -52,66 +33,37 @@ struct Series: Identifiable {
         return runs
     }
 
-    /// Over the whole range, for the legend, in the chosen aggregate.
-    var summary: Double?
-    var aggregate: Aggregate
-    /// Nil with no result in the range: that is not 0%.
-    var loss: Double?
-
-    /// The span every series of `range` shares, so All lines up across Probes: from the
-    /// oldest A3 Row to now, at least a day.
-    static func span(_ d: Dashboard, range: GraphRange) -> Double {
-        if let span = range.span { return Double(span) }
-        let oldest = d.history?.oldestDay.map(Double.init) ?? d.now
-        return max(86_400, d.now - oldest)
+    /// The target's checks (ProbeLayout), over the last 15 minutes.
+    static func all(_ d: Dashboard, palette: Palette) -> [Series] {
+        d.layout.graphed.compactMap { line(d, $0.probe, color: palette.series($0.slot), label: $0.name, range: .fifteenMinutes) }
     }
 
-    /// One line per graphed Probe on `link` (the default-route Link when nil); with `compare`,
-    /// the first internet Probe on every measured Link instead, one color per Link (ADR 0014).
-    static func all(_ d: Dashboard, range: GraphRange, palette: Palette, aggregate: Aggregate,
-                    link: BlinkengraphsCore.Link? = nil, compare: Bool = false) -> [Series] {
-        guard let history = d.history else { return [] }
-        let span = span(d, range: range), now = Int(d.now.rounded(.down))
-        // `keep`: a graphed Probe keeps its legend row before its first result, so rows don't pop
-        // in one by one after a launch.
-        func line(_ probe: Probe, on link: BlinkengraphsCore.Link, color: Color, label: String, keep: Bool = false) -> Series? {
-            let source = history.source(HistoryKey(link: link, probe: probe))
-            let points = Graph.points(range, now: now, source: source, aggregate: aggregate)
-            guard keep || points.contains(where: { $0.state != .paused }) else { return nil }
-            let summary = Graph.summary(range, now: now, source: source, aggregate: aggregate)
-            return Series(probe: probe, color: color, label: label, link: link, points: points,
-                          now: d.now, span: span, zoom: range.rawValue, summary: summary.value, aggregate: aggregate, 
-                          loss: summary.value == nil && summary.loss == 0 ? nil : summary.loss)
-        }
-        if compare {
-            guard let primary = d.primary else { return [] }
-            let links = d.links.isEmpty ? [d.path.link] : d.links.map(\.link)
-            return links.compactMap { l in
-                line(primary.probe, on: l, color: palette.color(l.colorToken), label: "\(primary.name) · \(l.displayName)")
-            }
-        }
-        let link = link ?? d.path.link
-        let graphed = d.layout.graphed
-        return graphed.compactMap { entry in
-            // One set to an adapter has History on that Link alone; another Link's chart leaves it out.
-            let own = entry.probe.via.flatMap { d.adapters[$0] }
-            if let own, own != link, link != d.path.link { return nil }
-            // Two Probes of one host share its label; what they send tells them apart.
-            let shared = graphed.filter { $0.label == entry.label }.count > 1
-            return line(entry.probe, on: own ?? link, color: palette.series(entry.slot),
-                        label: shared ? "\(entry.name) · \(entry.kind)" : entry.name, keep: d.live)
-        }
-    }
-
-    /// `probe`'s last minute on the Link it is measured on, for a small graph; nil with no result in it.
-    static func lastMinute(_ d: Dashboard, of probe: Probe, color: Color) -> Series? {
-        let link = probe.via.flatMap { d.adapters[$0] } ?? d.path.link, range = GraphRange.oneMinute
-        guard let history = d.history else { return nil }
+    /// One Probe's line on the Link it is measured on; nil until something has answered.
+    private static func line(_ d: Dashboard, _ probe: Probe, color: Color, label: String, range: GraphRange) -> Series? {
+        let link = probe.via.flatMap { d.adapters[$0] } ?? d.path.link
+        guard let history = d.history, let span = range.span else { return nil }
         let points = Graph.points(range, now: Int(d.now.rounded(.down)), source: history.source(HistoryKey(link: link, probe: probe)),
                                   aggregate: .p95)
         guard points.contains(where: { $0.value != nil }) else { return nil }
-        return Series(probe: probe, color: color, label: probe.url, link: link, points: points, now: d.now,
-                      span: span(d, range: range), zoom: range.rawValue, aggregate: .p95)
+        return Series(probe: probe, color: color, label: label, points: points, now: d.now, span: Double(span))
+    }
+
+    #if os(tvOS)
+    /// Two lines tell where the trouble is: the way to the router, and all the way to the target.
+    static func nearAndFar(_ d: Dashboard, seconds: Double, palette: Palette) -> [Series] {
+        let router = d.layout.entries.first { $0.role == .gateway }?.probe
+        let far = d.reading?.lead?.item.probe
+        return [router.map { ($0, "Router", 1) }, far == router ? nil : far.map { ($0, d.plan?.target.name ?? "", 0) }]
+            .compactMap { $0 }
+            .compactMap { probe, label, slot in
+                line(d, probe, color: palette.series(slot), label: label, range: .fifteenMinutes)?.last(seconds)
+            }
+    }
+    #endif
+
+    /// `probe`'s last minute, for a small graph.
+    static func lastMinute(_ d: Dashboard, of probe: Probe, color: Color) -> Series? {
+        line(d, probe, color: color, label: probe.url, range: .oneMinute)
     }
 
     /// The newest `seconds` of it.
@@ -123,12 +75,10 @@ struct Series: Identifiable {
         return out
     }
 
-    /// When the default-route Link changed within the span, and to what, for markers on ranges
-    /// drawn from Raw. The name tells a data-SIM switch from a switch to Wi-Fi.
-    static func routeChanges(_ d: Dashboard, range: GraphRange) -> [RouteMarker] {
-        guard range.level == 0, let span = range.span, let history = d.history else { return [] }
-        return history.routes.dropFirst().map { RouteMarker(at: Double($0.at), to: $0.link?.markerName ?? "Offline") }
-            .filter { $0.at > d.now - Double(span) }
+    /// When the default-route Link changed, and to what. The name tells a data-SIM switch from a
+    /// switch to Wi-Fi.
+    static func routeChanges(_ d: Dashboard) -> [RouteMarker] {
+        (d.history?.routes ?? []).dropFirst().map { RouteMarker(at: Double($0.at), to: $0.link?.markerName ?? "Offline") }
     }
 }
 
@@ -140,60 +90,6 @@ struct RouteMarker: Sendable {
 
 // MARK: - Latency
 
-struct LatencyCard: View {
-    let dashboard: Dashboard
-    let series: [Series]
-    @Binding var range: GraphRange
-    /// The Link charted when not comparing.
-    var link: BlinkengraphsCore.Link? = nil
-    var compare: Binding<Bool>? = nil
-    /// Taller on Apple TV, where the chart is the screen's centrepiece.
-    var chartHeight: CGFloat = 190
-    @State private var hidden: Set<String> = []
-    @Environment(\.palette) private var palette
-
-    var body: some View {
-        let all = series
-        let shown = all.filter { !hidden.contains($0.label) }
-        // The Verdict's severity shows as the latency card's left edge (spec tokens/README.md).
-        Card(title: "Latency", accent: dashboard.severity.map(palette.severity) ?? palette.color("color.section.latency")) {
-            RangePicker(range: $range)
-        } content: {
-            if let compare, dashboard.links.count > 1 {
-                Picker("Chart", selection: compare) {
-                    Text(link?.displayName ?? "This network").tag(false)
-                    Text("Compare networks").tag(true)
-                }
-                .pickerStyle(.segmented)
-                .sensoryFeedback(.selection, trigger: compare.wrappedValue)
-            }
-            LatencyChart(series: shown, now: dashboard.now, span: Series.span(dashboard, range: range),
-                         label: range.rawValue, animate: dashboard.live,
-                         markers: Series.routeChanges(dashboard, range: range))
-                .frame(height: chartHeight)
-                .overlay {
-                    if !all.contains(where: { s in s.points.contains { $0.state != .paused } }) {
-                        Text(dashboard.path.satisfied ? "Collecting…" : "Paused: no network path")
-                            .font(.footnote).foregroundStyle(palette.textWeak)
-                    }
-                }
-            VStack(spacing: 2) {
-                ForEach(all) { s in
-                    LegendRow(series: s, jitter: s.link == dashboard.path.link || s.probe.via != nil ? dashboard.stats[s.probe]?.jitterMs : nil,
-                              hidden: hidden.contains(s.label))
-                        .contentShape(Rectangle())
-                        .onTapGesture {
-                            withAnimation(.smooth) {
-                                if hidden.remove(s.label) == nil { hidden.insert(s.label) }
-                            }
-                        }
-                        .sensoryFeedback(.selection, trigger: hidden.contains(s.label))
-                }
-            }
-        }
-    }
-}
-
 /// The gping-style chart, drawn with Canvas. A TimelineView moves the right edge with the clock,
 /// so every point scrolls at one speed, frame by frame, however often data arrives. Swift Charts
 /// animated mark by mark instead: points changed identity as gaps scrolled off and flew in and
@@ -202,9 +98,9 @@ struct LatencyChart: View {
     let series: [Series]
     /// When the data was taken.
     let now: Double
+    /// Seconds of it there are.
     let span: Double
-    let label: String
-    /// Scroll with the clock; off while the user scrolls and for fixed demo data.
+    /// Scroll with the clock; off for fixed demo data.
     let animate: Bool
     /// Where the default-route Link changed (spec rules/history.md, "Graph ranges").
     var markers: [RouteMarker] = []
@@ -214,35 +110,17 @@ struct LatencyChart: View {
 
     var body: some View {
         // The area under a line is filled only when it is the one line shown: several fills hide each other.
-        let frame = ChartFrame(lines: lines, paused: paused, loss: worstLoss, markers: markers, yMax: yMax, span: span,
+        let frame = ChartFrame(lines: lines, paused: paused, loss: worstLoss, markers: markers, yMax: yMax, span: shown ?? span,
                                grid: palette.cardEdge, weak: palette.textWeak, lossColor: palette.loss,
                                lineWidth: palette.lineWidth, dash: palette.dash("latency"), glow: palette.style.glow,
                                fill: series.count == 1 ? palette.style.fillOpacity : 0)
         Group {
-            if let shown { scrolling(frame, shown: shown) } else { MovingChart(frame: frame, now: now, animate: animate, zoom: label) }
+            if shown == nil { MovingChart(frame: frame, now: now, animate: animate) } else {
+                ScrolledChart(frame: frame, now: now, span: span, animate: animate)
+            }
         }
         .accessibilityElement()
-        .accessibilityLabel("Latency over \(label == "All" ? "all history" : "the last \(label)")")
-    }
-
-    /// The whole span on a strip as many screens wide as it takes, over a scale that stays put.
-    private func scrolling(_ frame: ChartFrame, shown: Double) -> some View {
-        var scale = frame, strip = frame
-        scale.part = .scale
-        strip.part = .strip
-        strip.ageStep = 60
-        return HStack(spacing: 0) {
-            // As wide as the scale draws its labels (`ChartFrame.leading`).
-            Text(ChartFrame.label(yMax)).font(.caption2).padding(.horizontal, 3).hidden()
-                .frame(minWidth: ChartFrame.minLeading)
-            ScrollView(.horizontal) {
-                MovingChart(frame: strip, now: now, animate: animate, zoom: label)
-                    .containerRelativeFrame(.horizontal) { width, _ in width * span / shown }
-            }
-            .defaultScrollAnchor(.trailing)
-            .scrollIndicators(.hidden)
-        }
-        .background { MovingChart(frame: scale, now: now, animate: false, zoom: label) }
+        .accessibilityLabel("Latency over the last \(Int(span / 60)) minutes")
     }
 
     private var lines: [ChartLine] { series.map(ChartLine.init) }
@@ -277,53 +155,85 @@ struct LatencyChart: View {
 
 /// Draws a ChartFrame against the clock. A new range zooms to its span and a new scale eases to
 /// its top, where both used to snap (ADR 0030).
+/// A chart as wide as the screen, drawn as far back as an empty strip over it is scrolled. Drawing
+/// the strip itself would take a picture 15 screens wide, more than a GPU texture holds on an iPad.
+private struct ScrolledChart: View {
+    let frame: ChartFrame
+    let now: Double
+    /// Seconds to scroll through; `frame` shows its own.
+    let span: Double
+    let animate: Bool
+    @State private var back = 0.0
+    @Environment(\.chartAnchorPreview) private var preview
+
+    var body: some View {
+        var frame = frame
+        frame.back = back
+        let shown = frame.span
+        return HStack(spacing: 0) {
+            // As wide as the scale draws its labels (`ChartFrame.draw`), so the lines keep up with the finger.
+            Text(ChartFrame.label(frame.yMax)).font(.caption2).padding(.horizontal, 3).hidden()
+                .frame(minWidth: ChartFrame.minLeading)
+            ScrollView(.horizontal) {
+                Color.clear.contentShape(Rectangle())
+                    .containerRelativeFrame([.horizontal, .vertical]) { length, axis in axis == .horizontal ? length * span / shown : length }
+            }
+            .defaultScrollAnchor(preview ?? .trailing)
+            .scrollIndicators(.hidden)
+            .onScrollGeometryChange(for: Double.self) { g in
+                g.containerSize.width > 0 ? (g.contentSize.width - g.containerSize.width - g.contentOffset.x) / g.containerSize.width : 0
+            } action: { _, screens in
+                back = screens * shown
+            }
+        }
+        .background { MovingChart(frame: frame, now: now, animate: animate) }
+    }
+}
+
+extension EnvironmentValues {
+    /// Screenshots only: where the Latency chart is scrolled to.
+    @Entry var chartAnchorPreview: UnitPoint?
+}
+
 private struct MovingChart: View {
     let frame: ChartFrame
     /// When the data was taken.
     let now: Double
     let animate: Bool
-    /// The range shown: a new one zooms. Not the span, which for All grows every second.
-    let zoom: String
     @State private var width = 0.0
     @Environment(\.displayScale) private var displayScale
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    private struct Target: Equatable {
-        var zoom: String
-        var yMax: Double
-    }
-
     var body: some View {
         ScaledChart(frame: frame, now: now, animate: animate,
                     interval: ChartMotion.frameInterval(span: frame.span, pixels: width * displayScale),
-                    yMax: frame.yMax, logSpan: log(frame.span))
-            .animation(reduceMotion ? nil : .smooth(duration: 0.4), value: Target(zoom: zoom, yMax: frame.yMax))
+                    yMax: frame.yMax)
+            .animation(reduceMotion ? nil : .smooth(duration: 0.4), value: frame.yMax)
             .onGeometryChange(for: Double.self) { $0.size.width } action: { width = $0 }
     }
 }
 
-/// The part SwiftUI interpolates: the scale's top, and the span by ratio, so 1m to 7d zooms evenly.
+/// The part SwiftUI interpolates: the scale's top.
 private struct ScaledChart: View, Animatable {
     let frame: ChartFrame
     let now: Double
     let animate: Bool
     let interval: Double
     var yMax: Double
-    var logSpan: Double
 
-    nonisolated var animatableData: AnimatablePair<Double, Double> {
-        get { AnimatablePair(yMax, logSpan) }
-        set { yMax = newValue.first; logSpan = newValue.second }
+    nonisolated var animatableData: Double {
+        get { yMax }
+        set { yMax = newValue }
     }
 
     var body: some View {
-        let frame = frame, now = now, animate = animate, view = (yMax: yMax, span: exp(logSpan))
+        let frame = frame, now = now, animate = animate, top = yMax
         // SwiftUI may run this TimelineView and its Canvas on its async-render thread rather than the
         // main actor, so both closures are @Sendable and read only values; main-actor closures trap there.
         TimelineView(.animation(minimumInterval: interval, paused: !animate)) { @Sendable context in
             // Live data is stamped with the clock, so it never runs ahead of the edge.
             let edge = animate ? max(context.date.timeIntervalSince1970, now) : now
-            Canvas { @Sendable ctx, size in frame.draw(&ctx, size: size, edge: edge, yMax: view.yMax, span: view.span) }
+            Canvas { @Sendable ctx, size in frame.draw(&ctx, size: size, edge: edge, yMax: top) }
         }
     }
 }
@@ -357,16 +267,12 @@ private struct ChartFrame: Sendable {
     var dash: [CGFloat]
     var glow = 0.0
     var fill: Double
-    /// Seconds between the ages' gridlines; nil is the range's own.
-    var ageStep: Double?
+    /// How many seconds before the clock its right edge is.
+    var back = 0.0
     var part = Part.all
 
     enum Part {
         case all
-        /// Only the scale and its gridlines, which stay put under a strip that scrolls.
-        case scale
-        /// Everything but the scale, edge to edge.
-        case strip
         /// A small graph: no scale or ages, and a fill that fades out at the floor.
         case small
     }
@@ -389,21 +295,20 @@ private struct ChartFrame: Sendable {
         return bands
     }
 
-    /// `yMax` and `span` are the frame's own, or on the way there from the ones before.
-    func draw(_ ctx: inout GraphicsContext, size: CGSize, edge: Double, yMax: Double, span: Double) {
-        let axes = part != .small, scale = part == .all || part == .scale
-        let levels = scale ? gridLevels(ctx) : []
+    /// `edge` is the clock; `yMax` the frame's own, or on the way there from the one before.
+    func draw(_ ctx: inout GraphicsContext, size: CGSize, edge: Double, yMax: Double) {
+        let axes = part != .small
+        let levels = axes ? gridLevels(ctx) : []
         // As wide as the widest label: "1,500" was cut off at a fixed width.
-        let leading = scale ? max(Self.minLeading, 6 + (levels.map { $0.label.measure(in: size).width }.max() ?? 0)) : 0
+        let leading = axes ? max(Self.minLeading, 6 + (levels.map { $0.label.measure(in: size).width }.max() ?? 0)) : 0
         let plot = axes
             ? CGRect(x: leading, y: 4, width: max(1, size.width - leading), height: max(1, size.height - Self.bottom - 4))
             : CGRect(origin: .zero, size: size).insetBy(dx: 0, dy: lineWidth)
         drawLevels(&ctx, plot, levels: levels, yMax: yMax)
-        guard part != .scale else { return }
-        if axes { drawAges(&ctx, plot, span: span) }
+        if axes { drawAges(&ctx, plot) }
         var clipped = ctx
         clipped.clip(to: Path(axes ? plot : CGRect(origin: .zero, size: size)))
-        let x = { (t: Double) in plot.maxX - CGFloat((edge - t) / span) * plot.width }
+        let x = { (t: Double) in plot.maxX - CGFloat((edge - back - t) / span) * plot.width }
         let y = { (v: Double) in plot.maxY - CGFloat(min(v, yMax) / yMax) * plot.height }
         // Paused: not measuring, never loss. One background for the whole chart, and only a hairline on
         // the floor where a Pause was: bands read as damage after switching apps (ADR 0014).
@@ -486,215 +391,35 @@ private struct ChartFrame: Sendable {
         }
     }
 
-    private var step: Double { ageStep ?? GraphRange.axisStep(span: span) }
+    private var step: Double { span <= 60 ? 20 : span <= 300 ? 60 : 300 }
 
-    /// Fixed gridlines: ages are measured back from the edge, so they hold still as data scrolls.
-    /// The ages fade while a zoom is far from its range, where they would crowd together.
-    private func drawAges(_ ctx: inout GraphicsContext, _ plot: CGRect, span: Double) {
+    /// Fixed gridlines: ages are measured back from the clock, so they hold still as data scrolls.
+    private func drawAges(_ ctx: inout GraphicsContext, _ plot: CGRect) {
         let shading = GraphicsContext.Shading.color(grid)
-        var ages = ctx
-        ages.opacity = max(0, 1 - 2 * abs(log(span / self.span)))
-        let ageStep = step
-        var age = 0.0
-        while age <= self.span + 0.001 {
-            let x = plot.maxX - CGFloat(age / span) * plot.width
-            ages.stroke(Path { $0.move(to: CGPoint(x: x, y: plot.minY)); $0.addLine(to: CGPoint(x: x, y: plot.maxY)) },
+        var age = max(0, (back / step).rounded(.up) * step)
+        while age <= back + span + 0.001 {
+            let x = plot.maxX - CGFloat((age - back) / span) * plot.width
+            ctx.stroke(Path { $0.move(to: CGPoint(x: x, y: plot.minY)); $0.addLine(to: CGPoint(x: x, y: plot.maxY)) },
                        with: shading, style: StrokeStyle(lineWidth: 0.5, dash: [2, 3]))
-            ages.draw(Text(axisLabel(-age)).font(.caption2).foregroundStyle(weak),
-                     at: CGPoint(x: x, y: plot.maxY + 3),
-                     // On a strip any age can sit at the screen's left edge, which would cut a centered one.
-                     anchor: age == 0 ? .topTrailing : part == .strip || age >= self.span - 0.001 ? .topLeading : .top)
-            age += ageStep
+            let label = ctx.resolve(Text(Self.age(age)).font(.caption2).foregroundStyle(weak))
+            // Under its line, but whole at either edge.
+            let half = label.measure(in: plot.size).width / 2
+            ctx.draw(label, at: CGPoint(x: min(max(x, plot.minX + half), plot.maxX - half), y: plot.maxY + 3), anchor: .top)
+            age += step
         }
     }
 
-    /// In the unit of the range's gridline step, so 7d reads -1d, not -24h.
-    private func axisLabel(_ s: Double) -> String {
-        let a = -s
-        if a == 0 { return "now" }
-        switch step {
-        case ..<60: return "-\(Int(a))s"
-        case ..<3600: return "-\(Int(a / 60))m"
-        case ..<86_400: return "-\(Int(a / 3600))h"
-        default: return "-\(Int(a / 86_400))d"
-        }
-    }
-}
-
-private struct LegendRow: View {
-    let series: Series
-    let jitter: Double?
-    let hidden: Bool
-    @Environment(\.palette) private var palette
-
-    var body: some View {
-        HStack(spacing: 8) {
-            Circle().fill(hidden ? Color.clear : series.color)
-                .overlay(Circle().strokeBorder(series.color, lineWidth: 1.5))
-                .frame(width: 9, height: 9)
-            Text(series.label)
-                .foregroundStyle(hidden ? palette.textWeak : palette.text)
-                // Shrink before cutting: "Cloudflar…v4 · HTTPS" loses the name that tells lines apart.
-                .lineLimit(1).minimumScaleFactor(0.75).truncationMode(.middle)
-            Spacer(minLength: 6)
-            Text("\(series.aggregate.label) \(ms(series.summary)) ms").foregroundStyle(palette.text)
-            let loss = series.loss.map(percent) ?? "—"
-            Text(loss)
-                .foregroundStyle(["0%", "—"].contains(loss) ? palette.textWeak : palette.loss)
-                .frame(width: 38 * Platform.textScale, alignment: .trailing)
-            Text(jitter.map { "±\(ms($0))" } ?? "")
-                .foregroundStyle(palette.textWeak)
-                .frame(width: 44 * Platform.textScale, alignment: .trailing)
-        }
-        .font(.caption.weight(.medium))
-        .monospacedDigit()
-        .padding(.vertical, 3)
-        .opacity(hidden ? 0.6 : 1)
-    }
-}
-
-struct RangePicker: View {
-    @Binding var range: GraphRange
-    @Environment(\.palette) private var palette
-
-    var body: some View {
-        HStack(spacing: 2) {
-            ForEach(GraphRange.allCases) { r in
-                Button(r.rawValue) { withAnimation(.smooth) { range = r } }
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(range == r ? palette.accentText : palette.textWeak)
-                    .padding(.horizontal, 7).padding(.vertical, 4)
-                    // The selected range is filled in the Theme's accent (spec tokens/README.md).
-                    .background { if range == r { RoundedRectangle(cornerRadius: palette.cardRadius / 2).fill(palette.accent) } }
-            }
-        }
-        .buttonStyle(.plain)
-        .sensoryFeedback(.selection, trigger: range)
-    }
-}
-
-// MARK: - Probes
-
-/// The Probes that time a round trip, one card per label: "Cloudflare IPv4" holds its ICMP and
-/// its HTTPS Probe.
-struct ProbeGrid: View {
-    struct Group: Identifiable {
-        var entries: [ProbeLayout.Entry]
-        var id: String { entries[0].label }
-    }
-
-    let dashboard: Dashboard
-    let series: [Series]
-    /// A card's narrowest width; Apple TV's larger type needs wider cards.
-    var minimum: CGFloat = 165
-
-    /// Probes that have reported or said why they sent nothing, grouped by label in layout order.
-    static func groups(_ d: Dashboard) -> [Group] {
-        var out: [Group] = []
-        for entry in d.layout.cards where d.stats[entry.probe] != nil || d.notSent[entry.probe] != nil {
-            if let i = out.firstIndex(where: { $0.id == entry.label }) { out[i].entries.append(entry) }
-            else { out.append(Group(entries: [entry])) }
-        }
-        return out
-    }
-
-    var body: some View {
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: minimum), spacing: 12)], spacing: 12) {
-            ForEach(Self.groups(dashboard)) { group in
-                ProbeCard(entries: group.entries, dashboard: dashboard,
-                          series: series.first { s in group.entries.contains { $0.probe == s.probe } },
-                          animate: dashboard.live)
-            }
+    private static func age(_ seconds: Double) -> String {
+        let s = Int(seconds.rounded())
+        return switch s {
+        case 0: "now"
+        case ..<60: "-\(s)s"
+        case _ where s % 60 == 0: "-\(s / 60)m"
+        default: "-\(s / 60):\(s % 60 < 10 ? "0" : "")\(s % 60)"
         }
     }
 }
 
-private struct ProbeCard: View {
-    @AppStorage(Aggregate.readoutStorageKey) private var aggregate = SpecResources.defaults.readoutAggregate
-    let entries: [ProbeLayout.Entry]
-    let dashboard: Dashboard
-    let series: Series?
-    let animate: Bool
-    @Environment(\.palette) private var palette
-
-    init(entries: [ProbeLayout.Entry], dashboard: Dashboard, series: Series?, animate: Bool) {
-        self.entries = entries
-        self.dashboard = dashboard
-        self.series = series
-        self.animate = animate
-    }
-
-    var body: some View {
-        // The first Probe with stats leads the card.
-        let lead = entries.first { dashboard.stats[$0.probe] != nil }?.probe
-        let leadStats = lead.flatMap { dashboard.stats[$0] }
-        let leadValue = lead.flatMap { shown($0) }
-        let accent = series?.color ?? palette.series(entries[0].slot)
-        Card(title: entries[0].name, accent: accent) {
-            HStack(alignment: .firstTextBaseline, spacing: 4) {
-                Text(ms(leadValue))
-                    .font(.system(size: 30, weight: .semibold, design: palette.design))
-                    .foregroundStyle(palette.text)
-                    // p95 values reach three digits; shrink rather than wrap beside the loss badge.
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.6)
-                    .contentTransition(.numericText())
-                // The shown latency names its aggregate unless it is p50 (rules/probe-stats.md).
-                Text(aggregate == .p50 ? "ms" : "ms \(aggregate.label)").font(.caption).foregroundStyle(palette.textWeak)
-                Spacer()
-                if let loss = leadStats?.loss, loss > 0 {
-                    Text(percent(loss))
-                        .font(.caption.weight(.bold))
-                        .foregroundStyle(palette.loss)
-                        .padding(.horizontal, 6).padding(.vertical, 2)
-                        .background(Capsule().fill(palette.loss.opacity(0.15)))
-                }
-            }
-            .monospacedDigit()
-            if entries[0].probe.isGateway, let gw = dashboard.path.gateway {
-                Text(gw).font(.caption).foregroundStyle(palette.textWeak).lineLimit(1).padding(.top, -8)
-            }
-            if let series { Sparkline(series: series, animate: animate).frame(height: 34) }
-            VStack(spacing: 4) {
-                ForEach(entries) { entry in
-                    HStack {
-                        Text(entry.kind).foregroundStyle(palette.textWeak)
-                        Spacer()
-                        value(entry.probe)
-                    }
-                }
-            }
-            .font(.caption)
-            .monospacedDigit()
-        }
-        .animation(.smooth, value: leadValue)
-    }
-
-    @ViewBuilder private func value(_ p: Probe) -> some View {
-        if let why = dashboard.notSent[p] {
-            // Not a failure: it sent nothing (spec rules/probe.md, "Results").
-            switch why {
-            case .denied: Text("LAN denied").foregroundStyle(palette.severity(.warn))
-            case .unresolved: Text("No address").foregroundStyle(palette.severity(.warn))
-            case .unreachable: Text(dashboard.missingAdapter(p) == nil ? "No route" : "Not connected").foregroundStyle(palette.textWeak)
-            }
-        } else if let s = dashboard.stats[p] {
-            HStack(spacing: 6) {
-                if s.loss > 0 { Text(percent(s.loss)).foregroundStyle(palette.loss) }
-                Text("\(ms(shown(p))) ms").foregroundStyle(palette.text)
-            }
-        }
-    }
-
-    /// spec rules/probe-stats.md, "Shown latency": the chosen aggregate of the Probe's latency window.
-    private func shown(_ p: Probe) -> Double? {
-        ShownLatency.value(dashboard.window[p] ?? [], aggregate: aggregate, now: dashboard.now,
-                           windowSeconds: dashboard.latencySeconds(p))
-    }
-}
-
-/// The card's small graph. It breaks where the Latency chart does, so an outage is a gap in
-/// both; one unbroken line across lost Rounds read as a network that stayed up.
 struct Sparkline: View {
     let series: Series
     let animate: Bool
@@ -708,7 +433,7 @@ struct Sparkline: View {
                                       lineWidth: palette.style.lineWidth, dash: palette.dash("latency"),
                                       // The Theme's fill, fading to nothing at the floor; 0 draws none.
                                       fill: min(1, palette.style.fillOpacity * 2), part: .small),
-                    now: series.now, animate: animate, zoom: series.zoom)
+                    now: series.now, animate: animate)
             .accessibilityHidden(true)
     }
 }
@@ -997,102 +722,4 @@ private struct SidewaysDrag: UIGestureRecognizerRepresentable {
 extension EnvironmentValues {
     /// Screenshots only: read this many sweeps back, since CI has no finger.
     @Entry var hopReadingPreview: Int?
-}
-
-// MARK: - Networks
-
-/// Every Link the app can see: the one carrying your traffic first, each with its own state.
-/// Tapping one charts it.
-struct NetworksCard: View {
-    let dashboard: Dashboard
-    let selected: BlinkengraphsCore.Link
-    let compare: Bool
-    let select: (BlinkengraphsCore.Link) -> Void
-    @Environment(\.palette) private var palette
-
-    var body: some View {
-        Card(title: "Networks", accent: palette.color("color.section.network")) {
-            EmptyView()
-        } content: {
-            VStack(spacing: 0) {
-                ForEach(Array(dashboard.links.enumerated()), id: \.offset) { i, state in
-                    if i > 0 { Divider().overlay(palette.cardEdge) }
-                    row(state, isDefault: i == 0)
-                }
-            }
-        }
-    }
-
-    private func row(_ state: Measurements.LinkState, isDefault: Bool) -> some View {
-        let lead = state.findings.min { $0.severity < $1.severity }
-        let gateway = state.stats.first { $0.key.isGateway }?.value
-        let primary = dashboard.primary.flatMap { state.stats[$0.probe] }
-        // The worst Probe on the Link, named: it may be one the chart doesn't graph, such as DNS.
-        let worst = state.stats.max { $0.value.loss < $1.value.loss }
-        let loss = worst?.value.loss ?? 0
-        let lossName = loss > 0 ? worst.flatMap { w in dashboard.layout.entries.first { $0.probe == w.key } }.map(\.name) : nil
-        let judged = lead.map { ![.paused, .checking].contains($0.domain) } ?? false
-        let chosen = !compare && state.link == selected
-        return Button { select(state.link) } label: {
-            HStack(spacing: 10) {
-                Circle().fill(judged ? palette.severity(lead?.severity ?? .ok) : palette.textWeak)
-                    .frame(width: 9, height: 9)
-                VStack(alignment: .leading, spacing: 1) {
-                    let name = Text(state.link.displayName).font(.subheadline.weight(.semibold)).foregroundStyle(palette.text)
-                        .lineLimit(1)
-                    // With no network up there is no traffic to carry.
-                    if isDefault && state.link.interface != "none" {
-                        // Beside a long name, "Cellular · SIM 2", the capsule had no room and shrank to a
-                        // smudge; the first row is your traffic with or without it.
-                        ViewThatFits(in: .horizontal) {
-                            HStack(spacing: 6) {
-                                name
-                                Text("your traffic").font(.caption2.weight(.medium)).foregroundStyle(palette.textWeak)
-                                    .lineLimit(1)
-                                    .padding(.horizontal, 5).padding(.vertical, 1)
-                                    .overlay(Capsule().strokeBorder(palette.cardEdge))
-                            }
-                            name
-                        }
-                    } else {
-                        name
-                    }
-                    Text((lead.map(PlainVerdict.headline) ?? (state.stats.isEmpty ? "Measuring…" : ""))
-                         + (lossName.map { " · loss on \($0)" } ?? ""))
-                        .font(.caption).foregroundStyle(palette.textWeak).lineLimit(1)
-                }
-                // Before the Spacer, which otherwise took half the room and cut the name's row short.
-                .layoutPriority(1)
-                Spacer(minLength: 6)
-                // Closer than the row's spacing, for "Cellular" and "your traffic" to fit beside them.
-                HStack(spacing: 4) {
-                    figure(gateway?.rttMs, "gateway")
-                    figure(primary?.rttMs, "internet")
-                    VStack(alignment: .trailing, spacing: 1) {
-                        Text(state.stats.isEmpty || state.link.interface == "none" ? "—" : percent(loss)).foregroundStyle(loss > 0 ? palette.loss : palette.text)
-                        Text("loss").font(.caption2).foregroundStyle(palette.textWeak)
-                    }
-                    .font(.caption.monospacedDigit())
-                    .frame(width: 40 * Platform.textScale, alignment: .trailing)
-                }
-            }
-            .padding(.vertical, 8)
-            .padding(.horizontal, 6)
-            .background(RoundedRectangle(cornerRadius: 10).fill(chosen ? palette.cardEdge.opacity(0.6) : .clear))
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel("\(state.link.displayName)\(isDefault ? ", your traffic" : ""): \(lead?.headline ?? "measuring")")
-        .accessibilityAddTraits(chosen ? .isSelected : [])
-    }
-
-    private func figure(_ value: Double?, _ caption: String) -> some View {
-        VStack(alignment: .trailing, spacing: 1) {
-            Text(ms(value)).foregroundStyle(palette.text)
-            // A monospaced Theme font broke "internet" across two lines at this width.
-            Text(caption).font(.caption2).foregroundStyle(palette.textWeak).lineLimit(1).minimumScaleFactor(0.6)
-        }
-        .font(.caption.monospacedDigit())
-        .frame(width: 48 * Platform.textScale, alignment: .trailing)
-    }
 }

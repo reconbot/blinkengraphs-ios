@@ -6,10 +6,7 @@ What CI and the Simulator can't show, to be tried by hand. Each result goes into
 |---|---|---|---|
 | 1 | Settle time after a return to the app | On Wi-Fi, cellular and a VPN: leave for 1 min, 10 min and 1 h, return, and note how long until every Target card shows a number with no loss | ADR 0015's 2 s |
 | 2 | Lifecycle order | Leave by Home, the app switcher, the lock button and an incoming call; check the Pause in History starts within a second of leaving | ADR 0016 |
-| 3 | Kill (Apple TV) | Force-quit from the app switcher, and run Xcode's memory-warning loop until iOS ends the app; relaunch: the gap draws as Paused, starting at the last save | ADR 0016 |
 | 4 | Pause written under lock (no longer applies: ADR 0035) | Settings → Face ID & Passcode → Require Passcode Immediately; lock the phone with the app open; reopen: no gap missing its Pause | ADR 0016 |
-| 5 | Write volume | A 1 h session at the 5 s cadence; Apple TV only since ADR 0035. The estimate is about 6 MB an hour | ADR 0016 |
-| 6 | Launch with 2 h of Raw (Apple TV) | Measure 2 h, kill, relaunch: time to first frame and to the first Round | ADR 0016 |
 | 7 | Cellular while on Wi-Fi | Advanced → Connection → Cellular: every check answers over the carrier, the Path's first stop says Cellular, and Settings → Cellular shows the app's data | ADR 0035 |
 | 8 | Per-app cellular off | Settings → Cellular → blinkengraphs off, then Advanced → Connection → Cellular: the checks must not read as loss | ADR 0035 |
 | 9 | VPN | A full-tunnel and a split-tunnel VPN: the Verdict names VPN, the Gateway still reads (from Wi-Fi), and Targets outside a split tunnel aren't measured on it | ADR 0017 |

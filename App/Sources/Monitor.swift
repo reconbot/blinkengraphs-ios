@@ -10,16 +10,7 @@ import UIKit
 @MainActor @Observable
 final class Monitor {
     /// One per process: the screen and the Siri action (`NetworkCheck`) read the same measurements.
-    static let shared = Monitor(defaults: SpecResources.defaults, config: config(for: TargetStore.shared.plan))
-
-    /// What runs for `plan`: on Apple TV, beside the person's own Probes (ADR 0036).
-    private static func config(for plan: TargetPlan) -> ProbeConfig {
-        #if os(iOS)
-        plan.config
-        #else
-        plan.config(beside: ProbeConfigSetting.decode(UserDefaults.standard.string(forKey: ProbeConfigSetting.key) ?? ""))
-        #endif
-    }
+    static let shared = Monitor(defaults: SpecResources.defaults, config: TargetStore.shared.plan.config)
 
     private(set) var path = PathState()
     private(set) var layout: ProbeLayout
@@ -30,11 +21,13 @@ final class Monitor {
                          notSent: snapshot.notSent, path: path, hops: snapshot.hops, hopNames: engine.hopNames,
                          window: snapshot.window, now: engine.now, history: engine.history, schedule: engine.schedule,
                          layout: layout, live: true, captivePortal: snapshot.captivePortal,
-                         publicAddress: snapshot.publicAddress, links: snapshot.links,
+                         publicAddress: snapshot.publicAddress,
                          adapters: Dictionary(uniqueKeysWithValues: engine.linkPaths.map { ($0.key.rawValue, $0.value.link) }))
         #if os(iOS)
         if path.satisfied, (plan.options.via == "auto" ? path.link.kindName : plan.options.via) == LinkKind.wifi.rawValue { dashboard.wifiName = WiFiName.shared.name }
         #endif
+        // The Public Address is looked up on the default route only.
+        if plan.options.via == "auto", path.satisfied { dashboard.provider = ProviderName.shared.name(on: path.link, snapshot.publicAddress) }
         let elapsed = ContinuousClock.now - launched
         dashboard.targetAddresses = Set(plan.items.compactMap { engine.address(of: $0.probe) })
         dashboard.measure(plan, on: engine.route.link, judge: &judge, clock: elapsed / .seconds(1))
@@ -57,18 +50,11 @@ final class Monitor {
 
     init(defaults: Defaults, config: ProbeConfig) {
         Self.dropEarlierData()
-        #if os(iOS)
         // History lives in memory and ends with the app (ADR 0035).
-        let store: HistoryStore? = nil
-        #else
-        let store: HistoryStore? = HistoryStore(directory: HistoryStore.applicationSupport)
-        #endif
-        engine = ProbeEngine(defaults: defaults, config: config, store: store,
+        engine = ProbeEngine(defaults: defaults, config: config, store: nil,
                              resumeSettle: Self.settle, supports: { SpecResources.supports($0) })
-        #if os(iOS)
         // One connection at a time: the one your traffic uses, or the one Advanced names.
         engine.measuresLink = { _ in false }
-        #endif
         layout = ProbeLayout(engine.schedule)
     }
 
@@ -76,11 +62,9 @@ final class Monitor {
     /// first launch on it drops what earlier versions stored.
     private static func dropEarlierData() {
         let stored = UserDefaults.standard
-        #if os(iOS)
-        // What the iPhone app kept before ADR 0035, none of which it reads now.
+        // What the iPhone app kept before ADR 0035 and Apple TV's before ADR 0042, none of it read now.
         try? FileManager.default.removeItem(at: HistoryStore.applicationSupport)
         for key in ["probeConfig", "measureCellular", "range", "graphAggregate", "readoutAggregate"] { stored.removeObject(forKey: key) }
-        #endif
         guard stored.integer(forKey: "dataEpoch") < 10 else { return }
         let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         for name in ["history", "rollups"] {
@@ -119,11 +103,11 @@ final class Monitor {
         }
     }
 
-    /// After the person picks a target, changes Advanced or, on Apple TV, edits a Probe: measure
+    /// After the person picks a target or changes Advanced: measure
     /// the new schedule from the next Round.
     func setPlan(_ new: TargetPlan) {
         plan = new
-        engine.setConfig(Self.config(for: new))
+        engine.setConfig(new.config)
         layout = ProbeLayout(engine.schedule)
     }
 

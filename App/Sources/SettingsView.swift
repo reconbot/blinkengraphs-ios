@@ -15,30 +15,12 @@ extension Appearance {
     }
 }
 
-extension Aggregate {
-    static let storageKey = "graphAggregate"
-    static let readoutStorageKey = "readoutAggregate"
-
-    var label: String {
-        switch self {
-        case .p50: "p50"
-        case .p95: "p95"
-        case .p99: "p99"
-        case .avg: "avg"
-        case .max: "max"
-        }
-    }
-}
-
-/// One page: Look, then on Apple TV the Probes and on iPhone Debug, then the app itself.
+/// One page: on Apple TV the target, then Look, on iPhone Debug, then the app itself.
 /// Each setting is one labelled row; the earlier page gave each its own section and paragraph.
 struct SettingsView: View {
     #if os(iOS)
     /// What Debug's reports describe.
     var dashboard: Dashboard
-    #else
-    /// Leaves Look out, so a screenshot shows the Probes; a List wouldn't scroll to them.
-    var probesFirst = false
     #endif
     /// Apple TV: a Theme list to push once Settings is up, for its screenshot. Set as the
     /// path's initial value, the list never showed.
@@ -47,11 +29,7 @@ struct SettingsView: View {
 
     @AppStorage(Appearance.storageKey) private var appearance = SpecResources.defaults.appearance
     #if os(tvOS)
-    @AppStorage(Aggregate.storageKey) private var aggregate = SpecResources.defaults.graphAggregate
-    @AppStorage(Aggregate.readoutStorageKey) private var readout = SpecResources.defaults.readoutAggregate
-    @AppStorage(ProbeConfigSetting.key) private var probes = ""
     @AppStorage(KeepAwake.key) private var keepAwake = KeepAwake.defaultOn
-    @State private var editing: ProbeEdit?
     #endif
     @AppStorage(ThemeStore.lightKey) private var lightTheme = SpecResources.defaults.theme.light
     @AppStorage(ThemeStore.darkKey) private var darkTheme = SpecResources.defaults.theme.dark
@@ -67,25 +45,20 @@ struct SettingsView: View {
             Form {
                 Group {
                     #if os(tvOS)
-                    if !probesFirst {
-                        Section {
-                            NavigationLink { TargetList() } label: {
-                                LabeledContent("Target", value: TargetStore.shared.target.name)
-                            }
+                    Section {
+                        NavigationLink { TargetList() } label: {
+                            LabeledContent("Target", value: TargetStore.shared.target.name)
                         }
-                        look
                     }
-                    #else
-                    look
                     #endif
+                    look
                     #if os(tvOS)
-                    ProbeSections(editing: $editing)
                     Section {
                         Toggle("Keep the screen on", isOn: $keepAwake)
                     } header: {
                         Text("Display")
                     } footer: {
-                        Text("Leaves the dashboard up instead of the screen saver, so it can run as a monitor.")
+                        Text("Leaves the app up instead of the screen saver, so it can run as a monitor.")
                     }
                     #else
                     if sims.count > 1 {
@@ -106,11 +79,8 @@ struct SettingsView: View {
                         LabeledContent("Spec", value: SpecResources.specVersion)
                         #if os(tvOS)
                         NavigationLink("Privacy Policy") { PrivacyPolicyView() }
-                        Button("Reset target, recents and Probes", role: .destructive) {
-                            probes = ""
-                            TargetStore.shared.reset()
-                        }
-                        .disabled(probes.isEmpty && TargetStore.shared.isDefault)
+                        Button("Reset target and recents", role: .destructive) { TargetStore.shared.reset() }
+                            .disabled(TargetStore.shared.isDefault)
                         #else
                         Link("Privacy Policy", destination: PrivacyPolicy.url)
                         NavigationLink("Licenses") { LicensesView() }
@@ -137,7 +107,6 @@ struct SettingsView: View {
             }
             #endif
             #if os(tvOS)
-            .presented(item: $editing) { ProbeEditSheet(edit: $0) }
             .navigationDestination(for: Theme.ColorSet.self) { set in
                 ThemeList(set: set, choice: set == .light ? $lightTheme : $darkTheme)
             }
@@ -161,14 +130,10 @@ struct SettingsView: View {
             path = [opening]
         }
         .sensoryFeedback(.selection, trigger: appearance)
-        #if os(tvOS)
-        .sensoryFeedback(.selection, trigger: aggregate)
-        .sensoryFeedback(.selection, trigger: readout)
-        #endif
     }
 
     /// Appearance, the Light Theme and the Dark Theme, each from the Themes with that Appearance
-    /// (spec tokens/README.md, "Themes"), the user's own Theme files, and what the numbers show.
+    /// (spec tokens/README.md, "Themes"), and the user's own Theme files.
     @ViewBuilder private var look: some View {
         let store = ThemeStore.shared
         Section {
@@ -188,22 +153,9 @@ struct SettingsView: View {
             }
             .onDelete { offsets in offsets.map { store.added[$0] }.forEach { store.remove($0) } }
             Button("Add Theme…", systemImage: "plus") { importing = true }
-            #else
-            Picker("Graph values", selection: $aggregate) {
-                ForEach(Aggregate.allCases, id: \.self) { Text($0.label).tag($0) }
-            }
-            .listPickerOnTV()
-            Picker("Card values", selection: $readout) {
-                ForEach(Aggregate.allCases, id: \.self) { Text($0.label).tag($0) }
-            }
-            .listPickerOnTV()
             #endif
         } header: {
             Text("Look")
-        } footer: {
-            #if os(tvOS)
-            Text("Graph values: what a point shows when it covers several samples. Card values: the latency on each Probe's card. The Verdict and the Path always use p95 of the last 10 seconds.")
-            #endif
         }
     }
 
@@ -304,18 +256,6 @@ private struct ThemeList: View {
     }
 }
 #endif
-
-extension View {
-    /// tvOS: a pushed list, as the Theme rows are, rather than the default picker, which opened a
-    /// blank card on a device.
-    func listPickerOnTV() -> some View {
-        #if os(tvOS)
-        pickerStyle(.navigationLink)
-        #else
-        self
-        #endif
-    }
-}
 
 /// A Theme at a glance: its background, accent and four Section colors.
 private struct Swatches: View {

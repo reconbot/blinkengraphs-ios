@@ -3,47 +3,61 @@ import BlinkengraphsCore
 import SwiftUI
 import Target
 
-/// Apple TV's first screen (ADR 0036): why the internet isn't working. The answer, the Path beside
-/// it and 15 minutes of graph fit without scrolling, to be read from a sofa; everything else is
-/// behind Details.
+/// Apple TV's one page (ADR 0042): why the internet isn't working, to be read from a sofa, and below
+/// it what the app measured to say so. The Siri Remote scrolls by moving focus, so every card below
+/// the first screen takes focus.
 struct DashboardView: View {
     let dashboard: Dashboard
+    /// Screenshots only: scrolled this far down, 0 to 1.
+    let scrolled: Double
     @Environment(\.palette) private var palette
-    @State private var cover: Cover?
+    @State private var showingSettings: Bool
 
-    enum Cover: Identifiable {
-        case details, settings
-        var id: Self { self }
-    }
-
-    /// For screenshots: a cover already presented, and a Theme list pushed in Settings.
+    /// For screenshots: a Theme list pushed in Settings.
     private let settingsPath: [Theme.ColorSet]
+    /// Seconds in the graph.
+    private static let shown = 300.0
 
-    init(dashboard: Dashboard, cover: Cover? = nil, settingsPath: [Theme.ColorSet] = []) {
+    init(dashboard: Dashboard, scrolled: Double = 0, showingSettings: Bool = false, settingsPath: [Theme.ColorSet] = []) {
         self.dashboard = dashboard
+        self.scrolled = scrolled
         self.settingsPath = settingsPath
-        _cover = State(initialValue: cover)
+        _showingSettings = State(initialValue: showingSettings)
     }
 
     var body: some View {
-        let around = dashboard.aroundTarget
-        // A check that has never answered has no line to draw.
-        let series = Series.all(around, range: .fifteenMinutes, palette: palette, aggregate: .p95)
-            .filter { s in s.points.contains { $0.value != nil } }
+        ScrollView {
+            VStack(alignment: .leading, spacing: 32) {
+                answer
+                    // Short of the whole screen, so the next heading shows there is more.
+                    .containerRelativeFrame(.vertical) { height, _ in height - 56 }
+                details
+            }
+        }
+        .defaultScrollAnchor(UnitPoint(x: 0.5, y: scrolled))
+        .background(palette.background.ignoresSafeArea())
+        .tint(palette.color("color.section.network"))
+        // After the tint, so Settings keeps system colors: under it tvOS drew a Toggle's label in the tint.
+        // A cover, since a tvOS sheet is a narrow card that cut Settings' rows short.
+        .fullScreenCover(isPresented: $showingSettings) {
+            SettingsView(opening: settingsPath.first).background(palette.background.ignoresSafeArea())
+        }
+    }
+
+    private var answer: some View {
         HStack(alignment: .top, spacing: 40) {
             VStack(alignment: .leading, spacing: 32) {
                 if let answer = SpeedTest.shared.answer(dashboard) { AnswerText(answer: answer) }
-                TargetLatencyCard(dashboard: around, series: series, chartHeight: nil)
+                latency
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             VStack(alignment: .trailing, spacing: 32) {
-                PathColumn(dashboard: around)
-                SpeedCard(dashboard: dashboard)
+                PathColumn(dashboard: dashboard)
+                if SpeedTest.shared.state != .idle { SpeedCard(dashboard: dashboard) }
                 Spacer(minLength: 0)
                 HStack(spacing: 16) {
                     Button("Test speed", systemImage: "gauge.with.needle") { SpeedTest.shared.start { Monitor.shared.dashboard } }
-                    Button("Details", systemImage: "list.bullet") { cover = .details }
-                    Button { cover = .settings } label: { Image(systemName: "gearshape") }
+                    Button { showingSettings = true } label: { Image(systemName: "gearshape") }
                         .accessibilityLabel("Settings")
                 }
                 .buttonStyle(ChromeButtonStyle())
@@ -52,15 +66,57 @@ struct DashboardView: View {
             }
             .frame(width: 660)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(palette.background.ignoresSafeArea())
-        .tint(palette.color("color.section.network"))
-        // After the tint, so Settings keeps system colors: under it tvOS drew a Toggle's label in the tint.
-        .presented(item: $cover) { cover in
-            switch cover {
-            case .details: DetailsView(dashboard: dashboard)
-            case .settings: SettingsView(opening: settingsPath.first).background(palette.background.ignoresSafeArea())
+        .focusSection()
+    }
+
+    private var latency: some View {
+        let series = Series.nearAndFar(dashboard, seconds: Self.shown, palette: palette)
+        return Card(title: "Latency", accent: dashboard.severity.map(palette.severity) ?? palette.color("color.section.latency")) {
+            Text("last \(Int(Self.shown / 60)) minutes").font(.caption).foregroundStyle(palette.textWeak)
+        } content: {
+            LatencyChart(series: series, now: dashboard.now, span: Self.shown, animate: dashboard.live, markers: Series.routeChanges(dashboard))
+                .overlay {
+                    if series.isEmpty {
+                        Text(dashboard.path.satisfied ? "Waiting for the first answer" : "Paused: no network path")
+                            .font(.footnote).foregroundStyle(palette.textWeak)
+                    }
+                }
+            HStack(spacing: 40) {
+                ForEach(series) { s in
+                    HStack(spacing: 12) {
+                        Capsule().fill(s.color).frame(width: 36, height: 6)
+                        Text(s.label).foregroundStyle(palette.text).lineLimit(1).truncationMode(.middle)
+                    }
+                }
+                // Holds the row's height before the first answer.
+                if series.isEmpty { Text(" ") }
             }
+            .font(.caption)
+        }
+    }
+
+    /// The iPhone's Connection cards that the first screen doesn't already show.
+    private var details: some View {
+        VStack(alignment: .leading, spacing: 32) {
+            Text("Details").font(.headline).foregroundStyle(palette.textWeak)
+            HStack(alignment: .top, spacing: 32) {
+                if let reading = dashboard.reading {
+                    VerdictSteps(dashboard: dashboard, reading: reading).focusRing()
+                    VStack(spacing: 32) {
+                        ChecksCard(reading: reading, dashboard: dashboard, series: Series.all(dashboard, palette: palette)).focusRing()
+                        AddressCard(dashboard: dashboard).focusRing()
+                    }
+                    .frame(width: 780)
+                }
+            }
+            HStack(alignment: .top, spacing: 32) {
+                ForEach(dashboard.traces) { entry in
+                    HopTraceCard(title: "to \(entry.name)", rows: dashboard.hops[entry.probe] ?? [], names: dashboard.hopNames,
+                                 missing: dashboard.missingAdapter(entry.probe), period: dashboard.period(entry.probe))
+                        .focusRing()
+                }
+            }
+            Footer()
         }
     }
 }
@@ -81,7 +137,7 @@ private struct AnswerText: View {
                 Label(also, systemImage: "exclamationmark.triangle.fill").font(.body).foregroundStyle(palette.severity(.warn))
             }
             if let advice = answer.advice {
-                (Text("Try: ").bold().foregroundStyle(palette.text) + Text(advice).foregroundStyle(palette.textWeak)).font(.callout)
+                Text(advice).font(.callout).foregroundStyle(palette.textWeak)
             }
         }
         // The graph gives way to the words, never the other way round.
@@ -142,98 +198,6 @@ struct TargetList: View {
     }
 }
 
-/// Everything measured: how the answer was reached, the target's checks, the networks, and the
-/// person's own Probes with their History (ADR 0023). The Siri Remote scrolls by moving focus, so
-/// every card below the first screen takes focus.
-struct DetailsView: View {
-    let dashboard: Dashboard
-    /// `-anchor bottom` opens scrolled to the end, so screenshots can reach the Hop Traces.
-    let anchorBottom: Bool
-    @Environment(\.palette) private var palette
-    @AppStorage("range") private var range: GraphRange = .fifteenMinutes
-    @State private var showingSettings = false
-    @AppStorage(Aggregate.storageKey) private var aggregate = SpecResources.defaults.graphAggregate
-    @AppStorage(ProbeConfigSetting.key) private var probeConfig = ""
-    /// The Link the chart shows; nil follows the default route.
-    @State private var chartLink: BlinkengraphsCore.Link?
-    @State private var compare = false
-
-    init(dashboard: Dashboard, anchorBottom: Bool = UserDefaults.standard.string(forKey: "anchor") == "bottom") {
-        self.dashboard = dashboard
-        self.anchorBottom = anchorBottom
-    }
-
-    var body: some View {
-        let series = Series.all(dashboard, range: range, palette: palette, aggregate: aggregate)
-        let shownLink = chartLink.flatMap { l in dashboard.links.contains { $0.link == l } ? l : nil }
-        let chart = compare || shownLink != nil
-            ? Series.all(dashboard, range: range, palette: palette, aggregate: aggregate, link: shownLink, compare: compare)
-            : series
-        ScrollView {
-            VStack(alignment: .leading, spacing: 32) {
-                HStack {
-                    Wordmark(severity: dashboard.severity)
-                    Spacer()
-                    Button("Settings", systemImage: "gearshape") { showingSettings = true }
-                        .buttonStyle(ChromeButtonStyle())
-                }
-                HStack(alignment: .top, spacing: 32) {
-                    VStack(alignment: .leading, spacing: 20) {
-                        VerdictBanner(dashboard: dashboard)
-                        ConnectionChips(path: dashboard.path)
-                        let line = dashboard.pathLine
-                        if PathCard.shows(line, on: dashboard) {
-                            PathCard(line: line, link: dashboard.path.satisfied ? dashboard.path.link.kindName : nil)
-                        }
-                        LatencyCard(dashboard: dashboard, series: chart, range: $range,
-                                    link: shownLink ?? dashboard.path.link, compare: $compare, chartHeight: 380)
-                    }
-                    .frame(maxWidth: .infinity)
-                    VStack(alignment: .leading, spacing: 20) {
-                        NetworksCard(dashboard: dashboard, selected: shownLink ?? dashboard.path.link, compare: compare) { link in
-                            withAnimation(.smooth) {
-                                chartLink = link == dashboard.path.link ? nil : link
-                                compare = false
-                            }
-                        }
-                        if !dashboard.publicFamilies.isEmpty {
-                            PublicAddressCard(readings: dashboard.publicAddress, families: dashboard.publicFamilies,
-                                              blocked: dashboard.publicAddressBlocked)
-                                .focusRing()
-                        }
-                    }
-                    .frame(width: 620)
-                }
-                HStack(alignment: .top, spacing: 32) {
-                    if let reading = dashboard.reading {
-                        VerdictSteps(dashboard: dashboard, reading: reading).focusRing()
-                        let around = dashboard.aroundTarget
-                        ChecksCard(reading: reading, dashboard: around,
-                                   series: Series.all(around, range: .fifteenMinutes, palette: palette, aggregate: .p95)
-                                       .filter { s in s.points.contains { $0.value != nil } })
-                            .focusRing()
-                            .frame(width: 780)
-                    }
-                }
-                ProbeGrid(dashboard: dashboard, series: series, minimum: 380)
-                    .focusRing()
-                ForEach(dashboard.traces) { entry in
-                    HopTraceCard(title: [entry.name, entry.probe.via].compactMap { $0 }.joined(separator: " · "),
-                                         rows: dashboard.hops[entry.probe] ?? [], names: dashboard.hopNames,
-                                         missing: dashboard.missingAdapter(entry.probe), period: dashboard.period(entry.probe))
-                        .focusRing()
-                }
-                Footer()
-            }
-        }
-        .defaultScrollAnchor(anchorBottom ? .bottom : .top)
-        .background(palette.background.ignoresSafeArea())
-        .tint(palette.color("color.section.network"))
-        // After the tint, so Settings keeps system colors: under it tvOS drew a Toggle's label in the tint.
-        .presented(isPresented: $showingSettings) { SettingsView().background(palette.background.ignoresSafeArea()) }
-    }
-}
-
 /// A button drawn in the Theme's colors, focused or not. The system styles drew it blank: on a
 /// device the focused fill and the label took the same color.
 private struct ChromeButtonStyle: ButtonStyle {
@@ -280,5 +244,5 @@ private struct FocusRing: ViewModifier {
 
 #Preview("ISP loss") { DashboardView(dashboard: Demo.ispLoss.dashboard()) }
 #Preview("Wi-Fi loss") { DashboardView(dashboard: Demo.wifiLoss.dashboard()) }
-#Preview("Details") { DetailsView(dashboard: Demo.ispLoss.dashboard()) }
+#Preview("Details") { DashboardView(dashboard: Demo.ispLoss.dashboard(), scrolled: 0.6) }
 #endif

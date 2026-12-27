@@ -29,7 +29,7 @@ final class SpeedTest {
     /// For each direction. Long enough for TCP to reach its speed on weak Wi-Fi; the byte limit ends it sooner on a fast line.
     static let seconds = 8.0
     static let megabytes = (Direction.down.byteLimit + Direction.up.byteLimit) / 1_000_000
-    /// A result speaks for the connection this long.
+    /// A result is part of the answer this long. Its card keeps it until the app closes.
     static let validFor = 900.0
 
     @ObservationIgnored private var task: Task<Void, Never>?
@@ -84,17 +84,19 @@ final class SpeedTest {
     /// When the app leaves the screen.
     func cancel() { task?.cancel() }
 
+    /// The last result, however old.
+    var result: Speed? { if case .done(let s) = state { s } else { nil } }
+
     /// The result, while it still speaks for the connection in use.
-    func result(for d: Dashboard) -> Speed? {
-        guard case .done(let s) = state, s.link == d.path.link, d.now - s.at < Self.validFor else { return nil }
-        return s
+    private func current(_ d: Dashboard) -> Speed? {
+        result.flatMap { $0.link == d.path.link && d.now - $0.at < Self.validFor ? $0 : nil }
     }
 
     /// The dashboard's answer with the speed in it, and without the faults the test itself caused.
     func answer(_ d: Dashboard) -> Answer? {
         var answer = d.answer
         if let held, d.path.satisfied, d.state == .judged, held.until.map({ .now < $0 }) ?? true { answer = held.answer }
-        guard let speed = result(for: d) else { return answer }
+        guard let speed = current(d) else { return answer }
         return answer?.with(speed, device: Platform.deviceName, connection: d.connection)
     }
 
@@ -198,7 +200,7 @@ struct SpeedCard: View {
     private var test: SpeedTest { .shared }
 
     var body: some View {
-        let speed = test.result(for: dashboard)
+        let speed = test.result
         Card(title: "Speed", accent: palette.color("color.section.network")) {
             Text(speed.map { age($0) } ?? "with Cloudflare").font(.caption).foregroundStyle(palette.textWeak)
         } content: {
@@ -278,6 +280,7 @@ struct SpeedCard: View {
 
     private func age(_ s: Speed) -> String {
         let minutes = Int((dashboard.now - s.at) / 60)
-        return minutes < 1 ? "just now" : "\(minutes) min ago"
+        let when = minutes < 1 ? "just now" : minutes < 60 ? "\(minutes) min ago" : "\(minutes / 60) h ago"
+        return s.link == dashboard.path.link ? when : "\(when), on \(s.link.displayName)"
     }
 }
