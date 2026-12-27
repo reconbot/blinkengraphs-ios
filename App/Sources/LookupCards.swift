@@ -215,7 +215,7 @@ private struct CertificateCard: View {
                 switch reading {
                 case nil: Waiting(text: "Connecting…")
                 case CertificateReading.none?: Waiting(text: "Nothing here serves HTTPS.")
-                case .unanswered?: Waiting(text: "No answer.")
+                case .unanswered?: Waiting(text: "Nothing answered with a certificate.")
                 case .found(let c, let ms)?:
                     CheckRow(level: level(c), name: title(c), detail: detail(c), value: figure(ms))
                     FactRow(name: "For", values: [c.subject])
