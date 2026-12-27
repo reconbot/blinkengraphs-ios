@@ -117,6 +117,7 @@ jobs:
     if: needs.release-please.outputs.created == 'true'
     permissions:
       contents: read
+      pull-requests: read
     uses: ./.github/workflows/testflight.yml
     with:
       tag: ${{ needs.release-please.outputs.tag }}
