@@ -906,6 +906,7 @@ struct EmailView: View {
             CheckRow(level: l.problems.isEmpty ? .fine : .warn, name: "Logo",
                      detail: l.problems.isEmpty ? "In the form inboxes accept, \(l.size.formatted(.byteCount(style: .file)))"
                          : l.problems.map { $0.explained + "." }.joined(separator: "\n"))
+            if let svg = l.svg { LogoPicture(svg: svg).padding(.leading, 30) }
         }
     }
 

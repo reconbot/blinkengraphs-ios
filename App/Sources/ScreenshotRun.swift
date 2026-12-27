@@ -211,6 +211,7 @@ final class ScreenshotRun {
             }
             #else
             let presents = false
+            let reads = if case .lookups(.email) = shot.screen { true } else { false }
             #endif
             if presents {
                 // Let the last shot's cover finish dismissing: a cover presented during that went
@@ -223,6 +224,10 @@ final class ScreenshotRun {
             current = shot
             // Lay out and draw the new state before capturing it; a presentation also has to finish animating.
             try? await Task.sleep(for: .milliseconds(presents ? 2500 : 250))
+            #if os(iOS)
+            // The Email rows are read from a table after the view appears; then WebKit starts, to draw the brand logo.
+            if reads { try? await Task.sleep(for: .seconds(shot.bottom ? 5 : 1)) }
+            #endif
             if let png = capture() { try? png.write(to: dir.appendingPathComponent("\(shot.name).png")) }
         }
         fm.createFile(atPath: dir.appendingPathComponent("done").path, contents: nil)
