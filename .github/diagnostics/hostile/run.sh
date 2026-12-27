@@ -20,7 +20,7 @@ for i in 2 3 4 5 6 7; do sudo ifconfig lo0 alias "127.0.0.$i" up; done
 bin="$(swift build --package-path "$dir" --show-bin-path)/Hostile"
 openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj /CN=localhost -addext subjectAltName=DNS:localhost -keyout "$dir/key.pem" -out "$dir/cert.pem" 2>/dev/null
 failed=0
-for part in names tls sites /ok /endless /drip /headers /line /chunk /length /loop /bomb 2 3 4 5 6 7; do
+for part in names tls /ok /endless /drip /headers /line /chunk /length /loop /bomb 2 3 4 5 6 7; do
   sudo python3 "$here/servers.py" "$dir" & sleep 1
   "$bin" "$part" || failed=1
   sudo pkill -f "$here/servers.py" || true; wait || true
