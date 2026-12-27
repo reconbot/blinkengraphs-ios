@@ -37,7 +37,6 @@ struct BlinkengraphsApp: App {
         // screenshot, Control Center, a notification) keeps measuring.
         .onChange(of: phase) { _, phase in
             guard demo == nil, shots == nil else { return }
-            FieldTest.shared.phase("\(phase)")
             switch phase {
             case .active: monitor.start()
             case .background: monitor.stop()
@@ -57,21 +56,7 @@ struct BlinkengraphsApp: App {
                 .onChange(of: keepAwake) { _, on in UIApplication.shared.isIdleTimerDisabled = on }
                 #endif
                 .task { if demo != nil { await Demo.signalReady() } }
-                #if os(iOS)
-                .task(id: phase) { await followVerdict() }
-                #endif
     }
-
-    #if os(iOS)
-    /// While Device Tests record, log the Verdict and the first results after each start.
-    private func followVerdict() async {
-        guard demo == nil, shots == nil, phase == .active else { return }
-        while !Task.isCancelled {
-            if FieldTest.shared.active { FieldTest.shared.tick(monitor.dashboard) }
-            try? await Task.sleep(for: .seconds(1))
-        }
-    }
-    #endif
 
     /// Set on the window, not with `preferredColorScheme`: that one didn't reach an open sheet,
     /// and setting it back to nil doesn't return to following the system.

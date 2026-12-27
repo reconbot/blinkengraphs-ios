@@ -57,7 +57,6 @@ struct SettingsView: View {
     @AppStorage(ThemeStore.darkKey) private var darkTheme = SpecResources.defaults.theme.dark
     @State private var importing = false
     @State private var refusal: String?
-    @State private var showingDeviceTests = false
     /// Read once: a SIM added while Settings is open shows next time.
     @State private var sims = DataSIM.shared.lines
     @Environment(\.dismiss) private var dismiss
@@ -100,7 +99,7 @@ struct SettingsView: View {
                             Text("iOS doesn't tell apps your carriers' names, so name each SIM here. Only the data SIM can be measured.")
                         }
                     }
-                    DebugSection(dashboard: dashboard, showingSteps: $showingDeviceTests)
+                    DebugSection(dashboard: dashboard)
                     #endif
                     Section("App") {
                         LabeledContent("Version", value: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "?")
@@ -141,11 +140,6 @@ struct SettingsView: View {
             .navigationDestination(for: Theme.ColorSet.self) { set in
                 ThemeList(set: set, choice: set == .light ? $lightTheme : $darkTheme)
             }
-            #endif
-            #if os(iOS)
-            // On the Form, not the Section: a List spreads a Section's modifiers over its rows, so a
-            // sheet there had several presenters and closed as soon as it opened.
-            .sheet(isPresented: $showingDeviceTests) { DeviceTestsSteps() }
             #endif
         }
         #if os(iOS)
@@ -340,74 +334,43 @@ private struct Swatches: View {
 }
 
 #if os(iOS)
-/// What a bug report needs: the report, saved crash and hang reports, and Device Tests, with one
-/// tap to read the steps and start and one to copy the result (spec rules/device-tests.md).
+/// One file with everything a bug report needs: the report, then any crash and hang reports.
 struct DebugSection: View {
     let dashboard: Dashboard
-    @Binding var showingSteps: Bool
-    @AppStorage(FieldTest.activeKey) private var recording = false
-    @State private var copied: String?
-    /// Bumped by Clear diagnostics, so the saved reports are read again.
-    @State private var cleared = 0
+    @State private var redact = false
 
     var body: some View {
         Section {
-            copy("Copy report", "doc.on.doc") { dashboard.report(redact: false) }
-            copy("Copy redacted report", "eye.slash") { dashboard.report(redact: true) }
-            ShareLink(item: dashboard.report(redact: false)) { Label("Share report", systemImage: "square.and.arrow.up") }
-            // MetricKit hang and crash reports, for diagnosing a freeze (CrashReports).
-            let _ = cleared
-            let saved = CrashReports.saved
-            if !saved.isEmpty {
-                ShareLink(items: saved) { Label("Share diagnostics (\(saved.count))", systemImage: "waveform.path.ecg") }
-                Button("Clear diagnostics", systemImage: "trash", role: .destructive) {
-                    CrashReports.clear()
-                    cleared += 1
-                }
+            ShareLink(item: DebugReport(text: dashboard.report(redact: redact)), preview: SharePreview("blinkengraphs report")) {
+                Label("Share debug report", systemImage: "square.and.arrow.up")
             }
-            if recording {
-                copy("Copy device test report", "stethoscope") { FieldTest.shared.report() }
-                Button("Stop device tests", systemImage: "stop.circle", role: .destructive) { FieldTest.shared.stop() }
-            } else {
-                Button("Device tests…", systemImage: "stethoscope") { showingSteps = true }
-            }
+            Toggle("Hide addresses and names", isOn: $redact)
         } header: {
             Text("Debug")
         } footer: {
-            Text(recording ? "Recording. Use the app as usual, then copy the report and paste it back with what you noticed."
-                 : "Device tests record what the app meets in real use, on this device only, for a report you copy and paste back.")
+            Text("Send this when something is wrong. \(contents)")
         }
     }
 
-    private func copy(_ title: String, _ symbol: String, _ text: @escaping () -> String) -> some View {
-        Button(copied == title ? "Copied" : title, systemImage: symbol) {
-            UIPasteboard.general.string = text()
-            copied = title
-        }
+    private var contents: String {
+        let n = CrashReports.saved.count
+        return "It holds what the app measured" + (n == 0 ? "." : " and \(n) crash or hang report\(n == 1 ? "" : "s").")
     }
 }
 
-/// The steps, and Start.
-struct DeviceTestsSteps: View {
-    @Environment(\.dismiss) private var dismiss
+/// Written to a file only when shared.
+struct DebugReport: Transferable {
+    let text: String
 
-    var body: some View {
-        NavigationStack {
-            ScrollView {
-                Text(FieldTest.instructions).padding()
-                    .frame(maxWidth: .infinity, alignment: .leading)
+    static var transferRepresentation: some TransferRepresentation {
+        FileRepresentation(exportedContentType: .plainText) { report in
+            var whole = report.text
+            for url in CrashReports.saved {
+                whole += "\n\n== \(url.lastPathComponent)\n" + ((try? String(contentsOf: url, encoding: .utf8)) ?? "unreadable")
             }
-            .navigationTitle("Device tests")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Start") {
-                        FieldTest.shared.start()
-                        dismiss()
-                    }
-                }
-            }
+            let file = FileManager.default.temporaryDirectory.appendingPathComponent("blinkengraphs-report.txt")
+            try Data(whole.utf8).write(to: file)
+            return SentTransferredFile(file)
         }
     }
 }

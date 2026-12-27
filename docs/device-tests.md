@@ -1,6 +1,6 @@
 # Device tests
 
-What CI and the Simulator can't show. Settings → Debug → Device tests records most of them in real use and copies one report (spec `rules/device-tests.md`, ADR 0025): tests 1 and 2 from the `measure`, `phase` and `settle` lines, and 16 from `siri`. Each result goes into `docs/research/`, and the ADR named beside it takes the measured value. A sideloaded build from `main` is enough (ADR 0003).
+What CI and the Simulator can't show, to be tried by hand. Each result goes into `docs/research/`, and the ADR named beside it takes the measured value.
 
 | # | Test | How | Sets |
 |---|---|---|---|

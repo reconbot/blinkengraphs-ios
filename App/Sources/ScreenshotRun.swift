@@ -131,7 +131,7 @@ final class ScreenshotRun {
         #endif
         #if os(iOS)
         let screens: [(String, Screen)] = [
-            ("settings", .settings), ("typing", .typing("https://shop.example.com/cart?id=7")), ("advanced", .advanced),
+            ("settings", .settings), ("picking", .typing("")), ("typing", .typing("https://shop.example.com/cart?id=7")), ("advanced", .advanced),
         ]
         #else
         // A Diagnostics member, and a new Probe typed as a bare host so the suggestions show.
@@ -192,7 +192,7 @@ final class ScreenshotRun {
             dashboard = shot.demo.dashboard(resumed: shot.resumed)
             SpeedTest.shared.preview(shot.mbps.map { mbps in
                 let end = dashboard.now - 120
-                return Speed(mbps: mbps, began: end - 8, at: end, link: dashboard.path.link,
+                return Speed(mbps: mbps, upload: mbps / 4, began: end - 16, at: end, link: dashboard.path.link,
                              pings: [ProbeResult(at: end - 20, rttMs: 4), ProbeResult(at: end - 4, rttMs: mbps < 8 ? 212 : 9)])
             })
             #if os(iOS)
@@ -247,7 +247,7 @@ struct ShotView: View {
             .environment(\.hopReadingPreview, run.current?.hopsRead)
             .environment(\.verdictStepsPreview, run.current?.steps ?? false)
         case .settings: SettingsView(dashboard: run.dashboard)
-        case .typing(let text): DashboardView(dashboard: run.dashboard, anchorBottom: false, draft: text)
+        case .typing(let text): DashboardView(dashboard: run.dashboard, anchorBottom: false, draft: text).id(text)
         case .checks: DashboardView(dashboard: run.dashboard, anchorBottom: false, scrolled: 0.42)
         case .lookups(let view):
             DashboardView(dashboard: run.dashboard, anchorBottom: run.current?.bottom ?? false, view: view).id(run.current?.name)

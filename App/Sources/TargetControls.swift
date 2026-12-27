@@ -4,125 +4,217 @@ import BlinkengraphsNet
 import SwiftUI
 import Target
 
-/// The text box at the top: any name, address or link. While it is being typed in, `typing` lets
-/// the screen offer the recent targets instead of the measurements.
+/// What is being typed while the person picks another target; nil in the screen that shows one.
+struct TargetSearch: Equatable {
+    var text: String
+    /// Go was pressed on something that names no host.
+    var refused = false
+    /// The text as it was offered, which filters nothing until it is changed.
+    private let offered: String
+
+    /// A preset's name isn't text to edit, so its search starts empty.
+    init(from target: PingTarget) {
+        offered = target.isPreset ? "" : target.text
+        text = offered
+    }
+
+    /// Screenshots only: as if this had been typed.
+    init(typed: String) { offered = ""; text = typed }
+
+    var filter: String { text == offered ? "" : text }
+}
+
+/// The box at the top: the target, and once tapped a text field for any name, address or link.
 struct TargetField: View {
     let target: PingTarget
-    /// Screenshots only: what is being typed.
-    var draft: String?
-    @Binding var typing: Bool
+    @Binding var search: TargetSearch?
     let use: (PingTarget) -> Void
-    @State private var text = ""
-    @State private var refused = false
     @FocusState private var focused: Bool
     @Environment(\.palette) private var palette
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 4) {
-                TextField("Host, address or link", text: $text)
-                    .font(.system(.title3, design: palette.design, weight: .semibold))
-                    .foregroundStyle(palette.text)
-                    .textInputAutocapitalization(.never)
-                    .autocorrectionDisabled()
-                    .keyboardType(.URL)
-                    .submitLabel(.go)
-                    .focused($focused)
-                    .onSubmit(submit)
-                    .accessibilityLabel("Target")
-                Button {
-                    if focused { text = "" } else { focused = true }
-                } label: {
-                    Image(systemName: typing || draft != nil ? "xmark.circle.fill" : "chevron.down")
-                        .font(.body.weight(.semibold))
-                        .foregroundStyle(palette.textWeak)
-                        .frame(width: 44, height: 44)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(typing ? "Clear" : "Recent targets")
-            }
-            .padding(.leading, 16).padding(.trailing, 4)
-            .frame(minHeight: 52)
-            .background(RoundedRectangle(cornerRadius: min(16, palette.cardRadius), style: .continuous).fill(palette.card))
-            .overlay {
-                RoundedRectangle(cornerRadius: min(16, palette.cardRadius), style: .continuous)
-                    .strokeBorder(typing ? palette.accent : palette.cardEdge, lineWidth: typing ? 2 : 1)
-            }
-            if typing || draft != nil, let note {
-                Text(note).font(.footnote).foregroundStyle(refused ? palette.severity(.warn) : palette.textWeak)
-                    .padding(.horizontal, 4)
+        HStack(spacing: 4) {
+            Group { if search == nil { shown } else { field } }
+                .frame(minHeight: 52)
+                .background(shape.fill(palette.card))
+                .overlay { shape.strokeBorder(search == nil ? palette.cardEdge : palette.accent, lineWidth: search == nil ? 1 : 2) }
+            if search != nil {
+                Button("Cancel") { withAnimation(.smooth) { search = nil } }
+                    .foregroundStyle(palette.color("color.section.network"))
+                    .padding(.leading, 8)
+                    .frame(minHeight: 44)
+                    .transition(.move(edge: .trailing).combined(with: .opacity))
             }
         }
-        .onAppear { text = draft ?? target.text }
-        .onChange(of: target) { _, new in text = new.text }
-        .onChange(of: text) { refused = false }
-        .onChange(of: focused) { _, on in
-            typing = on
-            // Left without a Go: what is measured didn't change, so neither does the box.
-            if !on { text = target.text }
-        }
-        .onChange(of: typing) { _, on in if !on { focused = false } }
     }
 
-    /// What a pasted link comes down to, or why it was refused.
-    private var note: String? {
-        if refused { return "That isn't a name, an address or a link." }
-        guard let read = PingTarget(text), read.text.caseInsensitiveCompare(text.trimmingCharacters(in: .whitespaces)) != .orderedSame
-        else { return nil }
-        return "Will check \(read.text)"
+    private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: min(16, palette.cardRadius), style: .continuous) }
+
+    private var shown: some View {
+        Button { withAnimation(.smooth) { search = TargetSearch(from: target) } } label: {
+            HStack(spacing: 10) {
+                if target.isPreset { PresetIcon(target: target) }
+                Text(target.isPreset ? target.name : target.text)
+                    .font(.system(.title3, design: palette.design, weight: .semibold)).foregroundStyle(palette.text)
+                    .lineLimit(1).truncationMode(.middle)
+                Spacer(minLength: 8)
+                Image(systemName: "chevron.down").font(.body.weight(.semibold)).foregroundStyle(palette.textWeak)
+            }
+            .padding(.horizontal, 16)
+            .frame(minHeight: 52)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Target: \(target.name)")
+        .accessibilityHint("Choose another")
+    }
+
+    private var field: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "magnifyingglass").foregroundStyle(palette.textWeak)
+            TextField("Host, address or link", text: Binding(get: { search?.text ?? "" }, set: { new in
+                // Also set as the field leaves, when there is no search to change.
+                guard search != nil, search?.text != new else { return }
+                search?.text = new
+                search?.refused = false
+            }))
+            .font(.system(.title3, design: palette.design, weight: .semibold))
+            .foregroundStyle(palette.text)
+            .textInputAutocapitalization(.never)
+            .autocorrectionDisabled()
+            .keyboardType(.URL)
+            .submitLabel(.go)
+            .focused($focused)
+            .onSubmit(submit)
+            .accessibilityLabel("Target")
+            if search?.text.isEmpty == false {
+                Button { search?.text = ""; focused = true } label: {
+                    Image(systemName: "xmark.circle.fill").foregroundStyle(palette.textWeak)
+                        .frame(width: 44, height: 44).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Clear")
+            }
+        }
+        .padding(.leading, 14)
+        .onAppear { focused = !ScreenshotRun.requested }
     }
 
     private func submit() {
+        guard let text = search?.text.trimmingCharacters(in: .whitespaces) else { return }
         if let read = PingTarget(text) {
             use(read)
-            typing = false
-        } else if text.trimmingCharacters(in: .whitespaces).isEmpty {
-            typing = false
+        } else if text.isEmpty {
+            withAnimation(.smooth) { search = nil }
         } else {
-            refused = true
+            search?.refused = true
             focused = true
         }
     }
 }
 
-/// The targets offered while typing: the last used first, then the ones the app starts with.
-struct RecentTargets: View {
+/// A preset's mark, so it reads as the app's own and not as something typed.
+private struct PresetIcon: View {
+    let target: PingTarget
+    @Environment(\.palette) private var palette
+
+    var body: some View {
+        Image(systemName: symbol).font(.body.weight(.semibold)).foregroundStyle(palette.color("color.section.network")).frame(width: 26)
+            .accessibilityHidden(true)
+    }
+
+    private var symbol: String {
+        switch target {
+        case .router: "wifi.router.fill"
+        case .cloudflare: "cloud.fill"
+        default: "globe"
+        }
+    }
+}
+
+/// The list that drops from the box: what was typed, the presets as tiles, then recent targets.
+struct TargetPicker: View {
+    let search: TargetSearch
     let recents: Recents
     let use: (PingTarget) -> Void
     let forget: (PingTarget) -> Void
     @Environment(\.palette) private var palette
 
     var body: some View {
-        Card(title: "Recent", accent: palette.color("color.section.network")) {
-            VStack(spacing: 0) {
-                ForEach(Array(recents.list.enumerated()), id: \.element) { i, target in
-                    if i > 0 { Divider().overlay(palette.cardEdge) }
-                    Button { use(target) } label: {
-                        HStack {
-                            Text(target.name).foregroundStyle(palette.text)
-                            Spacer()
-                            Text(detail(target)).font(.footnote).foregroundStyle(palette.textWeak)
-                        }
-                        .lineLimit(1)
-                        .frame(minHeight: 48)
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .contextMenu {
-                        if recents.used.contains(target) {
-                            Button("Remove", systemImage: "trash", role: .destructive) { forget(target) }
-                        }
+        let recent = recents.matching(search.filter)
+        VStack(alignment: .leading, spacing: 14) {
+            if !search.filter.isEmpty { typed }
+            HStack(spacing: 8) { ForEach(PingTarget.presets, id: \.self, content: tile) }
+            if !recent.isEmpty {
+                VStack(alignment: .leading, spacing: 0) {
+                    Text("Recent").font(.footnote.weight(.semibold)).foregroundStyle(palette.textWeak)
+                    ForEach(recent, id: \.self) { target in
+                        row(target)
+                        if target != recent.last { Divider().overlay(palette.cardEdge) }
                     }
                 }
             }
         }
+        .padding(14)
+        .background(shape(palette.cardRadius).fill(palette.card).shadow(color: .black.opacity(0.4), radius: 18, y: 8))
+        .overlay { shape(palette.cardRadius).strokeBorder(palette.cardEdge, lineWidth: 1) }
     }
 
-    private func detail(_ target: PingTarget) -> String {
-        if target == .router { return "" }
-        if target.name != target.host { return target.host }
-        return target.text == target.host ? "" : target.text
+    private func shape(_ radius: CGFloat) -> RoundedRectangle { RoundedRectangle(cornerRadius: radius, style: .continuous) }
+
+    @ViewBuilder private var typed: some View {
+        if let read = PingTarget(search.text) {
+            Button { use(read) } label: {
+                HStack(spacing: 10) {
+                    Image(systemName: "arrow.right.circle.fill").foregroundStyle(palette.color("color.section.network"))
+                    Text("Check \(read.isPreset ? read.name : read.text)").foregroundStyle(palette.text).lineLimit(1).truncationMode(.middle)
+                    Spacer(minLength: 0)
+                }
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+        } else if search.refused {
+            Text("That isn't a name, an address or a link.").font(.footnote).foregroundStyle(palette.severity(.warn))
+        }
+    }
+
+    private func tile(_ target: PingTarget) -> some View {
+        Button { use(target) } label: {
+            VStack(spacing: 4) {
+                PresetIcon(target: target).frame(height: 24)
+                Text(target.name).font(.subheadline.weight(.semibold)).foregroundStyle(palette.text)
+                Text(target == .router ? "this network" : target.host).font(.caption2).monospacedDigit().foregroundStyle(palette.textWeak)
+            }
+            .lineLimit(1).minimumScaleFactor(0.8)
+            .padding(.horizontal, 4)
+            .frame(maxWidth: .infinity, minHeight: 84)
+            .background(shape(min(12, palette.cardRadius)).fill(palette.color("color.section.network").opacity(0.14)))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .combine)
+    }
+
+    private func row(_ target: PingTarget) -> some View {
+        HStack(spacing: 10) {
+            Button { use(target) } label: {
+                HStack(spacing: 10) {
+                    Image(systemName: "clock").font(.footnote).foregroundStyle(palette.textWeak)
+                    Text(target.text).foregroundStyle(palette.text).lineLimit(1).truncationMode(.middle)
+                    Spacer(minLength: 0)
+                }
+                .frame(minHeight: 46)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            Button { withAnimation(.smooth) { forget(target) } } label: {
+                Image(systemName: "xmark").font(.footnote.weight(.semibold)).foregroundStyle(palette.textWeak)
+                    .frame(width: 44, height: 46).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Remove \(target.text)")
+        }
     }
 }
 
@@ -180,6 +272,7 @@ struct AdvancedPanel: View {
                 Toggle(isOn: on(check)) {
                     VStack(alignment: .leading, spacing: 1) {
                         Text(check.name(plan.target)).foregroundStyle(palette.text)
+                        if check == .dns { Text("Asks it to look up a name, as a DNS server would").font(.caption).foregroundStyle(palette.textWeak) }
                         Text(state(check)).font(.caption).foregroundStyle(palette.textWeak)
                     }
                 }

@@ -20,7 +20,8 @@ Spec [ADR 0002](https://github.com/reconbot/blinkengraphs/blob/main/docs/adr/000
 | iPhone and iPad measure one target beside Diagnostics, and its loss is a Finding only while no network fault explains it. A check that has never answered counts for nothing | `probe-group.md`: groups the person edits; `verdict.md`: only Diagnostics is judged | none | the target is the question the app is opened with (ADR 0035) |
 | The internet is judged by two hosts, never the target, and works while either answers | `probe-group.md` Diagnostics: one Probe per Internet role, all Cloudflare's; `verdict.md`: a role reads its member | none; the rules read one Probe per role as before | with one host, its outage, or a network that blocks it, reads as no internet (ADR 0039) |
 | Apple TV's first screen words the Verdict for someone who isn't technical, and leads with the nearest fault that explains the loss, where the Verdict leads with the most severe | `verdict.md`: headlines, most severe first | none; Details shows the Verdict | when the Wi-Fi loses, everything past the router does too, and the Verdict leads with the ISP (ADR 0036) |
-| Apple TV has a speed test on a button, which is no Probe and feeds no Verdict | none: the spec has no speed test | none | video needs speed that pings don't show (ADR 0037) |
+| iPhone, iPad and Apple TV have a speed test on a button, which is no Probe and feeds no Verdict | none: the spec has no speed test | none | video needs speed that pings don't show (ADR 0037) |
+| No Device Tests | `device-tests.md` | none | the owner found Debug had too many choices to know which to send, and one report now carries the crash reports too |
 
 Considered and declined: drawing any bucket with measured time instead of the spec's half-Paused rule. The owner kept the spec's rule, so 7d and All show a short session as Paused.
 

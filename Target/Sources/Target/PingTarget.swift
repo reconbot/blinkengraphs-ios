@@ -21,6 +21,10 @@ public struct PingTarget: Hashable, Codable, Sendable {
     public static let google = PingTarget(host: "8.8.8.8")
     public static let router = PingTarget(host: Probe.gateway)
 
+    /// The targets the app comes with, offered apart from what the person typed. Their names aren't text to edit.
+    public static let presets: [PingTarget] = [cloudflare, google, router]
+    public var isPreset: Bool { Self.presets.contains(self) }
+
     /// Hosts known by name, with their IPv6 twin: an address alone has only its own IP version.
     private static let known: [(target: PingTarget, name: String, ip6: String?)] = [
         (cloudflare, "Cloudflare", "2606:4700:4700::1111"),
@@ -107,19 +111,28 @@ extension PingTarget.Web {
     var defaultPort: Int { self == .http ? 80 : 443 }
 }
 
-/// The targets offered under the text box: the last used first, then the ones the app starts with.
+/// The targets the person typed, the last used first.
 public struct Recents: Codable, Equatable, Sendable {
     public private(set) var used: [PingTarget] = []
     public static let limit = 8
 
     public init() {}
 
-    public var list: [PingTarget] {
-        used + [.cloudflare, .google, .router].filter { !used.contains($0) }
+    /// What was typed, then the presets.
+    public var list: [PingTarget] { typed + PingTarget.presets }
+
+    /// Versions before 5.3 kept presets here too.
+    public var typed: [PingTarget] { used.filter { !$0.isPreset } }
+
+    /// What was typed before that holds `text`; everything for an empty one.
+    public func matching(_ text: String) -> [PingTarget] {
+        let text = text.trimmingCharacters(in: .whitespaces)
+        return text.isEmpty ? typed : typed.filter { $0.text.localizedCaseInsensitiveContains(text) }
     }
 
     public mutating func use(_ target: PingTarget) {
-        used.removeAll { $0 == target }
+        guard !target.isPreset else { return }
+        used.removeAll { $0 == target || $0.isPreset }
         used.insert(target, at: 0)
         used = Array(used.prefix(Self.limit))
     }

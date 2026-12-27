@@ -155,7 +155,7 @@ struct ForwardCard: View {
                         }
                     }
                     if addresses.isEmpty { Waiting(text: "This name has no address.") }
-                    ForEach(addresses, id: \.self) { row($0, names: found.names) }
+                    ForEach(addresses, id: \.self) { row($0, names: found.names, choices: addresses.count) }
                     if let ttl = forward.ttl {
                         Text("Can be cached for \(ttl) s").font(.caption).monospacedDigit().foregroundStyle(palette.textWeak)
                     }
@@ -168,7 +168,7 @@ struct ForwardCard: View {
         }
     }
 
-    private func row(_ address: String, names: [String: String]) -> some View {
+    private func row(_ address: String, names: [String: String], choices: Int) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             VStack(alignment: .leading, spacing: 1) {
                 Text(address).font(.subheadline.weight(.medium)).monospacedDigit().foregroundStyle(palette.text).textSelection(.enabled)
@@ -176,8 +176,9 @@ struct ForwardCard: View {
             }
             .lineLimit(1).truncationMode(.middle)
             Spacer(minLength: 0)
-            if measured.contains(address) {
-                Text("measured").font(.caption.weight(.medium)).foregroundStyle(palette.severity(.ok)).fixedSize()
+            // With one address there is nothing to tell apart.
+            if choices > 1, measured.contains(address) {
+                Text("testing this one").font(.caption.weight(.medium)).foregroundStyle(palette.severity(.ok)).fixedSize()
             }
         }
         .accessibilityElement(children: .combine)

@@ -71,13 +71,18 @@ public enum SendingReading: Equatable, Sendable {
     /// The domain says it offers none.
     case none
 
-    /// Tries `candidates` in turn. A server that works ends it; else the first that answered at all
-    /// is the one reported, since silence elsewhere says less.
-    public static func first(of candidates: [SendingServer], try attempt: @Sendable (SendingServer) async -> SendingReading) async -> SendingReading {
+    /// Tries `candidates` together, since silent ones each take their whole timeout. The best that
+    /// works is the one reported; else the best that answered at all, since silence elsewhere says less.
+    public static func first(of candidates: [SendingServer], try attempt: @escaping @Sendable (SendingServer) async -> SendingReading) async -> SendingReading {
         guard let first = candidates.first else { return .none }
+        let readings = await withTaskGroup(of: (Int, SendingReading).self) { group in
+            for (i, server) in candidates.enumerated() { group.addTask { (i, await attempt(server)) } }
+            var out = [SendingReading](repeating: .none, count: candidates.count)
+            for await (i, reading) in group { out[i] = reading }
+            return out
+        }
         var answered: SendingReading?
-        for server in candidates {
-            let reading = await attempt(server)
+        for (server, reading) in zip(candidates, readings) {
             switch reading {
             case .secure: return reading
             // Any host may answer a guessed name, so only a known server is blamed.

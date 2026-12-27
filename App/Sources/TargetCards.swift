@@ -318,8 +318,12 @@ struct ChecksCard: View {
             Circle().fill(row.stats == nil ? Color.clear : line?.color ?? palette.textWeak)
                 .overlay(Circle().strokeBorder(line?.color ?? palette.textWeak, lineWidth: 1.5))
                 .frame(width: 9 * Platform.textScale, height: 9 * Platform.textScale)
-            Text(row.item.label).font(.subheadline).foregroundStyle(row.stats == nil ? palette.textWeak : palette.text)
-                .lineLimit(1)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(row.item.label).font(.subheadline).foregroundStyle(row.stats == nil ? palette.textWeak : palette.text)
+                // Not the DNS server this device uses: the target, asked as if it were one.
+                if row.item.check == .dns { Text("asked at \(row.item.probe.host)").font(.caption).foregroundStyle(palette.textWeak) }
+            }
+            .lineLimit(1).truncationMode(.middle)
             Spacer(minLength: 0)
             if let line {
                 Sparkline(series: TargetLatencyCard.shown.map(line.last) ?? line, animate: dashboard.live)

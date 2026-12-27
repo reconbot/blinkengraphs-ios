@@ -4,7 +4,7 @@ import Observation
 import SwiftUI
 import Target
 
-/// A download from Cloudflare, run only when asked for (ADR 0037). Every platform of the app can
+/// A download from Cloudflare and then an upload to it, run only when asked for (ADR 0037). Every platform of the app can
 /// show it: `SpeedCard` draws it, and `Speed` in `Target/` says what it means.
 @MainActor @Observable
 final class SpeedTest {
@@ -12,8 +12,8 @@ final class SpeedTest {
 
     enum State: Equatable {
         case idle
-        /// The rate so far; nil until there is one.
-        case running(Double?)
+        /// The rates so far; each nil until there is one.
+        case running(Direction, down: Double?, up: Double?)
         case done(Speed)
         case failed(String)
     }
@@ -21,9 +21,14 @@ final class SpeedTest {
     private(set) var state = State.idle
     var isRunning: Bool { if case .running = state { true } else { false } }
 
-    /// Long enough for TCP to reach its speed on weak Wi-Fi; the byte limit ends it sooner on a fast line.
+    enum Direction {
+        case down, up
+        var byteLimit: Int { self == .down ? 200_000_000 : 100_000_000 }
+    }
+
+    /// For each direction. Long enough for TCP to reach its speed on weak Wi-Fi; the byte limit ends it sooner on a fast line.
     static let seconds = 8.0
-    static let byteLimit = 200_000_000
+    static let megabytes = (Direction.down.byteLimit + Direction.up.byteLimit) / 1_000_000
     /// A result speaks for the connection this long.
     static let validFor = 900.0
 
@@ -39,35 +44,41 @@ final class SpeedTest {
         guard began.path.satisfied else { state = .failed("Not connected"); return }
         held = nil
         if let answer = began.answer, answer.severity == .ok { held = (answer: answer, until: nil) }
-        state = .running(nil)
+        state = .running(.down, down: nil, up: nil)
         task = Task {
-            let download = Download()
-            download.start()
-            let clock = ContinuousClock.now
-            var meter = SpeedMeter(), elapsed = 0.0
-            while elapsed < Self.seconds, download.bytes < Self.byteLimit, download.refusal == nil, !Task.isCancelled {
-                try? await Task.sleep(for: .milliseconds(250))
-                elapsed = (ContinuousClock.now - clock) / .seconds(1)
-                meter.add(bytes: download.bytes, at: elapsed)
-                state = .running(meter.mbps)
-            }
-            let refusal = download.refusal
-            download.stop()
+            let (down, refusal) = await measure(.down) { self.state = .running(.down, down: $0, up: nil) }
+            // Upload's failure doesn't take the download's result with it.
+            let up = down == nil || Task.isCancelled ? nil : await measure(.up) { self.state = .running(.up, down: down, up: $0) }.mbps
             held?.until = .now + .seconds(45)
             if Task.isCancelled { state = .idle; return }
             let after = read()
-            if let refusal {
-                state = .failed(refusal)
-            } else if after.path.link != began.path.link {
+            if after.path.link != began.path.link {
                 state = .failed("The network changed during the test")
-            } else if let mbps = meter.mbps {
+            } else if let down {
                 let router = after.layout.entries.first { $0.role == .gateway }
-                state = .done(Speed(mbps: mbps, began: began.now, at: after.now, link: after.path.link,
+                state = .done(Speed(mbps: down, upload: up, began: began.now, at: after.now, link: after.path.link,
                                     pings: router.flatMap { after.window[$0.probe] } ?? []))
             } else {
-                state = .failed("Nothing arrived")
+                state = .failed(refusal ?? "Nothing arrived")
             }
         }
+    }
+
+    /// One direction's rate, or why there is none.
+    private func measure(_ direction: Direction, _ progress: (Double?) -> Void) async -> (mbps: Double?, refusal: String?) {
+        let transfer = Transfer(direction)
+        transfer.start()
+        defer { transfer.stop() }
+        let clock = ContinuousClock.now
+        var meter = SpeedMeter(), elapsed = 0.0
+        while elapsed < Self.seconds, transfer.bytes < direction.byteLimit, transfer.refusal == nil, !Task.isCancelled {
+            try? await Task.sleep(for: .milliseconds(250))
+            elapsed = (ContinuousClock.now - clock) / .seconds(1)
+            meter.add(bytes: transfer.bytes, at: elapsed)
+            progress(meter.mbps)
+        }
+        if let refusal = transfer.refusal { return (nil, refusal) }
+        return (meter.mbps, nil)
     }
 
     /// When the app leaves the screen.
@@ -91,18 +102,32 @@ final class SpeedTest {
     func preview(_ speed: Speed?) { state = speed.map(State.done) ?? .idle }
 }
 
-/// Downloads from Cloudflare's speed test, one request after another on a few at once, and counts
-/// the bytes. The address is the one Cloudflare's own client uses: https://github.com/cloudflare/speedtest
-private final class Download: NSObject, URLSessionDataDelegate, @unchecked Sendable {
-    private static let url = URL(string: "https://speed.cloudflare.com/__down?bytes=25000000")!
+/// Moves data one way with Cloudflare's speed test, one request after another on a few at once, and
+/// counts the bytes. The addresses are the ones Cloudflare's own client uses: https://github.com/cloudflare/speedtest
+private final class Transfer: NSObject, URLSessionDataDelegate, @unchecked Sendable {
+    private static let down = URLRequest(url: URL(string: "https://speed.cloudflare.com/__down?bytes=25000000")!)
+    private static let up: URLRequest = {
+        var request = URLRequest(url: URL(string: "https://speed.cloudflare.com/__up")!)
+        request.httpMethod = "POST"
+        request.setValue("application/octet-stream", forHTTPHeaderField: "Content-Type")
+        return request
+    }()
 
+    private let direction: SpeedTest.Direction
+    /// All zeros: nothing of the person's is sent.
+    private let body: Data
     private let lock = NSLock()
-    private var received = 0
+    private var moved = 0
     private var refused: String?
     private var stopped = false
     private var session: URLSession?
 
-    var bytes: Int { lock.withLock { received } }
+    init(_ direction: SpeedTest.Direction) {
+        self.direction = direction
+        body = Data(count: direction == .up ? 10_000_000 : 0)
+    }
+
+    var bytes: Int { lock.withLock { moved } }
     var refusal: String? { lock.withLock { refused } }
 
     func start() {
@@ -112,7 +137,11 @@ private final class Download: NSObject, URLSessionDataDelegate, @unchecked Senda
         configuration.timeoutIntervalForRequest = SpeedTest.timeout
         let session = URLSession(configuration: configuration, delegate: self, delegateQueue: nil)
         lock.withLock { self.session = session }
-        for _ in 0..<4 { session.dataTask(with: Self.url).resume() }
+        for _ in 0..<4 { next(session) }
+    }
+
+    private func next(_ session: URLSession) {
+        (direction == .down ? session.dataTask(with: Self.down) : session.uploadTask(with: Self.up, from: body)).resume()
     }
 
     func stop() {
@@ -133,7 +162,16 @@ private final class Download: NSObject, URLSessionDataDelegate, @unchecked Senda
     }
 
     func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
-        lock.withLock { received += data.count }
+        guard direction == .down else { return }
+        lock.withLock { moved += data.count }
+    }
+
+    /// Counts what the system has taken to send, which runs ahead of the line by its buffers; the
+    /// meter leaves out the start, when they fill.
+    func urlSession(_ session: URLSession, task: URLSessionTask, didSendBodyData bytesSent: Int64, totalBytesSent: Int64,
+                    totalBytesExpectedToSend: Int64) {
+        guard direction == .up else { return }
+        lock.withLock { moved += Int(bytesSent) }
     }
 
     func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
@@ -141,8 +179,8 @@ private final class Download: NSObject, URLSessionDataDelegate, @unchecked Senda
         lock.withLock {
             guard !stopped, refused == nil else { return }
             if error == nil {
-                session.dataTask(with: Self.url).resume()
-            } else if received == 0 {
+                next(session)
+            } else if moved == 0 {
                 refused = "speed.cloudflare.com can't be reached"
             }
         }
@@ -162,25 +200,25 @@ struct SpeedCard: View {
     var body: some View {
         let speed = test.result(for: dashboard)
         Card(title: "Speed", accent: palette.color("color.section.network")) {
-            Text(speed.map { age($0) } ?? "download from Cloudflare").font(.caption).foregroundStyle(palette.textWeak)
+            Text(speed.map { age($0) } ?? "with Cloudflare").font(.caption).foregroundStyle(palette.textWeak)
         } content: {
             VStack(alignment: .leading, spacing: 4) {
                 switch test.state {
-                case .running(let mbps):
-                    figure(mbps.map(Speed.text) ?? "Testing…", palette.text)
-                    note("Testing. This takes up to \(Int(SpeedTest.seconds)) seconds.")
+                case .running(let direction, let down, let up):
+                    figures(down: down.map(Speed.text) ?? "…", up: up.map(Speed.text) ?? (direction == .up ? "…" : "—"), palette.text)
+                    note("\(direction == .down ? "Downloading" : "Uploading"). The test takes up to \(Int(SpeedTest.seconds) * 2) seconds.")
                 case .failed(let why):
                     figure("No result", palette.text)
                     note(why)
                 case .idle, .done:
                     if let speed {
-                        figure(speed.text, speed.isSlow ? palette.severity(.warn) : palette.text)
+                        figures(down: speed.text, up: speed.upload.map(Speed.text) ?? "No result", speed.isSlow ? palette.severity(.warn) : palette.text)
                         note(speed.grade)
                         if let r = speed.router {
                             note("Router: \(RTT.display(r.before)) ms before, \(RTT.display(r.during)) ms during the test")
                         }
                     } else {
-                        note("Not tested. It uses up to \(SpeedTest.byteLimit / 1_000_000) MB.")
+                        note("Not tested. It uses up to \(SpeedTest.megabytes) MB.")
                     }
                 }
             }
@@ -207,12 +245,28 @@ struct SpeedCard: View {
         .confirmationDialog("Use mobile data?", isPresented: $asking, titleVisibility: .visible) {
             Button("Test speed") { start() }
         } message: {
-            Text("This connection is metered. The test can use up to \(SpeedTest.byteLimit / 1_000_000) MB.")
+            Text("This connection is metered. The test can use up to \(SpeedTest.megabytes) MB.")
         }
     }
 
     private func start() { test.start { Monitor.shared.dashboard } }
     #endif
+
+    private func figures(down: String, up: String, _ color: Color) -> some View {
+        HStack(alignment: .top, spacing: 12) {
+            half("Download", "arrow.down", down, color)
+            half("Upload", "arrow.up", up, palette.text)
+        }
+        .padding(.bottom, 4)
+    }
+
+    private func half(_ name: String, _ symbol: String, _ value: String, _ color: Color) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Label(name, systemImage: symbol).font(.caption).foregroundStyle(palette.textWeak)
+            figure(value, color).lineLimit(1).minimumScaleFactor(0.7)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
 
     private func figure(_ text: String, _ color: Color) -> some View {
         Text(text).font(.system(.title2, design: palette.design, weight: .bold)).monospacedDigit().foregroundStyle(color)

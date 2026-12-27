@@ -4,7 +4,7 @@
 
 The app is open for a minute when something is wrong, never long enough for a baseline, so a week of graphs, Probe lists and per-graph settings earned little. The owner's description of what it is for: a graphical version of the command line, with better defaults, a Verdict and a Path.
 
-- **One target, in a text box at the top.** It starts as Cloudflare. A name, an address, `host:port` or a pasted link all work; a link's path, query and user are dropped, since they may be private and no check needs them. Recent targets, Cloudflare, Google and the router are offered while typing.
+- **One target, in a text box at the top.** It starts as Cloudflare. A name, an address, `host:port` or a pasted link all work; a link's path, query and user are dropped, since they may be private and no check needs them. Tapped, the box becomes a search with Cancel beside it, and a list drops over the dimmed measurements: Cloudflare, Google and the router as tiles, then what was typed before. The three aren't text, so picking another never starts by editing the word "Cloudflare".
 - **Every check is shown.** Ping, HTTPS and DNS run against any target, and a TCP port when one is given. One that has never answered reads "no answer yet" and keeps trying. Hiding it would hide what a bad network caused; counting it as loss would blame a host for a service it doesn't run. It counts once it has answered since the app opened.
 - **The network is judged by other hosts.** The Verdict still judges it by hosts known to answer, so its rules and vectors are untouched; which hosts is [ADR 0039](0039-the-internet-is-judged-by-two-hosts.md). The target's checks run beside them as one Probe Group.
 - **The target is blamed last.** Its loss is a Finding only while no network fault explains it, with the spec's thresholds and Settling. A target on the local network isn't excused by a fault past the router. With nothing answered yet, the Verdict says that instead of "All clear".
@@ -15,7 +15,7 @@ The app is open for a minute when something is wrong, never long enough for a ba
 - **One connection at a time.** Advanced picks the default route, Wi-Fi, cellular or Ethernet, the interval, the IP version and which checks run.
 - **One card for the connection, Public Address:** Wi-Fi or cellular, and the IPv4 and IPv6 addresses the internet sees. A missing address says whether the network doesn't support it or the lookup failed. The router, DNS server and sign-in rows went: the Path and the Verdict's steps have them.
 - **The provider is a hop that answers.** The spec's rule can pick a silent router, 100% lost, while the target loses a little; hops that never answered are left out before it runs. The router and the provider keep their rows while nothing is measured, so the graph below doesn't jump when they arrive.
-- **Settings holds the look and Debug** (reports, diagnostics, Device Tests), behind a button at the bottom right.
+- **Settings holds the look and Debug** (one report, with any crash reports in it), behind a button at the bottom right.
 
 `Target/` is a Swift package with no UI, so its rules are tested on Linux: what counts as a target, the Probes it takes, how they stand, and who is to blame.
 

@@ -15,6 +15,8 @@ The owner wanted diagnostics about the target itself, not the way to it, with [M
 - **DKIM selectors can't be listed**, so common ones are tried and one can be typed. Finding none is not a fault. A made-up selector is asked first, since a wildcard record would answer for every one.
 - **DMARC follows [RFC 9989](https://datatracker.ietf.org/doc/rfc9989/)**, which walks up the DNS tree and needs no Public Suffix List.
 
-`Lookups/` is a Swift package with no UI and no sockets, so what the records mean is tested on Linux. `LookupSockets` sends. Mail runs over `URLSessionStreamTask`, since [Network.framework can't start TLS on an open connection](https://developer.apple.com/forums/thread/109149).
+`Lookups/` is a Swift package with no UI and no sockets, so what the records mean is tested on Linux. `LookupSockets` sends. Mail runs over `URLSessionStreamTask`, since [Network.framework can't start TLS on an open connection](https://developer.apple.com/forums/thread/109149). Its handlers can run twice: a read that times out calls back, and cancelling the task then calls back again (seen on macOS 2026-12-27, and as a crash in 5.2.0). So its `async` methods aren't used, and each step takes only the first answer.
+
+Sending servers are tried together, and one conversation has 8 s in all. In turn, a domain with no published server held the view on "Connecting…" for half a minute.
 
 Limits: lookups leave by the default route, whatever connection Advanced names. Blocklists aren't checked. A zone larger than a datagram's SOA answer isn't retried over TCP.

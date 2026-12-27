@@ -3,7 +3,10 @@ import BlinkengraphsCore
 /// What a speed test measured (ADR 0037). Losing nothing isn't the same as being fast: weak Wi-Fi
 /// can resend its way to no loss at a speed no video plays at.
 public struct Speed: Equatable, Sendable {
+    /// Download.
     public var mbps: Double
+    /// Upload; nil when that half gave no result.
+    public var upload: Double?
     /// When it finished, in the results' clock.
     public var at: Double
     public var link: Link
@@ -15,8 +18,8 @@ public struct Speed: Equatable, Sendable {
     private var during: Double?
 
     /// `pings` are the router's results, some from before `began`.
-    public init(mbps: Double, began: Double, at: Double, link: Link, pings: [ProbeResult]) {
-        self.mbps = mbps; self.at = at; self.link = link
+    public init(mbps: Double, upload: Double? = nil, began: Double, at: Double, link: Link, pings: [ProbeResult]) {
+        self.mbps = mbps; self.upload = upload; self.at = at; self.link = link
         before = Self.median(pings.filter { $0.at < began }.compactMap(\.rttMs))
         during = Self.median(pings.filter { $0.at >= began && $0.at <= at }.compactMap(\.rttMs))
     }
@@ -40,7 +43,7 @@ public struct Speed: Equatable, Sendable {
     }
 }
 
-/// Turns bytes received so far into a rate, leaving out the start, when TCP is still speeding up.
+/// Turns bytes moved so far into a rate, leaving out the start, when TCP is still speeding up.
 public struct SpeedMeter: Sendable {
     private var samples: [(t: Double, bytes: Int)] = [(0, 0)]
 
@@ -63,7 +66,8 @@ extension Answer {
         guard severity == .ok else { return self }
         var a = self
         guard speed.isSlow else {
-            a.reason = "\(evidence) It downloads at \(speed.text)."
+            let up = speed.upload.map { " and uploads at \(Speed.text($0))" } ?? ""
+            a.reason = "\(evidence) It downloads at \(speed.text)\(up)."
             a.advice = adviceOnceFast
             return a
         }
