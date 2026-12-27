@@ -133,6 +133,8 @@ private func evidence(_ tools: BIMI.Tools) async throws -> (certificate: MarkCer
 
     @Test func theProfile() {
         #expect(BrandLogo(file("logo.svg")).problems.isEmpty)
+        #expect(BrandLogo(file("logo.svg")).svg == file("logo.svg"))
+        #expect(BrandLogo(Data("<html></html>".utf8)).svg == nil)
         let head = #"<svg xmlns="http://www.w3.org/2000/svg" version="1.2" baseProfile="tiny-ps">"#
         #expect(problems("<svg xmlns=\"http://www.w3.org/2000/svg\"><title>A</title></svg>") == [.profile])
         #expect(problems("\(head)<g><title>A</title></g></svg>") == [.noTitle])

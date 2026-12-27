@@ -173,7 +173,6 @@ jobs:
           PILOT_API_KEY_PATH: ${{ runner.temp }}/key.json
           PILOT_PLATFORM: ${{ matrix.fastlane }}
           PILOT_WAIT_PROCESSING_TIMEOUT_DURATION: "3600"
-          GROUP: ${{ vars.TESTFLIGHT_EXTERNAL_GROUP }}
           FASTLANE_SKIP_UPDATE_CHECK: "1"
           FASTLANE_OPT_OUT_USAGE: "1"
           PLATFORM: ${{ matrix.platform }}
@@ -181,16 +180,13 @@ jobs:
           PILOT_CHANGELOG="$(cat "notes/$PLATFORM.txt")"
           PILOT_IPA="$(ls export/*.ipa)"
           export PILOT_CHANGELOG PILOT_IPA
-          # Internal testers get every build by the group's automatic distribution. A named external
-          # group also submits the build to TestFlight App Review.
-          if [ -n "$GROUP" ]; then
-            export PILOT_GROUPS="$GROUP" PILOT_DISTRIBUTE_EXTERNAL=true
-          fi
+          # Internal testers get every build by the group's automatic distribution. Outside testers get
+          # one from publish-testers.yml (ADR 0045).
           fastlane run upload_to_testflight
       - if: always()
         run: rm -f "$RUNNER_TEMP/key.p8" "$RUNNER_TEMP/key.json"
 
-  # fastlane can log that it set the notes and write nothing (ADR 0044), so this sets them and reads
+  # fastlane would log success even if Apple kept nothing (ADR 0044), so this sets the notes and reads
   # them back. A job of its own, so it can be run again without another upload.
   notes:
     needs: [release, upload]
@@ -201,10 +197,10 @@ jobs:
     timeout-minutes: 15
     environment: publish
     steps:
-      # One script with no dependencies, from the same commit as this workflow.
+      # Scripts with no dependencies, from the same commit as this workflow.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
-          sparse-checkout: scripts/test-notes.mjs
+          sparse-checkout: scripts/*.mjs
           sparse-checkout-cone-mode: false
           persist-credentials: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
