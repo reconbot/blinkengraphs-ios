@@ -66,6 +66,7 @@ final class LookupStore {
         var missed: [String] = []
         var policy: MTASTS.Reading?
         var reports: TLSReports?
+        var bimi: BIMI.Reading?
 
         struct Receiving: Equatable { var server: MailRoute.Server; var reading: MailServerReading }
     }
@@ -280,6 +281,9 @@ final class LookupStore {
         let dmarc = Task {
             let d = await DMARC.read(mailDomain, ask: ask)
             set { $0.dmarc = d }
+            // Whether inboxes show a logo depends on DMARC.
+            let b = await BIMI.read(mailDomain, dmarc: d, now: Date(), ask: ask, tools: LookupSockets.bimi)
+            set { $0.bimi = b }
         }
         let keys = Task {
             let k = await DKIMKey.find(mailDomain, nonsense: Self.nonsense(), ask: ask)
@@ -384,6 +388,7 @@ final class LookupStore {
                 case "example.com": spf
                 case "_spf.google.com", "servers.mcsv.net": "v=spf1 ip4:192.0.2.0/24 ~all"
                 case "_mta-sts.example.com": "v=STSv1; id=20261201"
+                case "default._bimi.example.com": PreviewLogo.record
                 case "_dmarc.example.com": "v=DMARC1; p=none; rua=mailto:dmarc@example.com"
                 case "google._domainkey.example.com", "k1._domainkey.example.com": "v=DKIM1; k=rsa; p=MIGf"
                 default: nil
@@ -394,7 +399,9 @@ final class LookupStore {
             self.email?.policy = await MTASTS.read("example.com", mail: ["mx1.example.com", "mx2.example.com"], ask: ask) { _ in
                 .text("version: STSv1\nmode: testing\nmx: mx1.example.com\nmax_age: 86400")
             }
-            self.email?.dmarc = await DMARC.read("example.com", ask: ask)
+            let dmarc = await DMARC.read("example.com", ask: ask)
+            self.email?.dmarc = dmarc
+            self.email?.bimi = await PreviewLogo.reading(dmarc: dmarc, ask: ask)
             self.email?.keys = Read(await DKIMKey.find("example.com", nonsense: "zz", ask: ask))
         }
     }

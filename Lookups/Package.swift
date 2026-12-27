@@ -7,7 +7,7 @@ let package = Package(
     platforms: [.iOS(.v18), .tvOS(.v18), .macOS(.v15)],
     products: [.library(name: "Lookups", targets: ["Lookups"])],
     targets: [
-        .target(name: "Lookups", resources: [.copy("Resources/recog.json"), .copy("Resources/recog-license.txt")]),
-        .testTarget(name: "LookupsTests", dependencies: ["Lookups"], resources: [.copy("RFC7208"), .copy("Resources/recog-examples.json")]),
+        .target(name: "Lookups", resources: [.copy("Resources/recog.json"), .copy("Resources/recog-license.txt"), .copy("Resources/mark-roots.pem")]),
+        .testTarget(name: "LookupsTests", dependencies: ["Lookups"], resources: [.copy("RFC7208"), .copy("BIMI"), .copy("Resources/recog-examples.json")]),
     ]
 )

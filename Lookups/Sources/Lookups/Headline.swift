@@ -72,7 +72,7 @@ extension Headline {
     }
 
     public static func email(_ domain: String, route: MailRoute, reach: MailReach?, sending: SendingReading, spf: SPF?, dmarc: DMARC.Reading,
-                             policy: MTASTS.Reading) -> Headline {
+                             policy: MTASTS.Reading, bimi: BIMI.Reading) -> Headline {
         if route == .unanswered { return Headline(.unknown, "Email couldn't be checked", "The lookup for \(domain) went unanswered") }
         if reach == .noneAnswer {
             return route == .itself
@@ -107,6 +107,14 @@ extension Headline {
         }
         for case .ignored(let terms) in spf?.problems ?? [] {
             return Headline(.warn, "Part of the SPF record is ignored", "Receivers skip \(terms.joined(separator: " "))")
+        }
+        // A logo is optional, so only one the domain asks for and won't get is worth a line.
+        let noLogo = "The brand logo won't show"
+        switch bimi {
+        case .badRecord: return Headline(.warn, noLogo, "The BIMI record isn't valid")
+        case .several(let at): return Headline(.warn, noLogo, "\(at) has more than one BIMI record, so inboxes use none")
+        case .found(let b): if let why = b.blocker { return Headline(.warn, noLogo, why) }
+        case .none, .declined, .unanswered: break
         }
         if route == .refused { return Headline(.fine, "Takes no email, on purpose", "\(domain) says so in its MX record") }
         if reach == .networkBlocks {
