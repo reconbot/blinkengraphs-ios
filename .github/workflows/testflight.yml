@@ -190,7 +190,7 @@ jobs:
       - if: always()
         run: rm -f "$RUNNER_TEMP/key.p8" "$RUNNER_TEMP/key.json"
 
-  # fastlane can log that it set the notes and write nothing (ADR 0044), so this sets them and reads
+  # fastlane would log success even if Apple kept nothing (ADR 0044), so this sets the notes and reads
   # them back. A job of its own, so it can be run again without another upload.
   notes:
     needs: [release, upload]
