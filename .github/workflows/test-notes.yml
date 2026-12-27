@@ -1,0 +1,26 @@
+name: Testing steps
+# A feat or fix says what a TestFlight tester should try (docs/adr/0044).
+on:
+  pull_request:
+    types: [opened, reopened, synchronize, edited]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: test-notes-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: Testing steps
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - run: node --test scripts/test-notes.test.mjs
+      - env:
+          TITLE: ${{ github.event.pull_request.title }}
+          BODY: ${{ github.event.pull_request.body }}
+        run: node scripts/test-notes.mjs check

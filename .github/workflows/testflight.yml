@@ -12,6 +12,10 @@ on:
       tag:
         description: Release tag to send again, such as v4.9.0
         required: true
+      notes_only:
+        description: Only set What to Test on the builds already in TestFlight
+        type: boolean
+        default: false
   # Archives only, so a change that breaks a device build shows before a release.
   pull_request:
     paths:
@@ -24,6 +28,7 @@ on:
 
 permissions:
   contents: read
+  pull-requests: read
 
 # A newer push to a pull request supersedes its archive check. A release's upload is never cancelled.
 concurrency:
@@ -44,11 +49,27 @@ jobs:
           published=$(gh release view "$TAG" --json tagName,isDraft,isPrerelease \
             --jq '(.tagName == env.TAG) and (.isDraft or .isPrerelease | not)' || true)
           [ "$published" = true ] || { echo "::error::$TAG is not a published release; only releases go to TestFlight"; exit 1; }
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      # What to Test, from the testing steps of the release's pull requests (ADR 0044).
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          mkdir notes
+          gh release view "$TAG" --json body --jq .body > body.md
+          node scripts/test-notes.mjs write body.md notes
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: notes
+          path: notes/
+          retention-days: 7
 
   # Runs the repo's code and build tools, so it holds no secrets. The upload job runs none of them.
   archive:
     needs: release
-    if: ${{ !cancelled() && (github.event_name == 'pull_request' || needs.release.result == 'success') }}
+    if: ${{ !cancelled() && (github.event_name == 'pull_request' || (needs.release.result == 'success' && !inputs.notes_only)) }}
     strategy:
       fail-fast: false
       matrix:
@@ -110,6 +131,10 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: archive-${{ matrix.platform }}
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: notes
+          path: notes
       - run: tar -xzf archive.tgz
       - name: Write the App Store Connect API key
         env:
@@ -142,20 +167,6 @@ jobs:
             -exportOptionsPlist "$options" -allowProvisioningUpdates \
             -authenticationKeyPath "$RUNNER_TEMP/key.p8" \
             -authenticationKeyID "$KEY_ID" -authenticationKeyIssuerID "$ISSUER_ID"
-      - name: What to test
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-          TAG: ${{ inputs.tag }}
-        run: |
-          # The release's notes without the screenshots, link targets and commit hashes, or symbols:
-          # App Store Connect refused 5.0.0's note for release-please's warning sign.
-          gh release view "$TAG" --json body --jq .body > body.md
-          sed -e '/<!-- screenshots -->/,$d' body.md \
-            | perl -CSD -pe 's/[\p{So}\x{FE0F}\x{200D}]//g' \
-            | sed -E -e 's/ \(\[[0-9a-f]{7}\]\([^)]*\)\)//g' -e 's/\[([^]]*)\]\([^)]*\)/\1/g' -e 's/^#+ +//' \
-            | cat -s > notes.txt
-          cat notes.txt
       # Waits for Apple to process the build, which can take most of an hour.
       - name: Upload to TestFlight
         env:
@@ -165,8 +176,9 @@ jobs:
           GROUP: ${{ vars.TESTFLIGHT_EXTERNAL_GROUP }}
           FASTLANE_SKIP_UPDATE_CHECK: "1"
           FASTLANE_OPT_OUT_USAGE: "1"
+          PLATFORM: ${{ matrix.platform }}
         run: |
-          PILOT_CHANGELOG="$(cat notes.txt)"
+          PILOT_CHANGELOG="$(cat "notes/$PLATFORM.txt")"
           PILOT_IPA="$(ls export/*.ipa)"
           export PILOT_CHANGELOG PILOT_IPA
           # Internal testers get every build by the group's automatic distribution. A named external
@@ -177,3 +189,31 @@ jobs:
           fastlane run upload_to_testflight
       - if: always()
         run: rm -f "$RUNNER_TEMP/key.p8" "$RUNNER_TEMP/key.json"
+
+  # fastlane can log that it set the notes and write nothing (ADR 0044), so this sets them and reads
+  # them back. A job of its own, so it can be run again without another upload.
+  notes:
+    needs: [release, upload]
+    if: >-
+      ${{ !cancelled() && needs.release.result == 'success'
+      && (inputs.notes_only || needs.upload.result == 'success' || needs.upload.result == 'failure') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: publish
+    steps:
+      # One script with no dependencies, from the same commit as this workflow.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          sparse-checkout: scripts/test-notes.mjs
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: notes
+          path: notes
+      - env:
+          KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+          TAG: ${{ inputs.tag }}
+        run: VERSION="${TAG#v}" node scripts/test-notes.mjs send notes
