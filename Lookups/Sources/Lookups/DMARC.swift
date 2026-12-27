@@ -14,6 +14,9 @@ func trim(_ s: Substring) -> String {
     return String(s)
 }
 
+/// The first of them, which says what kind of record it is, without reading the rest.
+func firstTag(_ record: String) -> (name: String, value: String)? { tags(String(record.prefix { $0 != ";" })).first }
+
 /// What a domain asks receivers to do with mail that fails SPF and DKIM (RFC 9989, which replaced
 /// RFC 7489 in May 2026).
 public struct DMARC: Equatable, Sendable {
@@ -45,7 +48,7 @@ public struct DMARC: Equatable, Sendable {
             let answer = await ask("_dmarc.\(name)", .txt)
             // A record nearer the domain could be the one that failed to answer.
             guard answer != .failed else { return .unanswered }
-            let records = answer.texts.filter { let t = tags($0).first; return t?.name == "v" && t?.value == "DMARC1" }
+            let records = answer.texts.filter { let t = firstTag($0); return t?.name == "v" && t?.value == "DMARC1" }
             if records.count > 1 { several = several ?? name }
             guard records.count == 1 else { continue }
             if name == domain { return .found(DMARC(records[0], from: name, inherited: false)) }

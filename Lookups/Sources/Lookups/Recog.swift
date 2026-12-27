@@ -99,7 +99,8 @@ public struct Recog: Sendable {
     /// The first pattern that fits, as Recog orders them. One that fits and says nothing is a match
     /// too: Recog lists text such as "Login" so that nothing later claims it.
     public func match(_ family: Family, _ text: String) -> Match? {
-        let text = String(text.prefix(1024))
+        // Counted in scalars: one Character can be a megabyte of accents.
+        let text = String(text.unicodeScalars.prefix(1024))
         let end = ContinuousClock.now + Self.limit
         for f in families[family.rawValue] ?? [] {
             guard let m = Self.first(f.regex, in: text, before: min(end, .now + Self.patternLimit)) else {
@@ -108,10 +109,11 @@ public struct Recog: Sendable {
             }
             var values = f.entry.values ?? [:]
             for (name, group) in f.entry.groups ?? [:] where group < m.numberOfRanges {
-                if let r = Range(m.range(at: group), in: text), !r.isEmpty { values[name] = String(text[r]) }
+                if let r = Range(m.range(at: group), in: text), !r.isEmpty { values[name] = String(text[r]).printable(100) }
             }
-            // A value such as "{hw.model} Firmware" is made of the others; without them it says nothing.
-            for (name, template) in values where template.contains("{") {
+            // A value such as "{hw.model} Firmware" is made of the others; without them it says nothing. Only
+            // Recog's own are filled in: what the service sent may hold braces too.
+            for (name, template) in f.entry.values ?? [:] where template.contains("{") && values[name] == template {
                 let whole = values.reduce(template) { $0.replacingOccurrences(of: "{\($1.key)}", with: $1.value) }
                 values[name] = whole.contains("{") ? nil : whole
             }

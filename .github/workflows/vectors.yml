@@ -4,10 +4,10 @@ name: Spec vectors
 # kit and spec, so they run when a pin moves (docs/adr/0028), or when Target/ or Lookups/ does.
 on:
   pull_request:
-    paths: [spec, project.yml, "Target/**", "Lookups/**", scripts/kit-vectors.sh, .github/workflows/vectors.yml]
+    paths: [spec, project.yml, "Target/**", "Lookups/**", "Fuzz/**", scripts/fuzz.sh, scripts/kit-vectors.sh, .github/workflows/vectors.yml]
   push:
     branches: [main]
-    paths: [spec, project.yml, "Target/**", "Lookups/**", scripts/kit-vectors.sh, .github/workflows/vectors.yml]
+    paths: [spec, project.yml, "Target/**", "Lookups/**", "Fuzz/**", scripts/fuzz.sh, scripts/kit-vectors.sh, .github/workflows/vectors.yml]
   workflow_dispatch:
 
 concurrency:
@@ -29,3 +29,15 @@ jobs:
       # Its kit pin must be project.yml's, or the app wouldn't resolve.
       - run: swift test --package-path Target
       - run: swift test --package-path Lookups
+      # seeds.py writes the replies it starts from.
+      - run: command -v python3 || (apt-get update && apt-get install -y --no-install-recommends python3)
+      # What a minute finds; docs/adr/0047 has how to try an input again.
+      - run: scripts/fuzz.sh 60
+      - if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: fuzz-findings
+          path: Fuzz/.build/findings
+          include-hidden-files: true
+          if-no-files-found: ignore
+          retention-days: 7

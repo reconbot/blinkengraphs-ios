@@ -12,7 +12,7 @@ public enum InternetProvider {
     public static func name(rdap data: Data) -> String? {
         guard let json = try? JSONDecoder().decode(RDAP.self, from: data), json.objectClassName == "autnum" else { return nil }
         // RIPE lists the record's maintainer as a registrant too.
-        return json.entities?.first { $0.roles?.contains("registrant") == true && $0.kind == "org" && $0.name != nil }?.name.map(plain)
+        return json.entities?.first { $0.roles?.contains("registrant") == true && $0.kind == "org" && $0.name != nil }?.name.map { plain($0.tidy) }
     }
 
     static func plain(_ name: String) -> String {

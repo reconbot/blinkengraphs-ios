@@ -25,7 +25,7 @@ public struct DKIMKey: Equatable, Sendable {
             let answer = await ask("\(selector)._domainkey.\(domain)", .txt)
             return answer == .failed ? nil : answer.texts
         }
-        let wildcard = await texts(nonsense) ?? []
+        let wildcard = Set(await texts(nonsense) ?? [])
         let found = await withTaskGroup(of: (Int, [String]?).self) { group in
             for (i, selector) in selectors.enumerated() { group.addTask { (i, await texts(selector)) } }
             var out = [[String]?](repeating: nil, count: selectors.count)

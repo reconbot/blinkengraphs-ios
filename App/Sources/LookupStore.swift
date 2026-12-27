@@ -215,10 +215,10 @@ final class LookupStore {
             set { $0.registration = r }
         }
         let servers = Task {
-            let names = await ask(name, .ns).records.compactMap { if case .host(let h) = $0.value, $0.type == .ns { h } else { nil } }
-            let readings = await Self.each(names.sorted()) { await LookupSockets.nameServer($0, zone: name) }
+            let names = Set(await ask(name, .ns).records.compactMap { if case .host(let h) = $0.value, $0.type == .ns, !h.isEmpty { h } else { nil } }).sorted().prefix(mostServers)
+            let readings = await Self.each(Array(names)) { await LookupSockets.nameServer($0, zone: name) }
             set { $0.servers = readings }
-            let spread = await Spread.read(host, servers: names.sorted(), exchange: LookupSockets.exchange)
+            let spread = await Spread.read(host, servers: Array(names), exchange: LookupSockets.exchange)
             set { $0.spread = spread ?? [] }
         }
         let records = Task {

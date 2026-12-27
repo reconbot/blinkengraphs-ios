@@ -21,6 +21,9 @@ public struct SendingServer: Hashable, Sendable {
         self.host = host; self.port = port; self.security = security; self.source = source
     }
 
+    /// Of each kind; all are tried at once.
+    private static let mostPublished = 8
+
     /// What Microsoft and Google tell their customers to use, by the end of the MX name.
     /// Microsoft doesn't support 465: https://learn.microsoft.com/en-us/exchange/mail-flow-best-practices/how-to-set-up-a-multifunction-device-or-application-to-send-email-using-microsoft-365-or-office-365
     private static let providers: [(mx: [String], host: String, tls: Bool)] = [
@@ -40,7 +43,7 @@ public struct SendingServer: Hashable, Sendable {
             }
             // A target of "." means the service isn't offered (RFC 2782).
             if !found.isEmpty, found.allSatisfy({ $0.1.host.isEmpty }) { declined = true }
-            out += found.filter { !$0.1.host.isEmpty }.sorted { ($0.0, $0.1.host) < ($1.0, $1.1.host) }.map(\.1)
+            out += found.filter { !$0.1.host.isEmpty && $0.1.port > 0 }.sorted { ($0.0, $0.1.host) < ($1.0, $1.1.host) }.prefix(mostPublished).map(\.1)
         }
         if !out.isEmpty || declined { return out }
 

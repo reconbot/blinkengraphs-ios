@@ -45,11 +45,14 @@ public struct Forward: Equatable, Sendable {
     /// Seconds until the first of these records has to be asked for again.
     public let ttl: UInt32?
 
+    /// More than resolvers follow, which is around sixteen.
+    private static let longest = 32
+
     public init(_ name: String, _ records: [Record]) {
         var chain = [hostName(name)]
         while let next = records.lazy.compactMap({ r -> String? in
             if r.type == .cname, r.name == chain.last, case .host(let h) = r.value { h } else { nil }
-        }).first, !chain.contains(next) { chain.append(next) }
+        }).first, !chain.contains(next), chain.count < Self.longest { chain.append(next) }
         self.chain = chain
         var seen = Set<String>()
         addresses = records.compactMap { if case .address(let a) = $0.value, seen.insert(a).inserted { a } else { nil } }
