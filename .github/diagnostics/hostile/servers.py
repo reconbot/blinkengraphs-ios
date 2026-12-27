@@ -1,5 +1,5 @@
-"""Hostile servers on loopback only. The address says how each misbehaves."""
-import gzip, os, socket, struct, threading, time, zlib
+"""Hostile servers on loopback only: servers.py <folder with cert.pem and key.pem>. The address says how each misbehaves."""
+import os, socket, ssl, struct, sys, threading, time, zlib
 
 def http(c, _):
     head = b''
@@ -59,12 +59,12 @@ def bomb(id, n):
     r = r[:65535]
     return struct.pack('>H', len(r)) + r
 
-def serve(port, handler, mode):
+def serve(port, handler, mode, tls=None):
     s = socket.socket()
     s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
     s.bind((f'127.0.0.{mode}', port)); s.listen(64)
     def one(c):
-        try: handler(c, mode)
+        try: handler(tls.wrap_socket(c, server_side=True) if tls else c, mode)
         except OSError: pass
         finally: c.close()
     while True:
@@ -80,6 +80,9 @@ def datagrams(mode):
         if mode == 5: s.sendto(bomb(q[:2], 100)[2:1400], to)
 
 threading.Thread(target=serve, args=(8081, http, 1), daemon=True).start()
+tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+tls.load_cert_chain(sys.argv[1] + '/cert.pem', sys.argv[1] + '/key.pem')
+threading.Thread(target=serve, args=(8443, http, 1, tls), daemon=True).start()
 for m in range(2, 8):
     for port, h in [(25, talk), (8080, talk), (21, talk), (53, name_server)]:
         threading.Thread(target=serve, args=(port, h, m), daemon=True).start()

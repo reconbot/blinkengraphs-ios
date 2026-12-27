@@ -1,6 +1,5 @@
 #if os(iOS)
 import BlinkengraphsNet
-import Compression
 import dnssd
 import Foundation
 import Lookups
@@ -161,19 +160,10 @@ enum LookupSockets {
 
     // MARK: Registries
 
-    /// Ephemeral: no cookies or cache, so a lookup leaves nothing behind.
-    private static let session: URLSession = {
-        let configuration = URLSessionConfiguration.ephemeral
-        configuration.timeoutIntervalForRequest = 8
-        // A server that sends a little at a time would otherwise never run out of time.
-        configuration.timeoutIntervalForResource = 15
-        return URLSession(configuration: configuration)
-    }()
-
-    /// No file read here comes near it.
-    private static let fileLimit = 1 << 20
-
-    private static func get(_ url: URL) async -> (status: Int, body: Data)? { try? await session.file(from: url) }
+    private static func get(_ url: URL) async -> WebReply? {
+        guard let reply = try? await Web.get(url, redirects: 5).reply, !reply.isCut else { return nil }
+        return reply
+    }
 
     @MainActor private static var servers: RDAPServers?
     /// By IANA's file name, `ipv4` or `ipv6`.
@@ -183,18 +173,18 @@ enum LookupSockets {
     @MainActor static func owner(_ address: String) async -> OwnerReading {
         let file = address.contains(":") ? "ipv6" : "ipv4"
         if networks[file] == nil, let list = await get(URL(string: "https://data.iana.org/rdap/\(file).json")!), list.status == 200 {
-            networks[file] = RDAPNetworks(list.body)
+            networks[file] = RDAPNetworks(Data(list.body))
         }
         guard let list = networks[file] else { return .unanswered }
         guard let url = list.url(for: address) else { return .unlisted }
         guard let reply = await get(url) else { return .unanswered }
         if reply.status == 404 { return .unlisted }
-        return reply.status == 200 ? NetworkOwner(rdap: reply.body).map { .found($0) } ?? .unanswered : .unanswered
+        return reply.status == 200 ? NetworkOwner(rdap: Data(reply.body)).map { .found($0) } ?? .unanswered : .unanswered
     }
 
     @MainActor private static func rdapServers() async -> RDAPServers? {
         if servers == nil, let list = await get(URL(string: "https://data.iana.org/rdap/dns.json")!), list.status == 200 {
-            servers = RDAPServers(list.body)
+            servers = RDAPServers(Data(list.body))
         }
         return servers
     }
@@ -207,7 +197,7 @@ enum LookupSockets {
         while labels.count >= 2 {
             guard let url = list.url(for: labels.joined(separator: ".")) else { return .noRDAP }
             guard let reply = await get(url) else { return .unanswered }
-            if reply.status == 200 { return Registration(rdap: reply.body).map { .found($0) } ?? .unanswered }
+            if reply.status == 200 { return Registration(rdap: Data(reply.body)).map { .found($0) } ?? .unanswered }
             guard reply.status == 404 else { return .unanswered }
             labels.removeFirst()
         }
@@ -280,131 +270,59 @@ enum LookupSockets {
     /// redirect isn't followed, since it may lead to another company's server.
     static func headers(_ host: String, port: UInt16) async -> [String: String] {
         guard let url = URL(string: "https://\(host):\(port)/") else { return [:] }
-        var request = URLRequest(url: url, timeoutInterval: 5)
-        request.httpMethod = "HEAD"
-        guard let (_, response) = try? await session.data(for: request, delegate: NoRedirects()), let http = response as? HTTPURLResponse else { return [:] }
-        return Dictionary(http.allHeaderFields.map { ("\($0.key)".lowercased(), "\($0.value)") }, uniquingKeysWith: { first, _ in first })
+        return (try? await Web.get(url, head: true, within: .seconds(5)).reply.headers) ?? [:]
     }
 
     /// The front page, as a browser would find it: redirects are followed, unlike above. Its scripts
     /// don't run and nothing it refers to is loaded.
     static func page(_ host: String, port: UInt16) async -> PageReading {
         guard let url = URL(string: "https://\(host):\(port)/") else { return .unanswered }
-        do {
-            let (bytes, response) = try await session.bytes(from: url)
-            guard let http = response as? HTTPURLResponse else { return .unanswered }
-            guard http.statusCode == 200 else { return .refused(http.statusCode) }
-            guard http.mimeType?.contains("html") == true else { return .notHTML }
-            var html = Data()
-            // The rest is dropped. Of some 150 front pages, a few had a mark past 512 KB.
-            for try await byte in bytes {
-                html.append(byte)
-                if html.count == fileLimit { break }
-            }
-            let fields = Dictionary(http.allHeaderFields.map { ("\($0.key)", "\($0.value)") }, uniquingKeysWith: { first, _ in first })
-            let last = http.url ?? url
-            let built = BuiltWith(html: html, headers: Dictionary(fields.map { ($0.key.lowercased(), $0.value) }, uniquingKeysWith: { first, _ in first }),
-                                  cookies: HTTPCookie.cookies(withResponseHeaderFields: fields, for: last).map(\.name), host: last.host() ?? host)
-            return .read(built, host: last.host() ?? host)
-        } catch {
-            return .unanswered
-        }
+        guard let page = try? await Web.get(url, redirects: 10) else { return .unanswered }
+        let reply = page.reply
+        guard reply.status == 200 else { return .refused(reply.status) }
+        guard reply.headers["content-type"]?.lowercased().contains("html") == true else { return .notHTML }
+        // Asked not to, some servers compress it all the same.
+        let zipped = reply.headers["content-encoding"]?.lowercased().contains("gzip") == true
+        // Past the limit the rest is dropped. Of some 150 front pages, a few had a mark past 512 KB.
+        guard let html = zipped ? Web.unzip(Data(reply.body)).map(Array.init) : reply.body else { return .unanswered }
+        let last = page.url.host() ?? host
+        return .read(BuiltWith(html: html, headers: reply.headers, cookies: reply.cookies, host: last), host: last)
     }
 
     // MARK: Mail policy
 
-    /// Senders follow no redirect to a policy (RFC 8461 section 3.3).
-    private final class NoRedirects: NSObject, URLSessionTaskDelegate {
-        func urlSession(_: URLSession, task _: URLSessionTask, willPerformHTTPRedirection _: HTTPURLResponse, newRequest _: URLRequest) async -> URLRequest? { nil }
-    }
-
     static func policy(_ url: String) async -> MTASTS.File {
         guard let url = URL(string: url) else { return .failed(.unreachable) }
         do {
-            // Section 3.3 suggests this limit.
-            let (status, body) = try await session.file(from: url, limit: 65_536, delegate: NoRedirects())
-            return status == 200 ? .text(String(decoding: body, as: UTF8.self)) : .failed(.status(status))
-        } catch let error as URLError where error.code == .dataLengthExceedsMaximum {
-            return .failed(.invalid)
-        } catch let error as URLError where certificateErrors.contains(error.code) {
-            return .failed(.badCertificate)
+            // RFC 8461 section 3.3 suggests this limit, and has senders follow no redirect.
+            let reply = try await Web.get(url, limit: 65_536).reply
+            guard reply.status == 200 else { return .failed(.status(reply.status)) }
+            return reply.isCut ? .failed(.invalid) : .text(String(decoding: reply.body, as: UTF8.self))
         } catch {
-            return .failed(.unreachable)
+            return .failed(error == .badCertificate ? .badCertificate : .unreachable)
         }
     }
 
     // MARK: Brand logo
 
-    static let bimi = BIMI.Tools(fetch: file, revocationList: revocationList, unzip: unzip, holds: holds, signed: signed)
+    static let bimi = BIMI.Tools(fetch: file, revocationList: revocationList, unzip: Web.unzip, holds: holds, signed: signed)
 
     @Sendable private static func file(_ url: String) async -> BIMI.Tools.File {
         guard let url = URL(string: url) else { return .failed(.invalid) }
         do {
-            let (status, body) = try await session.file(from: url)
-            return status == 200 ? .data(body) : .failed(.status(status))
-        } catch let error as URLError where error.code == .dataLengthExceedsMaximum {
-            return .failed(.invalid)
-        } catch let error as URLError where certificateErrors.contains(error.code) {
-            return .failed(.badCertificate)
+            let reply = try await Web.get(url, redirects: 5).reply
+            guard reply.status == 200 else { return .failed(.status(reply.status)) }
+            return reply.isCut ? .failed(.invalid) : .data(Data(reply.body))
         } catch {
-            return .failed(.unreachable)
+            return .failed(error == .badCertificate ? .badCertificate : .unreachable)
         }
     }
 
-    /// Issuers publish these over plain HTTP, since the list is signed. App Transport Security keeps
-    /// `URLSession` off that, so the request is written here; HTTP/1.0 gets an answer with no chunks.
+    /// Issuers publish these over plain HTTP, since the list is signed.
     @Sendable private static func revocationList(_ address: String) async -> Data? {
-        guard let url = URLComponents(string: address), let host = url.host, !url.percentEncodedPath.isEmpty else { return nil }
-        if url.scheme?.lowercased() == "https" { if case .data(let d) = await file(address) { return d } else { return nil } }
-        let port = url.port.flatMap(UInt16.init(exactly:)).flatMap(NWEndpoint.Port.init) ?? .http
-        let connection = NWConnection(host: NWEndpoint.Host(host), port: port, using: .tcp)
-        let queue = DispatchQueue(label: "blinkengraphs.revocation")
-        defer { connection.cancel() }
-        let path = url.percentEncodedPath + (url.percentEncodedQuery.map { "?\($0)" } ?? "")
-        let reply: Data? = await withCheckedContinuation { continuation in
-            let once = Once<Data?> { continuation.resume(returning: $0) }
-            @Sendable func read(_ sofar: Data) {
-                connection.receive(minimumIncompleteLength: 1, maximumLength: 65_536) { data, _, ended, error in
-                    let all = sofar + (data ?? Data())
-                    if ended { return once.resume(all) }
-                    error != nil || all.count > fileLimit ? once.resume(nil) : read(all)
-                }
-            }
-            connection.stateUpdateHandler = { state in
-                switch state {
-                case .ready:
-                    connection.send(content: Data("GET \(path) HTTP/1.0\r\nHost: \(host)\r\nAccept: */*\r\n\r\n".utf8), completion: .contentProcessed { _ in })
-                    read(Data())
-                case .failed, .cancelled: once.resume(nil)
-                default: break
-                }
-            }
-            connection.start(queue: queue)
-            queue.asyncAfter(deadline: .now() + 5) { once.resume(nil) }
-        }
-        guard let reply, let end = reply.range(of: Data("\r\n\r\n".utf8)),
-              String(decoding: reply[..<end.lowerBound], as: UTF8.self).split(separator: " ").dropFirst().first == "200" else { return nil }
-        return Data(reply[end.upperBound...])
-    }
-
-    /// Up to `fileLimit`, so a small file can't fill the memory.
-    @Sendable private static func unzip(_ data: Data) -> Data? {
-        let bytes = [UInt8](data)
-        // The header (RFC 1952 section 2.3), then what its flags add.
-        guard bytes.count > 18, bytes[0] == 0x1F, bytes[1] == 0x8B, bytes[2] == 8 else { return nil }
-        var at = 10
-        if bytes[3] & 4 != 0 { at += 2 + Int(bytes[10]) + Int(bytes[11]) << 8 }
-        for flag: UInt8 in [8, 16] where bytes[3] & flag != 0 {
-            guard at < bytes.count, let end = bytes[at...].firstIndex(of: 0) else { return nil }
-            at = end + 1
-        }
-        if bytes[3] & 2 != 0 { at += 2 }
-        guard at < bytes.count - 8 else { return nil }
-        var out = [UInt8](repeating: 0, count: fileLimit)
-        let count = bytes[at...].withUnsafeBufferPointer {
-            compression_decode_buffer(&out, out.count, $0.baseAddress!, $0.count - 8, nil, COMPRESSION_ZLIB)
-        }
-        return count > 0 && count < fileLimit ? Data(out[..<count]) : nil
+        guard let url = URL(string: address), let reply = try? await Web.get(url, plain: true, within: .seconds(5)).reply,
+              reply.status == 200, !reply.isCut else { return nil }
+        return Data(reply.body)
     }
 
     @Sendable private static func holds(_ chain: [Data], on date: Date) -> Bool {
@@ -442,6 +360,8 @@ enum LookupSockets {
         default: false
         }
     }
+
+    private static let session = URLSession(configuration: .ephemeral)
 
     static func receivingServer(_ host: String) async -> MailServerReading {
         let start = ContinuousClock.now

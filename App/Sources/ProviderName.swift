@@ -35,16 +35,8 @@ final class ProviderName {
         return await get(url).flatMap(InternetProvider.name)
     }
 
-    /// Ephemeral: no cookies or cache, so a lookup leaves nothing behind.
-    private static let session: URLSession = {
-        let configuration = URLSessionConfiguration.ephemeral
-        configuration.timeoutIntervalForRequest = 6
-        configuration.timeoutIntervalForResource = 15
-        return URLSession(configuration: configuration)
-    }()
-
     private static func get(_ url: URL) async -> Data? {
-        guard let reply = try? await session.file(from: url), reply.status == 200 else { return nil }
-        return reply.body
+        guard let reply = try? await Web.get(url, redirects: 5).reply, reply.status == 200, !reply.isCut else { return nil }
+        return Data(reply.body)
     }
 }

@@ -1,0 +1,23 @@
+name: Hostile servers
+
+# The app's own sockets against servers that misbehave, on loopback (docs/adr/0047). On macOS, so only when a
+# socket changes (docs/adr/0028).
+on:
+  pull_request:
+    paths: [App/Sources/Web.swift, App/Sources/LookupSockets.swift, App/Sources/ServiceSockets.swift, Lookups/Sources/Lookups/WebReply.swift, ".github/diagnostics/hostile/**", .github/workflows/hostile.yml]
+  workflow_dispatch:
+
+concurrency:
+  group: hostile-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  hostile:
+    runs-on: xcode-27
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - run: .github/diagnostics/hostile/run.sh

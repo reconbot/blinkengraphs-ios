@@ -13,7 +13,7 @@ public func fuzz(_ start: UnsafePointer<UInt8>, _ count: Int) -> CInt {
 }
 
 private enum Reader: CaseIterable {
-    case dns, record, certificate, revocation, pem, logo, service, domain, address, registries, smtp, policy, records, page
+    case dns, record, certificate, revocation, pem, logo, service, domain, address, registries, smtp, policy, records, page, web
 
     func read(_ bytes: [UInt8]) {
         let data = Data(bytes)
@@ -62,6 +62,14 @@ private enum Reader: CaseIterable {
                                   cookies: [text], host: text)
             expect(built.tools.count, atMost: 1500)
             for t in built.tools { expect((t.name + (t.version ?? "")).unicodeScalars.count, atMost: 400) }
+        case .web:
+            // In pieces of a size the input picks, as a network would.
+            guard let size = bytes.first.map({ Int($0) + 1 }) else { return }
+            var reply = WebReply(limit: 1000), rest = bytes.dropFirst()
+            while !reply.isComplete, !rest.isEmpty, (try? reply.append(rest.prefix(size))) != nil { rest = rest.dropFirst(size) }
+            try? reply.close()
+            expect(reply.body.count, atMost: 1000)
+            expect(reply.headers.values.reduce(0) { $0 + $1.utf8.count }, atMost: 4 * 65536)
         case .records: finish { await records(bytes) }
         }
     }

@@ -55,12 +55,33 @@ if part == "names" {
         ])
     }
     bad += await attack([("port 0", 9, { "\(await LookupSockets.certificate("127.0.0.1", port: 0))" })])
+} else if part == "tls" {
+    // Signed by nobody. Any other answer than "badCertificate" would blame the server's network instead.
+    let read = await LookupSockets.policy("https://localhost:8443/ok")
+    print("policy: \(read)")
+    if read != .failed(.badCertificate) { bad += 1 }
+} else if part == "sites" {
+    let old = URLSession(configuration: .ephemeral)
+    for site in ["https://www.apple.com/", "https://github.com/", "https://www.cloudflare.com/", "https://wikipedia.org/", "https://www.nytimes.com/", "https://amazon.com/", "https://microsoft.com/", "https://google.com/", "https://bbc.co.uk/", "https://www.reddit.com/", "https://shopify.com/", "https://stackoverflow.com/", "https://wordpress.org/", "https://example.com/", "https://data.iana.org/rdap/dns.json", "https://data.iana.org/rdap/asn.json", "https://rdap.verisign.com/com/v1/domain/example.com", "https://rdap.arin.net/registry/ip/1.1.1.1", "https://rdap.db.ripe.net/ip/193.0.6.139", "https://mta-sts.gmail.com/.well-known/mta-sts.txt"] {
+        let url = URL(string: site)!, start = ContinuousClock.now
+        var new = ""
+        do { let p = try await Web.get(url, redirects: 10); new = "\(p.reply.status) \(p.reply.body.count) \(p.reply.headers["content-encoding"] ?? "") \(p.url.host() ?? "")" } catch { new = "\(error)" }
+        let took = (ContinuousClock.now - start) / .seconds(1)
+        var was = "failed"
+        if let (d, r) = try? await old.data(from: url) { was = "\((r as! HTTPURLResponse).statusCode) \(d.count) \(r.url?.host() ?? "")" }
+        print("site \(site): \(new) in \(took) s; URLSession \(was)"); fflush(stdout)
+    }
+    print(await LookupSockets.page("wordpress.org", port: 443)); print(await LookupSockets.headers("wordpress.org", port: 443).keys.sorted())
 } else if part.hasPrefix("/") {
     let p = part.dropFirst()
     let web = "http://127.0.0.1:8081"
     bad += await attack([
-        ("policy /\(p)", 17, { "\(await LookupSockets.policy("\(web)/\(p)"))" }),
-        ("file /\(p)", 17, { if case .data(let d) = await LookupSockets.bimi.fetch("\(web)/\(p)") { "\(d.count) bytes" } else { "failed" } }),
+        ("get /\(p)", 17, {
+            do {
+                let r = try await Web.get(URL(string: "\(web)/\(p)")!, redirects: 10, plain: true).reply
+                return "\(r.status), \(r.body.count) bytes\(r.isCut ? ", cut" : "")"
+            } catch { return "\(error)" }
+        }),
         ("revocation /\(p)", 7, { "\(await LookupSockets.bimi.revocationList("\(web)/\(p)")?.count ?? -1) bytes" }),
         ("captive portal /\(p)", 4, { "\(await HTTPProbe.run(Probe("\(web)/\(p)")!, address: "127.0.0.1", kind: nil, get: true, timeout: .seconds(3)))" }),
     ])
