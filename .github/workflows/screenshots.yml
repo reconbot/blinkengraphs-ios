@@ -124,7 +124,7 @@ jobs:
                                            ("checking-light", "Checking"), ("offline-dark", "Offline"), ("lan-and-isp-light", "Two Findings")]) + "</tr>")
           out += ["</table>", "", "<table>",
                   "<tr><th></th>" + "".join(f"<th>{look}</th>" for look in ("dark", "light")) + "</tr>"]
-          for name, caption in [("typing", "Typing a target"), ("advanced", "Advanced"), ("settings", "Settings")]:
+          for name, caption in [("picking", "Picking a target"), ("typing", "Typing a target"), ("advanced", "Advanced"), ("settings", "Settings")]:
               cells = "".join(f'<td><img src="{name}-{look}.png" width="180"></td>' for look in ("dark", "light"))
               out.append(f"<tr><th>{caption}</th>{cells}</tr>")
           out += ["</table>", "", "<table><tr>"]

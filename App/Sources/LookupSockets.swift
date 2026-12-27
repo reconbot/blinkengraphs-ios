@@ -59,7 +59,8 @@ enum LookupSockets {
                             // stopping there could miss a record and report it as absent.
                             guard flags & DNSServiceFlags(kDNSServiceFlagsMoreComing) == 0, query.records.contains(where: { $0.type == query.type }) else { return }
                             let heard = query.heard
-                            Query.queue.asyncAfter(deadline: .now() + .milliseconds(100)) {
+                            // TXT sets are the ones that outgrow a datagram, and the retry over TCP takes a round trip more.
+                            Query.queue.asyncAfter(deadline: .now() + .milliseconds(query.type == .txt ? 300 : 50)) {
                                 if query.heard == heard { query.finish(.records(query.records)) }
                             }
                         }, context)
