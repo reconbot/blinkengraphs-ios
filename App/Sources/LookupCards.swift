@@ -390,14 +390,17 @@ private struct EvidenceRow: View {
     /// Nil while asking.
     let value: String?
     var evidence: String?
+    /// Selectable text can take the taps meant for a button around it.
+    var selectable = true
     @Environment(\.palette) private var palette
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 10) {
             Text(name).font(.subheadline).foregroundStyle(palette.textWeak).frame(width: 92, alignment: .leading)
             VStack(alignment: .leading, spacing: 2) {
-                Text(value ?? "Looking up…").font(.subheadline.weight(value == nil ? .regular : .medium))
-                    .foregroundStyle(value == nil ? palette.textWeak : palette.text).textSelection(.enabled)
+                let text = Text(value ?? "Looking up…").font(.subheadline.weight(value == nil ? .regular : .medium))
+                    .foregroundStyle(value == nil ? palette.textWeak : palette.text)
+                if selectable { text.textSelection(.enabled) } else { text }
                 if let evidence { Text(evidence).font(.caption).foregroundStyle(palette.textWeak) }
             }
             .fixedSize(horizontal: false, vertical: true)
@@ -407,12 +410,18 @@ private struct EvidenceRow: View {
     }
 }
 
+extension EnvironmentValues {
+    /// Screenshots only: every row of "Built with" open, since CI has no finger.
+    @Entry var builtWithOpenPreview = false
+}
+
 /// What the target's website was made with, as far as its front page shows.
 private struct BuiltWithCard: View {
     let reading: PageReading?
     let host: String
     /// Kinds shown one finding a row.
     @State private var open: Set<BuiltWith.Kind> = []
+    @Environment(\.builtWithOpenPreview) private var preview
     @Environment(\.palette) private var palette
 
     var body: some View {
@@ -435,9 +444,10 @@ private struct BuiltWithCard: View {
 
     @ViewBuilder private func rows(_ kind: BuiltWith.Kind, _ tools: [BuiltWith.Tool]) -> some View {
         // A page can have dozens of these.
-        if [.plugin, .library, .service].contains(kind), tools.count > 1, !open.contains(kind) {
+        if [.plugin, .library, .service].contains(kind), tools.count > 1, !preview, !open.contains(kind) {
             Button { open.insert(kind) } label: {
-                EvidenceRow(name: title(kind), value: tools.map(shown).joined(separator: ", "), evidence: "Tap for what says so")
+                EvidenceRow(name: title(kind), value: tools.map(shown).joined(separator: ", "), evidence: "Tap for what says so", selectable: false)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
         } else {
