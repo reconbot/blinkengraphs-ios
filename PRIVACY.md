@@ -33,6 +33,8 @@ When you open Domain or Email, the app looks up the domain of the host you typed
 - If the domain publishes a mail encryption policy, the policy file is fetched from mta-sts. followed by the domain.
 - If none of the mail servers answers, a Cloudflare mail server (route1.mx.cloudflare.net) is tried, to tell whether your network blocks mail.
 
+When you press Find services in the Services view on iPhone and iPad, the app tries about 40 common ports on the host you typed and asks what answers to identify itself. It sends no name or password. The host's owner can see the attempts and the IP address they came from.
+
 The results are held in memory only.
 
 If you press Test speed on iPhone, iPad or Apple TV, the app downloads up to 200 MB from Cloudflare (speed.cloudflare.com) and uploads up to 100 MB of zeros to it, to measure your connection. It sends no result anywhere.

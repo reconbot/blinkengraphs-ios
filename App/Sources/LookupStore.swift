@@ -98,13 +98,14 @@ final class LookupStore {
     static func isPlace(_ target: PingTarget) -> Bool { name(target) == nil && target != .router }
 
     /// Pulled down: the open view's lookups again.
-    func reload(_ view: TargetView, _ target: PingTarget) async {
+    func reload(_ view: TargetView, _ target: PingTarget, address: String?) async {
         // Its own task: a refresh is cancelled when the view it is on redraws.
         await Task {
             switch view {
             case .connection: if !target.isLocal { await loadAddress(target.host, again: true) }
             case .domain: if let host = Self.name(target) { await loadDomain(host, port: Self.webPort(target), again: true) } else { await loadPlace(target, again: true) }
             case .email: if let host = Self.name(target) { await loadEmail(host, again: true) } else { await loadMail(target, again: true) }
+            case .services: await ServiceStore.shared.again(target, address: address)
             }
         }.value
     }
