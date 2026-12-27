@@ -72,8 +72,8 @@ function token({ key_id, issuer_id, key }) {
 }
 
 /**
- * fastlane's own `changelog` only edits languages the build already has. Where Apple lists none yet it
- * writes nothing and still logs success, so this adds the app's main language and reads the text back.
+ * fastlane's own `changelog` only edits languages the build already has, and would log success with none.
+ * This adds the app's main language and reads the text back.
  */
 export async function send(platform, version, text, key, { url = "https://api.appstoreconnect.apple.com", wait = 30_000, tries = 8 } = {}) {
   const call = async (method, path, data) => {
