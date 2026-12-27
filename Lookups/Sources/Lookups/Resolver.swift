@@ -7,7 +7,7 @@ public enum DNSAnswer: Equatable, Sendable {
 
     public var records: [Record] { if case .records(let r) = self { r } else { [] } }
 
-    var texts: [String] {
+    public var texts: [String] {
         records.compactMap { if case .text(let t) = $0.value { t } else { nil } }
     }
 }
