@@ -11,8 +11,10 @@ on:
         required: true
 
 # Never cancel: a cancelled run can leave a release without its IPA.
+# A release has a group of its own: in the shared one it waits for the last merge's prerelease,
+# and the next merge cancels it if it is still waiting (docs/adr/0011).
 concurrency:
-  group: release-${{ github.ref }}
+  group: "release-${{ inputs.tag || startsWith(github.event.head_commit.message, 'chore(main): release ') && github.sha || github.ref }}"
   cancel-in-progress: false
 
 permissions:
@@ -24,6 +26,9 @@ permissions:
 jobs:
   release-please:
     if: github.event_name == 'push'
+    concurrency:
+      group: release-please
+      queue: max
     runs-on: ubuntu-latest
     outputs:
       created: ${{ steps.rp.outputs.release_created }}
@@ -31,6 +36,9 @@ jobs:
     steps:
       - uses: googleapis/release-please-action@45996ed1f6d02564a971a2fa1b5860e934307cf7 # v5
         id: rp
+        with:
+          # Only the release commit's own run may tag it: another run would build the wrong commit.
+          skip-github-release: "${{ !startsWith(github.event.head_commit.message, 'chore(main): release ') }}"
 
   build:
     needs: release-please
@@ -65,6 +73,10 @@ jobs:
   publish:
     needs: [release-please, build]
     if: ${{ !cancelled() && needs.build.result == 'success' }}
+    # A release and a merge can finish together, and both change main-latest.
+    concurrency:
+      group: publish
+      queue: max
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -82,6 +94,12 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          # A release can finish before the merge it follows; main-latest only moves forward.
+          status=$(gh api "repos/$GITHUB_REPOSITORY/compare/main-latest...$GITHUB_SHA" --jq .status) || status=
+          if [ "$status" = behind ]; then
+            echo "main-latest is already newer than $GITHUB_SHA."
+            exit 0
+          fi
           git tag -f main-latest "$GITHUB_SHA"
           git push -f origin refs/tags/main-latest
           gh release view main-latest >/dev/null 2>&1 || gh release create main-latest --prerelease \
