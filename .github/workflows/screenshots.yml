@@ -204,12 +204,15 @@ jobs:
           mkdir -p out
           for f in "$shots"/*.png; do cp "$f" "out/tv-$(basename "$f")"; done
       - name: Press the remote
+        # `shell: bash` sets pipefail, so a failed test still fails the step.
+        shell: bash
         run: >
           TEST_RUNNER_SHOTS="$PWD/out"
-          xcodebuild test -quiet
+          xcodebuild test
           -project Blinkengraphs.xcodeproj -scheme RemoteTests
           -destination "id=$UDID" -derivedDataPath build
           CODE_SIGN_IDENTITY=-
+          | grep -E "error:|Test Case|\*\* TEST"
       - name: Shrink the screenshots
         if: ${{ !cancelled() }}
         # 1920 wide: the TV's own points, a quarter of the 4K render's bytes.

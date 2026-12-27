@@ -45,7 +45,13 @@ final class RemoteTests: XCTestCase {
         press(.down, times: 2)
         settle()
         shoot("privacy-down")
-        XCTAssertNotEqual(before, XCUIScreen.main.screenshot().pngRepresentation, "Down scrolls the text")
+        XCTAssertNotEqual(before, XCUIScreen.main.screenshot().pngRepresentation, "Down scrolls the text. Focus: \(focused)")
+    }
+
+    /// For a failure's message.
+    private var focused: String {
+        app.descendants(matching: .any).matching(NSPredicate(format: "hasFocus == true")).allElementsBoundByIndex
+            .map { "\($0.elementType.rawValue) \($0.label.prefix(60))" }.joined(separator: ", ")
     }
 
     private func labelled(_ text: String) -> XCUIElement {

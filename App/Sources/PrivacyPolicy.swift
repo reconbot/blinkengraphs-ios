@@ -53,8 +53,6 @@ private struct ScrollingText: UIViewRepresentable {
     func makeUIView(context: Context) -> UITextView {
         let view = PagedTextView()
         view.backgroundColor = .clear
-        // Without it a text view on tvOS doesn't take focus.
-        view.isSelectable = true
         view.panGestureRecognizer.allowedTouchTypes = [NSNumber(value: UITouch.TouchType.indirect.rawValue)]
         view.textContainerInset = UIEdgeInsets(top: 40, left: 0, bottom: 80, right: 0)
         return view
@@ -67,11 +65,26 @@ private struct ScrollingText: UIViewRepresentable {
 
     /// A press on the ring's top or bottom, or an older remote's arrow, moves most of a screen.
     private final class PagedTextView: UITextView {
-        override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
-            let down = presses.contains { $0.type == .downArrow }
-            guard down || presses.contains(where: { $0.type == .upArrow }) else { return super.pressesBegan(presses, with: event) }
+        // Only the view with focus hears the remote, and a text view inside SwiftUI wasn't given it.
+        override var canBecomeFocused: Bool { true }
+
+        init() {
+            super.init(frame: .zero, textContainer: nil)
+            for (press, action) in [(UIPress.PressType.upArrow, #selector(pageUp)), (.downArrow, #selector(pageDown))] {
+                let tap = UITapGestureRecognizer(target: self, action: action)
+                tap.allowedPressTypes = [NSNumber(value: press.rawValue)]
+                addGestureRecognizer(tap)
+            }
+        }
+
+        required init?(coder: NSCoder) { fatalError("Made in code only") }
+
+        @objc private func pageUp() { page(-0.7) }
+        @objc private func pageDown() { page(0.7) }
+
+        private func page(_ screens: Double) {
             let top = -adjustedContentInset.top, bottom = max(top, contentSize.height + adjustedContentInset.bottom - bounds.height)
-            let y = contentOffset.y + (down ? 0.7 : -0.7) * bounds.height
+            let y = contentOffset.y + screens * bounds.height
             setContentOffset(CGPoint(x: contentOffset.x, y: min(max(y, top), bottom)), animated: true)
         }
     }
