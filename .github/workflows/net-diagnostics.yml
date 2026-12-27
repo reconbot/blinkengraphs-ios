@@ -9,4 +9,5 @@ jobs:
       - run: |
           swiftc -swift-version 6 .github/diagnostics/e2e/*.swift -o /tmp/e2e
           sudo networksetup -setdnsservers Ethernet 1.1.1.1 || true
-          sleep 2; /tmp/e2e
+          brew list openssl@3 >/dev/null 2>&1 && export PATH=$(brew --prefix openssl@3)/bin:$PATH; openssl version; bash .github/diagnostics/servers.sh; ls -la /tmp/ca/old.pem; /tmp/e2e
+          curl -sSo /dev/null -m 5 -w 'CURL %{http_code} %{time_total}\n' https://http.badssl.com || true
