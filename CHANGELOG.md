@@ -1,5 +1,20 @@
 # Changelog
 
+## [5.5.0](https://github.com/reconbot/blinkengraphs-ios/compare/v5.4.0...v5.5.0) (2026-12-27)
+
+
+### Features
+
+* Apple TV is one page about one target, and the provider goes by its name ([#133](https://github.com/reconbot/blinkengraphs-ios/issues/133)) ([0e70253](https://github.com/reconbot/blinkengraphs-ios/commit/0e702535ffcdd789822036f030f85d52c58fca31))
+* the Domain view names what a website was made with ([#138](https://github.com/reconbot/blinkengraphs-ios/issues/138)) ([65afdca](https://github.com/reconbot/blinkengraphs-ios/commit/65afdca26238dd8f18f56d66e873220041bf44a3))
+* the Email view shows the domain's brand logo ([#134](https://github.com/reconbot/blinkengraphs-ios/issues/134)) ([fbdfc2b](https://github.com/reconbot/blinkengraphs-ios/commit/fbdfc2b52383e124836598023100c99a4e882a5a))
+
+
+### Bug Fixes
+
+* Built with's closed rows take a tap anywhere, and CI draws them ([#140](https://github.com/reconbot/blinkengraphs-ios/issues/140)) ([340d331](https://github.com/reconbot/blinkengraphs-ios/commit/340d331055788b0bb1ecf5bcec74f88718e26267))
+* limits on what the lookups read, contact and draw ([#141](https://github.com/reconbot/blinkengraphs-ios/issues/141)) ([458a759](https://github.com/reconbot/blinkengraphs-ios/commit/458a759eb5cb06be71dbadbb41b2b38be4b4c88a))
+
 ## [5.4.0](https://github.com/reconbot/blinkengraphs-ios/compare/v5.3.0...v5.4.0) (2026-12-27)
 
 
