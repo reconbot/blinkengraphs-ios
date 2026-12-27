@@ -22,7 +22,7 @@ On iPhone and iPad you choose the host to check in the box at the top. The app s
 
 When you open Domain or Email on iPhone and iPad, the app looks up the domain of the host you typed:
 
-- Your DNS resolver gets lookups of the domain's records.
+- Your DNS resolver gets lookups of the domain's records, and of the names its SPF record lists.
 - IANA (data.iana.org) is asked for the list of domain registries, and the domain's registry for its registration.
 - The domain's own name servers get DNS queries, as do those of the mail services its SPF record names.
 - The domain's mail servers, and the server its people send mail through, get a connection that ends before any password or message. For a domain that uses Microsoft's or Google's mail, that server is Microsoft's or Google's.

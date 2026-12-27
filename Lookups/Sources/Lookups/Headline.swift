@@ -53,16 +53,7 @@ extension Headline {
         case .noTLS(let s): return Headline(.warn, "The sending server doesn't encrypt", "\(s.host) on port \(s.port) doesn't offer TLS")
         case .secure, .silent, .notFound, .none: break
         }
-        if let spf {
-            for problem in spf.problems {
-                switch problem {
-                case .severalRecords: return Headline(.warn, "SPF is broken", "\(domain) has more than one SPF record, so receivers use none")
-                case .tooManyLookups: return Headline(.warn, "SPF is broken", "It needs more than \(SPF.lookupLimit) DNS lookups, where receivers stop")
-                case .broken(let name): return Headline(.warn, "SPF is broken", name.isEmpty ? "An include names no domain" : "It includes \(name), which has no usable SPF record")
-                case .unanswered: break
-                }
-            }
-        }
+        if let broken = spf?.problems.first(where: \.isFatal) { return Headline(.warn, "SPF is broken", broken.explained(domain)) }
         let spoof = "Anyone can send as this domain"
         switch dmarc {
         case .missing: return Headline(.warn, spoof, "There is no DMARC record")
@@ -77,8 +68,11 @@ extension Headline {
             return Headline(.warn, "The sending server isn't answering", "\(s.host) didn't answer on port \(s.port)")
         }
         if let spf, spf.record == nil { return Headline(.warn, "There is no SPF record", "Receivers can't tell which servers may send for \(domain)") }
-        if spf == nil || dmarc == .unanswered || spf?.problems.isEmpty == false {
+        if spf == nil || dmarc == .unanswered || spf?.problems.contains(where: \.isUnanswered) == true {
             return Headline(.unknown, "Some of it couldn't be read", "A lookup went unanswered. Pull down to try again.")
+        }
+        for case .ignored(let terms) in spf?.problems ?? [] {
+            return Headline(.warn, "Part of the SPF record is ignored", "Receivers skip \(terms.joined(separator: " "))")
         }
         if route == .refused { return Headline(.fine, "Takes no email, on purpose", "\(domain) says so in its MX record") }
         if reach == .networkBlocks {
@@ -91,6 +85,25 @@ extension Headline {
     static func daysLeft(_ date: Date, _ now: Date) -> Int { Int((date.timeIntervalSince(now) / 86400).rounded(.up)) }
 
     static func count(_ n: Int, _ word: String) -> String { "\(n) \(word)\(n == 1 ? "" : "s")" }
+}
+
+extension SPF.Problem {
+    /// In plain words, for the headline and for the record's own list. `domain` is the one looked up.
+    public func explained(_ domain: String) -> String {
+        switch self {
+        case .severalRecords: "\(domain) has more than one SPF record, so receivers use none"
+        case .syntax(let term, let at): "\(term) in \(at == hostName(domain) ? "the record" : "\(at)'s record") isn't valid, so receivers reject all of it"
+        case .tooManyLookups: "It needs more than \(SPF.lookupLimit) DNS lookups, where receivers stop"
+        case .tooManyVoidLookups(let names): "\(Set(names).sorted().joined(separator: ", ")) lead nowhere, and receivers allow only \(SPF.voidLimit) such lookups"
+        case .tooManyMailServers(let name): "\(name) has more than \(SPF.mailServerLimit) mail servers, where receivers stop"
+        case .broken(let name): "It includes \(name), which has no usable SPF record"
+        case .unanswered(let name): "The lookup for \(name) went unanswered"
+        case .usesPTR: "It uses ptr, which the standard says not to: it is slow, and some receivers skip it"
+        case .ignored(let terms): "Receivers skip \(terms.joined(separator: " ")), because the record has an all"
+        case .repeated(let name): "\(name) is included twice, which wastes a lookup"
+        case .oldType: "There is also a record of the old SPF type, which receivers no longer read"
+        }
+    }
 }
 
 /// The domain a name belongs to: the nearest name at or above it that is a DNS zone.

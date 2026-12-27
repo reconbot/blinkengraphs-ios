@@ -226,7 +226,7 @@ final class LookupStore {
             registrar: "Example Registrar, Inc.", registered: Date(timeIntervalSince1970: 808_358_400),
             expires: Date(timeIntervalSince1970: 1_818_115_200),
             nameServers: ["ns1.example.net", "ns2.example.net", "ns-old.example.org"], status: ["client transfer prohibited"])
-        let spf = "v=spf1 include:_spf.google.com include:servers.mcsv.net ~all"
+        let spf = "v=spf1 ptr include:_spf.google.com include:servers.mcsv.net ~all"
         domain = Domain(
             zone: .zone("example.com"), registration: .found(registration),
             servers: [.init(host: "ns1.example.net", outcome: .answered(ms: 12, serial: 2_026_121_401)),
