@@ -258,7 +258,7 @@ private func table(_ txt: [String: [String]] = [:], mx: [String: [(UInt16, Strin
     }
 
     @Test func domains() {
-        func title(_ r: RegistrationReading, _ s: [NameServerReading]) -> Headline { .domain("a.test", registration: r, servers: s, certificate: .none, host: "a.test", now: now) }
+        func title(_ r: RegistrationReading, _ s: [NameServerReading]) -> Headline { .domain("a.test", registration: r, servers: s, certificate: .none, dnssec: .unsigned, host: "a.test", now: now) }
         #expect(title(registration(days: 90), up).level == .fine)
         #expect(title(registration(days: 90), up).note == "1 of 1 name server answered")
         #expect(title(registration(days: 12), up).title == "The registration ends in 12 days")
@@ -381,7 +381,7 @@ private func table(_ txt: [String: [String]] = [:], mx: [String: [(UInt16, Strin
     }
 
     @Test func aCutListIsReadWhole() async {
-        let whole = WholeTexts(ask: Self.resolver(Array(Self.texts.prefix(7)))) { _, name in Self.reply(name, Self.texts) }
+        let whole = WholeTexts(ask: Self.resolver(Array(Self.texts.prefix(7)))) { _, q in Self.reply(q.name, Self.texts) }
         #expect(await whole.answer("example.com", .txt).texts == Self.texts)
         let spf = await SPF.read("example.com", ask: whole.answer)
         #expect(spf?.record == Self.texts.last && spf?.rest == .fail)
@@ -389,32 +389,32 @@ private func table(_ txt: [String: [String]] = [:], mx: [String: [(UInt16, Strin
 
     @Test func aSilentOrEmptyResolverIsMadeUpFor() async {
         for system in [nil, [String]()] {
-            let whole = WholeTexts(ask: Self.resolver(system)) { _, name in Self.reply(name, Self.texts) }
+            let whole = WholeTexts(ask: Self.resolver(system)) { _, q in Self.reply(q.name, Self.texts) }
             #expect(await whole.answer("example.com", .txt).texts == Self.texts)
         }
     }
 
     @Test func theNextServerIsTried() async {
-        let whole = WholeTexts(ask: Self.resolver(["one"])) { server, name in
-            server == "a.ns.example" ? nil : Self.reply(name, ["one", "two"])
+        let whole = WholeTexts(ask: Self.resolver(["one"])) { server, q in
+            server == "a.ns.example" ? nil : Self.reply(q.name, ["one", "two"])
         }
         #expect(await whole.answer("example.com", .txt).texts == ["one", "two"])
     }
 
     @Test func theResolverStandsWhereTheServersCannotHelp() async {
         // Port 53 blocked, a server that doesn't speak for the zone, and a network with its own answer.
-        let directs: [WholeTexts.Direct] = [
+        let exchanges: [Exchange] = [
             { _, _ in nil },
-            { _, name in Self.reply(name, Self.texts, authoritative: false) },
-            { _, name in Self.reply(name, ["outside"]) },
+            { _, q in Self.reply(q.name, Self.texts, authoritative: false) },
+            { _, q in Self.reply(q.name, ["outside"]) },
         ]
-        for direct in directs {
-            #expect(await WholeTexts(ask: Self.resolver(["inside"]), direct: direct).answer("example.com", .txt).texts == ["inside"])
+        for exchange in exchanges {
+            #expect(await WholeTexts(ask: Self.resolver(["inside"]), exchange: exchange).answer("example.com", .txt).texts == ["inside"])
         }
     }
 
     @Test func aNameBelowTheZoneAsksTheZonesServers() async {
-        let whole = WholeTexts(ask: Self.resolver([])) { _, name in Self.reply(name, [name]) }
+        let whole = WholeTexts(ask: Self.resolver([])) { _, q in Self.reply(q.name, [q.name]) }
         #expect(await whole.answer("_spf.example.com", .txt).texts == ["_spf.example.com"])
         // One record each, so the resolver is enough.
         #expect(await whole.answer("_dmarc.example.com", .txt) == .none)
@@ -446,7 +446,7 @@ private func table(_ txt: [String: [String]] = [:], mx: [String: [(UInt16, Strin
 
     @Test func headlines() {
         func line(_ c: Certificate) -> Headline {
-            .domain("a.test", registration: .noRDAP, servers: [], certificate: .found(c, ms: 1), host: "www.a.test", now: now)
+            .domain("a.test", registration: .noRDAP, servers: [], certificate: .found(c, ms: 1), dnssec: .signed, host: "www.a.test", now: now)
         }
         #expect(line(made(-100, -3)) == Headline(.bad, "The web certificate has expired", "It ran out 3 days ago, so browsers refuse www.a.test"))
         #expect(line(made(-85, 5)).title == "The web certificate ends in 5 days")
@@ -528,5 +528,55 @@ private func table(_ txt: [String: [String]] = [:], mx: [String: [(UInt16, Strin
         #expect(await read([]) == .none)
         #expect(await read(["v=TLSRPTv1;"]) == .badRecord)
         #expect(await read(["v=TLSRPTv1; rua=mailto:a@a.test", "v=TLSRPTv1; rua=mailto:b@a.test"]) == .badRecord)
+    }
+}
+
+@Suite struct PublicResolverTests {
+    /// A reply with `texts` at the name asked, and these flags: AA 0x0400, AD 0x0020, and the code.
+    private static func reply(_ q: Question, _ texts: [String], flags: UInt16, ttl: UInt8 = 60, type: RecordType = .txt) -> DNSReply? {
+        var m = DNSReply.query(id: 7, q)!
+        m[2] = 0x80 | UInt8(flags >> 8); m[3] = UInt8(flags & 0xFF); m[7] = UInt8(texts.count)
+        for t in texts { m += [0xC0, 12, 0, UInt8(type.rawValue), 0, 1, 0, 0, 0, ttl, 0, UInt8(t.utf8.count + 1), UInt8(t.utf8.count)] + Array(t.utf8) }
+        return DNSReply(m, id: 7)
+    }
+
+    @Test func asksAsAResolverExpects() throws {
+        let plain = try #require(DNSReply.query(id: 1, Question("a.test", .a)))
+        let checked = try #require(DNSReply.query(id: 1, Question("a.test", .a, recursive: true)))
+        let unchecked = try #require(DNSReply.query(id: 1, Question("a.test", .a, recursive: true, unchecked: true)))
+        #expect(plain[2...3] == [0, 0] && checked[2...3] == [0x01, 0x20] && unchecked[2...3] == [0x01, 0x30])
+    }
+
+    @Test func aChangeThatHasNotSpread() async {
+        let spread = await Spread.read("a.test", servers: ["ns.a.test"]) { server, q in
+            guard q.type == .txt else { return Self.reply(q, [], flags: 0x0400) }
+            return switch server {
+            case "ns.a.test": Self.reply(q, ["new", "other"], flags: 0x0400)
+            // The order means nothing.
+            case "1.1.1.1": Self.reply(q, ["other", "new"], flags: 0)
+            default: Self.reply(q, ["old", "other"], flags: 0, ttl: 42)
+            }
+        }
+        #expect(spread?.map(\.outcome) == [.same, .different([.init(type: .txt, resolver: ["old", "other"], servers: ["new", "other"], ttl: 42)])])
+    }
+
+    @Test func silenceIsNotADifference() async {
+        #expect(await Spread.read("a.test", servers: ["ns.a.test"]) { _, _ in nil } == nil)
+        // A name server that doesn't speak for the zone proves nothing.
+        #expect(await Spread.read("a.test", servers: ["ns.a.test"]) { _, q in Self.reply(q, ["x"], flags: 0) } == nil)
+        let quiet = await Spread.read("a.test", servers: ["ns.a.test"]) { server, q in server == "ns.a.test" ? Self.reply(q, ["x"], flags: 0x0400) : nil }
+        #expect(quiet?.map(\.outcome) == [.unanswered, .unanswered])
+    }
+
+    @Test func dnssec() async {
+        #expect(await DNSSEC.read("a.test") { _, q in Self.reply(q, [], flags: 0x0020) } == .signed)
+        #expect(await DNSSEC.read("a.test") { _, q in Self.reply(q, [], flags: 0) } == .unsigned)
+        #expect(await DNSSEC.read("a.test") { _, q in q.type == .dnskey ? Self.reply(q, ["key"], flags: 0, type: .dnskey) : Self.reply(q, [], flags: 0) } == .incomplete)
+        #expect(await DNSSEC.read("a.test") { _, q in Self.reply(q, [], flags: q.unchecked ? 0 : 2) } == .broken)
+        // Down whether checked or not: its servers are the trouble, not its signatures.
+        #expect(await DNSSEC.read("a.test") { _, q in Self.reply(q, [], flags: 2) } == .unanswered)
+        #expect(await DNSSEC.read("a.test") { _, _ in nil } == .unanswered)
+        #expect(await DNSSEC.read("a.test") { server, q in server == "8.8.8.8" ? Self.reply(q, [], flags: 0x0020) : nil } == .signed)
+        #expect(Headline.domain("a.test", registration: .noRDAP, servers: [], certificate: .none, dnssec: .broken, host: "a.test", now: Date()).title == "DNSSEC is broken")
     }
 }

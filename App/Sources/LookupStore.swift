@@ -46,6 +46,9 @@ final class LookupStore {
         var certificate: CertificateReading?
         /// The typed name's own records, where it isn't the domain itself.
         var own: [Row]?
+        var dnssec: DNSSEC?
+        /// What public resolvers say; empty when the name servers didn't.
+        var spread: [Spread]?
 
         struct Row: Equatable { var type: RecordType; var answer: DNSAnswer }
     }
@@ -199,6 +202,8 @@ final class LookupStore {
             let names = await ask(name, .ns).records.compactMap { if case .host(let h) = $0.value, $0.type == .ns { h } else { nil } }
             let readings = await Self.each(names.sorted()) { await LookupSockets.nameServer($0, zone: name) }
             set { $0.servers = readings }
+            let spread = await Spread.read(host, servers: names.sorted(), exchange: LookupSockets.exchange)
+            set { $0.spread = spread ?? [] }
         }
         let records = Task {
             let types: [RecordType] = [.a, .aaaa, .mx, .caa, .soa]
@@ -219,7 +224,11 @@ final class LookupStore {
             // Every name is expected to have an address; the rest are shown where there are any.
             set { $0.own = rows.filter { row in row.type == .a || row.type == .aaaa || row.answer.records.contains { $0.type == row.type } } }
         }
-        for t in [registration, servers, records, texts, certificate, own] { await t.value }
+        let dnssec = Task {
+            let d = await DNSSEC.read(name, exchange: LookupSockets.exchange)
+            set { $0.dnssec = d }
+        }
+        for t in [registration, servers, records, texts, certificate, own, dnssec] { await t.value }
     }
 
     func loadEmail(_ host: String, again: Bool = false) async {
@@ -351,7 +360,11 @@ final class LookupStore {
             certificate: certificate("shop.example.com"),
             own: [.init(type: .cname, answer: .records([record(.cname, .host("shops.cdn.example.net"))])),
                   .init(type: .a, answer: .records([record(.a, .address("192.0.2.10")), record(.a, .address("192.0.2.11"))])),
-                  .init(type: .aaaa, answer: .records([record(.aaaa, .address("2001:db8::10"))]))])
+                  .init(type: .aaaa, answer: .records([record(.aaaa, .address("2001:db8::10"))]))],
+            dnssec: .signed,
+            spread: [.init(resolver: PublicResolver.all[0], outcome: .same),
+                     .init(resolver: PublicResolver.all[1], outcome: .different([
+                         .init(type: .a, resolver: ["shops-old.cdn.example.net"], servers: ["shops.cdn.example.net"], ttl: 240)]))])
         place = Place(reverse: "one.one.one.one", owner: .found(owner), certificate: certificate("one.one.one.one"))
         mail = Mail(reading: .refused, blocked: false)
         let smtp = SendingServer(host: "smtp.example.com", port: 465, security: .tls, source: .published)

@@ -13,7 +13,7 @@ enum LookupSockets {
 
     /// `Lookups.Ask` through dnssd, the resolver the rest of the phone uses, with TXT sets read whole
     /// from the domain's own name servers.
-    static let ask: Ask = WholeTexts(ask: { name, type in await Query.run(name, type) }, direct: texts).answer
+    static let ask: Ask = WholeTexts(ask: { name, type in await Query.run(name, type) }, exchange: exchange).answer
 
     private final class Query: @unchecked Sendable {
         /// Every callback, the timeout and the teardown run on it.
@@ -100,9 +100,9 @@ enum LookupSockets {
     }
 
     /// Over TCP, where nothing is cut to fit a datagram.
-    private static let texts: WholeTexts.Direct = { host, name in
+    static let exchange: Exchange = { host, question in
         let id = UInt16.random(in: .min ... .max)
-        guard let query = DNSReply.query(id: id, name: name, type: .txt) else { return nil }
+        guard let query = DNSReply.query(id: id, question) else { return nil }
         return await stream(query, to: host).flatMap { DNSReply($0, id: id) }
     }
 

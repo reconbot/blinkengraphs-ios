@@ -315,6 +315,7 @@ struct DomainView: View {
                         registration(d.registration)
                         CertificateCard(reading: d.certificate, host: host, port: LookupStore.webPort(target), lenient: false, now: now)
                         servers(d)
+                        spread(d.spread)
                         if host != zone { records(d.own, title: "Records of \(host)") }
                         records(d.records, title: host == zone ? "Records" : "Records of \(zone)")
                         texts(d.texts)
@@ -330,8 +331,8 @@ struct DomainView: View {
     }
 
     private func headline(_ d: LookupStore.Domain, zone: String, host: String) -> Headline? {
-        guard let registration = d.registration, let servers = d.servers, let certificate = d.certificate else { return nil }
-        return .domain(zone, registration: registration, servers: servers, certificate: certificate, host: host, now: now)
+        guard let registration = d.registration, let servers = d.servers, let certificate = d.certificate, let dnssec = d.dnssec else { return nil }
+        return .domain(zone, registration: registration, servers: servers, certificate: certificate, dnssec: dnssec, host: host, now: now)
     }
 
     private func registration(_ reading: RegistrationReading?) -> some View {
@@ -370,8 +371,48 @@ struct DomainView: View {
                 } else {
                     Waiting()
                 }
+                switch d.dnssec {
+                case nil: CheckRow(level: .unknown, name: "DNSSEC", detail: "Looking up…")
+                case .signed?: CheckRow(level: .fine, name: "DNSSEC", detail: "Signed, and the signatures hold")
+                case .unsigned?: CheckRow(level: .unknown, name: "DNSSEC", detail: "Not signed")
+                case .incomplete?: CheckRow(level: .warn, name: "DNSSEC", detail: "Signed, but the registry has no DS record for it, so nobody checks the signatures")
+                case .broken?: CheckRow(level: .bad, name: "DNSSEC", detail: "The signatures don't hold, so resolvers that check them refuse to answer")
+                case .unanswered?: CheckRow(level: .unknown, name: "DNSSEC", detail: "The lookup went unanswered")
+                }
             }
         }
+    }
+
+    /// Whether a change to the domain has reached the rest of the internet.
+    private func spread(_ readings: [Spread]?) -> some View {
+        Card(title: "Public resolvers", accent: palette.color("color.section.latency")) {
+            Text("against the name servers").font(.caption).foregroundStyle(palette.textWeak)
+        } content: {
+            VStack(alignment: .leading, spacing: 10) {
+                if let readings {
+                    if readings.isEmpty { Waiting(text: "The name servers didn't answer, so there is nothing to compare with.") }
+                    ForEach(readings, id: \.resolver.address) { r in
+                        switch r.outcome {
+                        case .same: CheckRow(level: .fine, name: r.resolver.name, detail: "Same as the name servers")
+                        case .unanswered: CheckRow(level: .unknown, name: r.resolver.name, detail: "No answer")
+                        case .different(let d): CheckRow(level: .unknown, name: r.resolver.name, detail: d.map(difference).joined(separator: "\n"))
+                        }
+                    }
+                    if readings.contains(where: { if case .different = $0.outcome { true } else { false } }) {
+                        Text("After a change, old answers last until they expire. Some sites answer each place differently on purpose.")
+                            .font(.caption).foregroundStyle(palette.textWeak).fixedSize(horizontal: false, vertical: true)
+                    }
+                } else {
+                    Waiting()
+                }
+            }
+        }
+    }
+
+    private func difference(_ d: Spread.Difference) -> String {
+        func list(_ values: [String]) -> String { values.isEmpty ? "nothing" : values.sorted().joined(separator: ", ") }
+        let kept = d.ttl.map { ". It may keep that for \($0) s" } ?? ""
+        return "\("\(d.type)".uppercased()): says \(list(d.resolver)), the name servers say \(list(d.servers))\(kept)"
     }
 
     private func server(_ s: NameServerReading) -> some View {
@@ -402,15 +443,7 @@ struct DomainView: View {
         case .none: ["None"]
         case .failed: ["No answer"]
         case .records(let r):
-            r.filter { $0.type == type }.map {
-                switch $0.value {
-                case .address(let s), .host(let s), .text(let s): s
-                case .mail(let preference, let host): host.isEmpty ? "Takes no mail" : "\(preference) \(host)"
-                case .authority(let primary, let serial): "\(primary), version \(serial)"
-                case .issuer(let tag, let value): "\(tag) \(value)"
-                case .service(_, let port, let host): "\(host):\(port)"
-                }
-            }
+            r.filter { $0.type == type }.map(\.value.shown)
         }
     }
 

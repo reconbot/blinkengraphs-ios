@@ -26,7 +26,7 @@ extension Headline {
 
     /// `host` is the name typed, which the certificate is for; `zone` is the domain it is in.
     public static func domain(_ zone: String, registration: RegistrationReading, servers: [NameServerReading],
-                              certificate: CertificateReading, host: String, now: Date) -> Headline {
+                              certificate: CertificateReading, dnssec: DNSSEC, host: String, now: Date) -> Headline {
         if case .found(let r) = registration {
             if let expires = r.expires {
                 let days = daysLeft(expires, now)
@@ -36,6 +36,7 @@ extension Headline {
                 }
             }
         }
+        if dnssec == .broken { return Headline(.bad, "DNSSEC is broken", "Its signatures don't hold, so many networks can't find \(zone)") }
         if let h = Self.certificate(certificate, host: host, now: now) { return h }
         if case .found(let r) = registration, RegistryMismatch(registry: r.nameServers, domain: servers.map(\.host)) != nil {
             return Headline(.warn, "The registry lists other name servers", "\(zone)'s registration and its NS records don't match")

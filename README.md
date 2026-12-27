@@ -88,6 +88,7 @@ Besides your target, and on Apple TV your own Probes, the app contacts only thes
 | `ns3.cloudflare.com` | Public Address: a TXT query for `whoami.cloudflare.com` |
 | `ipv4.icanhazip.com`, `ipv6.icanhazip.com` | Public Address over HTTPS, to compare with the DNS answer |
 | `speed.cloudflare.com` | The speed test, only when you press Test speed: up to 200 MB down and 100 MB up |
+| `1.1.1.1` and `8.8.8.8` | Domain view, on iPhone and iPad: DNS queries for the target, to compare with its own name servers, and for DNSSEC |
 | `data.iana.org`, and the registries it names for the domain and the address | iPhone and iPad: registration details, and who runs the target's address, over RDAP |
 | `mta-sts.` and the domain | Email view: its mail encryption policy, where it publishes one |
 | The domain's name servers and mail servers, and Microsoft's or Google's sending server where the domain uses their mail | Domain and Email views: DNS queries, and a mail connection that ends before a password or message |
