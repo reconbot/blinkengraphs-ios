@@ -1,7 +1,7 @@
 import Foundation
 
 public enum RecordType: UInt16, Sendable, CaseIterable {
-    case a = 1, ns = 2, cname = 5, soa = 6, ptr = 12, mx = 15, txt = 16, aaaa = 28, srv = 33, caa = 257
+    case a = 1, ns = 2, cname = 5, soa = 6, ptr = 12, mx = 15, txt = 16, aaaa = 28, srv = 33, spf = 99, caa = 257
 }
 
 public struct Record: Equatable, Sendable {
@@ -39,7 +39,7 @@ public struct Record: Equatable, Sendable {
         case .aaaa: reader.bytes(16).map { .address(Self.ipv6($0)) }
         case .ns, .cname, .ptr: reader.name().map { .host($0) }
         case .mx: reader.u16().flatMap { p in reader.name().map { .mail(preference: p, host: $0) } }
-        case .txt: reader.strings().map { .text($0) }
+        case .txt, .spf: reader.strings().map { .text($0) }
         case .soa: reader.name().flatMap { primary in
             reader.name().flatMap { _ in reader.u32() }.map { .authority(primary: primary, serial: $0) }
         }

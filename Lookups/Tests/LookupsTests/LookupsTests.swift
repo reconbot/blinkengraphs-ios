@@ -81,11 +81,46 @@ private func table(_ txt: [String: [String]] = [:], mx: [String: [(UInt16, Strin
     }
 
     @Test func findsWhatBreaksIt() async {
-        let many = "v=spf1 " + (0..<11).map { "exists:h\($0).test " }.joined() + "-all"
+        let many = "v=spf1 " + (0..<11).map { "exists:%{i}.h\($0).test " }.joined() + "-all"
         #expect(await SPF.read("a.test", ask: table(["a.test": [many]]))?.problems == [.tooManyLookups])
         #expect(await SPF.read("a.test", ask: table(["a.test": ["v=spf1 -all", "v=spf1 ~all"]]))?.problems == [.severalRecords])
         #expect(await SPF.read("a.test", ask: table(["a.test": ["v=spf1 include:gone.test -all"]]))?.problems == [.broken(include: "gone.test")])
         #expect(await SPF.read("a.test", ask: table(["a.test": ["v=spf1 include:a.test -all"]]))?.problems == [.broken(include: "a.test")])
+    }
+
+    @Test func syntaxVoidsTheRecord() async {
+        // Section 4.6: an error anywhere, even after `all`.
+        #expect(await SPF.read("a.test", ask: table(["a.test": ["v=spf1 -all ip4:192.0.2.300"]]))?.problems == [.syntax(term: "ip4:192.0.2.300", domain: "a.test")])
+        #expect(await SPF.read("a.test", ask: table(["a.test": ["v=spf1 include:b.test -all"], "b.test": ["v=spf1 inlcude:c.test"]]))?.problems
+            == [.syntax(term: "inlcude:c.test", domain: "b.test")])
+        for good in ["a/24//64", "mx:b.test/24", "a:%{d}//64", "ip6:2001:db8::/32", "exists:%{ir}.%{l1r-}.b.test", "~ALL", "note=anything/%_", "a:b.test."] {
+            #expect(SPFTerm(Substring(good)) != nil, "\(good)")
+        }
+        for bad in ["a/33", "a//129", "a/024", "ip4:192.0.2.0/33", "ip4:192.0.2", "ip6:192.0.2.1", "include", "include:", "include:test", "all:b.test", "%all", "exists:%{z}.test", "+a=b", "a:b.test/", ":", "-"] {
+            #expect(SPFTerm(Substring(bad)) == nil, "\(bad)")
+        }
+    }
+
+    @Test func limitsOnWhatLookupsFind() async {
+        // Section 4.6.4: two that find nothing are allowed, a third isn't.
+        #expect(await SPF.read("a.test", ask: table(["a.test": ["v=spf1 a:x.test exists:y.test -all"]]))?.problems == [])
+        #expect(await SPF.read("a.test", ask: table(["a.test": ["v=spf1 a:x.test exists:y.test mx:z.test -all"]]))?.problems
+            == [.tooManyVoidLookups(["x.test", "y.test", "z.test"])])
+        let servers = (0..<11).map { (UInt16($0), "mx\($0).test") }
+        #expect(await SPF.read("a.test", ask: table(["a.test": ["v=spf1 mx -all"]], mx: ["a.test": servers]))?.problems == [.tooManyMailServers("a.test")])
+        #expect(await SPF.read("a.test", ask: table(["a.test": ["v=spf1 mx -all"]], mx: ["a.test": Array(servers.prefix(10))]))?.problems == [])
+    }
+
+    @Test func saysWhatWorksButMisleads() async {
+        let spf = await SPF.read("a.test", ask: table([
+            "a.test": ["v=spf1 ptr include:b.test include:b.test ~all ip4:192.0.2.1 exp=why.a.test redirect=c.test"], "b.test": ["v=spf1 ptr -all"],
+        ]))
+        #expect(spf?.problems == [.usesPTR, .ignored(["ip4:192.0.2.1", "redirect=c.test"]), .repeated(include: "b.test")])
+        #expect(spf?.problems.contains(where: \.isFatal) == false && spf?.rest == .softFail)
+        let old: Ask = { name, type in
+            type == .txt || type == .spf ? .records([Record(name: name, type: type, ttl: 1, value: .text("v=spf1 -all"))]) : .none
+        }
+        #expect(await SPF.read("a.test", ask: old)?.problems == [.oldType])
     }
 
     @Test func silenceIsNotAbsence() async {
@@ -250,6 +285,10 @@ private func table(_ txt: [String: [String]] = [:], mx: [String: [(UInt16, Strin
         #expect(line(route, .networkBlocks, spf, reject, .secure(smtp, ms: 9)).level == .fine)
         #expect(line(route, .allAnswer, spf, reject, .badCertificate(smtp)).level == .warn)
         #expect(line(route, .allAnswer, spf, reject, .silent(smtp)).title == "The sending server isn't answering")
+        let skips = await SPF.read("a.test", ask: table(["a.test": ["v=spf1 -all ip4:192.0.2.1"]]))
+        #expect(line(route, .allAnswer, skips, reject).title == "Part of the SPF record is ignored")
+        let typo = await SPF.read("a.test", ask: table(["a.test": ["v=spf1 ipv4:192.0.2.1 -all"]]))
+        #expect(line(route, .allAnswer, typo, reject) == Headline(.warn, "SPF is broken", "ipv4:192.0.2.1 in the record isn't valid, so receivers reject all of it"))
         #expect(line(.refused, nil, spf, reject).title == "Takes no email, on purpose")
         #expect(line(route, .allAnswer, nil, reject).level == .unknown)
         #expect(line(route, .some(down: 1), spf, reject).title == "One mail server isn't answering")

@@ -421,14 +421,14 @@ struct EmailView: View {
     private func policy(_ e: LookupStore.Email) -> some View {
         Card(title: "Who may send as \(e.domain)", accent: palette.color("color.section.upload")) {
             VStack(alignment: .leading, spacing: 12) {
-                spf(e.spf)
+                spf(e.spf, of: e.domain)
                 dmarc(e.dmarc)
                 dkim(e)
             }
         }
     }
 
-    @ViewBuilder private func spf(_ read: LookupStore.Read<SPF>?) -> some View {
+    @ViewBuilder private func spf(_ read: LookupStore.Read<SPF>?, of domain: String) -> some View {
         switch read {
         case nil: CheckRow(level: .unknown, name: "SPF", detail: "Looking up…")
         case .unanswered?: CheckRow(level: .unknown, name: "SPF", detail: "The lookup went unanswered")
@@ -440,8 +440,9 @@ struct EmailView: View {
                 case .neutral, nil: "Says nothing about others"
                 case .pass: "Lets anyone send"
                 }
+                let summary = "\(s.includes.isEmpty ? "" : "Includes \(s.includes.joined(separator: ", ")). ")\(rest). \(s.lookups) of \(SPF.lookupLimit) lookups used."
                 CheckRow(level: s.problems.isEmpty && s.rest != .pass ? .fine : .warn, name: "SPF",
-                         detail: "\(s.includes.isEmpty ? "" : "Includes \(s.includes.joined(separator: ", ")). ")\(rest). \(s.lookups) of \(SPF.lookupLimit) lookups used.")
+                         detail: ([summary] + s.problems.map { $0.explained(domain) + "." }).joined(separator: "\n"))
                 raw(record)
             } else {
                 CheckRow(level: .warn, name: "SPF", detail: "No record")
