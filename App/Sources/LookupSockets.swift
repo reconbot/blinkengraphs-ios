@@ -10,8 +10,9 @@ import Network
 enum LookupSockets {
     // MARK: System resolver
 
-    /// `Lookups.Ask` through dnssd: any record type, from the resolver the rest of the phone uses.
-    static let ask: Ask = { name, type in await Query.run(name, type) }
+    /// `Lookups.Ask` through dnssd, the resolver the rest of the phone uses, with TXT sets read whole
+    /// from the domain's own name servers.
+    static let ask: Ask = WholeTexts(ask: { name, type in await Query.run(name, type) }, direct: texts).answer
 
     private final class Query: @unchecked Sendable {
         /// Every callback, the timeout and the teardown run on it.
@@ -20,6 +21,8 @@ enum LookupSockets {
         var ref: DNSServiceRef?
         var continuation: CheckedContinuation<DNSAnswer, Never>?
         var records: [Record] = []
+        /// Counts callbacks, so the last one can be told.
+        var heard = 0
 
         init(_ type: RecordType) { self.type = type }
 
@@ -51,9 +54,14 @@ enum LookupSockets {
                                 let bytes = [UInt8](UnsafeRawBufferPointer(start: data, count: Int(length)))
                                 if let r = Record(name: String(cString: name), type: type, ttl: ttl, data: bytes) { query.records.append(r) }
                             }
-                            // An alias alone isn't the answer: what it leads to is still coming.
-                            if flags & DNSServiceFlags(kDNSServiceFlagsMoreComing) == 0, query.records.contains(where: { $0.type == query.type }) {
-                                query.finish(.records(query.records))
+                            query.heard += 1
+                            // An alias alone isn't the answer: what it leads to is still coming. And without
+                            // MoreComing only this batch has ended, not the set (dns_sd.h), so wait for a quiet moment:
+                            // stopping there could miss a record and report it as absent.
+                            guard flags & DNSServiceFlags(kDNSServiceFlagsMoreComing) == 0, query.records.contains(where: { $0.type == query.type }) else { return }
+                            let heard = query.heard
+                            Query.queue.asyncAfter(deadline: .now() + .milliseconds(50)) {
+                                if query.heard == heard { query.finish(.records(query.records)) }
                             }
                         }, context)
                     guard Int(error) == kDNSServiceErr_NoError, let ref = query.ref else {
@@ -90,13 +98,48 @@ enum LookupSockets {
         return NameServerReading(host: host, outcome: .silent)
     }
 
+    /// Over TCP, where nothing is cut to fit a datagram.
+    private static let texts: WholeTexts.Direct = { host, name in
+        let id = UInt16.random(in: .min ... .max)
+        guard let query = DNSReply.query(id: id, name: name, type: .txt) else { return nil }
+        return await stream(query, to: host).flatMap { DNSReply($0, id: id) }
+    }
+
+    /// One TCP exchange on port 53, each message led by its length (RFC 1035 section 4.2.2).
+    private static func stream(_ query: [UInt8], to host: String) async -> [UInt8]? {
+        let connection = NWConnection(host: NWEndpoint.Host(host), port: 53, using: .tcp)
+        let queue = DispatchQueue(label: "blinkengraphs.name-server")
+        defer { connection.cancel() }
+        return await withCheckedContinuation { continuation in
+            let once = Once<[UInt8]?> { continuation.resume(returning: $0) }
+            connection.stateUpdateHandler = { state in
+                switch state {
+                case .ready:
+                    connection.send(content: Data([UInt8(query.count >> 8), UInt8(query.count & 0xFF)] + query), completion: .contentProcessed { _ in })
+                    connection.receive(minimumIncompleteLength: 2, maximumLength: 2) { head, _, _, _ in
+                        guard let head, head.count == 2 else { return once.resume(nil) }
+                        let length = head.reduce(0) { $0 << 8 | Int($1) }
+                        guard length > 0 else { return once.resume(nil) }
+                        connection.receive(minimumIncompleteLength: length, maximumLength: length) { body, _, _, _ in
+                            once.resume(body.flatMap { $0.count == length ? [UInt8]($0) : nil })
+                        }
+                    }
+                case .failed, .cancelled: once.resume(nil)
+                default: break
+                }
+            }
+            connection.start(queue: queue)
+            queue.asyncAfter(deadline: .now() + 2) { once.resume(nil) }
+        }
+    }
+
     /// One UDP exchange on port 53. By name, so an IPv6-only network can translate it.
     private static func datagram(_ query: [UInt8], to host: String) async -> [UInt8]? {
         let connection = NWConnection(host: NWEndpoint.Host(host), port: 53, using: .udp)
         let queue = DispatchQueue(label: "blinkengraphs.name-server")
         defer { connection.cancel() }
         return await withCheckedContinuation { continuation in
-            let once = Once(continuation)
+            let once = Once<[UInt8]?> { continuation.resume(returning: $0) }
             connection.stateUpdateHandler = { state in
                 switch state {
                 case .ready:
@@ -108,20 +151,6 @@ enum LookupSockets {
             }
             connection.start(queue: queue)
             queue.asyncAfter(deadline: .now() + 2) { once.resume(nil) }
-        }
-    }
-
-    /// Resumes a continuation at most once, from whichever callback gets there first.
-    private final class Once: @unchecked Sendable {
-        private let lock = NSLock()
-        private var continuation: CheckedContinuation<[UInt8]?, Never>?
-        init(_ c: CheckedContinuation<[UInt8]?, Never>) { continuation = c }
-        func resume(_ value: [UInt8]?) {
-            let c = lock.withLock { () -> CheckedContinuation<[UInt8]?, Never>? in
-                defer { continuation = nil }
-                return continuation
-            }
-            c?.resume(returning: value)
         }
     }
 
@@ -230,10 +259,28 @@ enum LookupSockets {
     private static func ms(since start: ContinuousClock.Instant) -> Double { (ContinuousClock.now - start).milliseconds }
 }
 
+/// Takes the first of several answers: a callback, a second one, or a timeout.
+private final class Once<T: Sendable>: @unchecked Sendable {
+    private let lock = NSLock()
+    private var take: (@Sendable (T) -> Void)?
+    init(_ take: @escaping @Sendable (T) -> Void) { self.take = take }
+    func resume(_ value: T) {
+        let take = lock.withLock {
+            defer { self.take = nil }
+            return self.take
+        }
+        take?(value)
+    }
+}
+
 /// SMTP over a stream task: the one public API that can start TLS on an open connection.
 /// Network.framework can't: https://developer.apple.com/forums/thread/109149
 private final class SMTPConversation {
+    /// For the whole conversation, so a server that says nothing can't hold the screen up.
+    private static let limit = Duration.seconds(8)
+
     private let task: URLSessionStreamTask
+    private let ends = ContinuousClock.now + limit
     private var unread = Data()
 
     init(_ session: URLSession, host: String, port: Int) {
@@ -241,7 +288,11 @@ private final class SMTPConversation {
         task.resume()
     }
 
-    func send(_ line: String) async throws { try await task.write(Data("\(line)\r\n".utf8), timeout: 5) }
+    func send(_ line: String) async throws {
+        try await step { [task] timeout, done in
+            task.write(Data("\(line)\r\n".utf8), timeout: timeout) { done($0.map(Result.failure) ?? .success(())) }
+        }
+    }
 
     /// An address literal, since a phone has no host name, and one that tells the server nothing.
     func hello() async throws -> SMTPReply {
@@ -255,7 +306,11 @@ private final class SMTPConversation {
                 unread = Data()
                 return reply
             }
-            let (data, ended) = try await task.readData(ofMinLength: 1, maxLength: 4096, timeout: 5)
+            let (data, ended) = try await step { [task] timeout, done in
+                task.readData(ofMinLength: 1, maxLength: 4096, timeout: timeout) { data, ended, error in
+                    done(error.map(Result.failure) ?? .success((data, ended)))
+                }
+            }
             if let data { unread += data }
             if ended, data?.isEmpty ?? true { break }
         }
@@ -269,5 +324,17 @@ private final class SMTPConversation {
     }
 
     func close() { task.cancel() }
+
+    /// One read or write. The task can call its handler twice, which crashes the `async` forms of
+    /// these methods (a 5.2.0 crash report), and its own timeout is backed by one here.
+    private func step<T: Sendable>(_ start: (TimeInterval, @escaping @Sendable (Result<T, any Error>) -> Void) -> Void) async throws -> T {
+        let left = (ends - .now) / .seconds(1)
+        guard left > 0 else { throw URLError(.timedOut) }
+        return try await withCheckedThrowingContinuation { continuation in
+            let once = Once<Result<T, any Error>> { continuation.resume(with: $0) }
+            start(left) { once.resume($0) }
+            DispatchQueue.global().asyncAfter(deadline: .now() + left) { once.resume(.failure(URLError(.timedOut))) }
+        }
+    }
 }
 #endif

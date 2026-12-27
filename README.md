@@ -36,7 +36,7 @@ An app installed this way expires after 7 days unless the tool refreshes it ([Al
 
 <p align="center"><img src="https://raw.githubusercontent.com/reconbot/blinkengraphs-ios/ci-screenshots/main/tv-wifi-loss-dark.png" width="640" alt="Apple TV saying the Wi-Fi is dropping data, what to try, the path and 15 minutes of latency"></p>
 
-On Apple TV (tvOS 18 or later) the app answers one question: why isn't the internet working? It says whether the fault is your Wi-Fi, your provider or the site, how it can tell, and what to try, with the path and the last 15 minutes beside it ([ADR 0036](docs/adr/0036-apple-tv-answers-why.md)). **Test speed** downloads from Cloudflare for up to 8 seconds and says whether that is enough for video ([ADR 0037](docs/adr/0037-a-speed-test-when-asked.md)). It checks Cloudflare unless you set another target in Settings.
+On Apple TV (tvOS 18 or later) the app answers one question: why isn't the internet working? It says whether the fault is your Wi-Fi, your provider or the site, how it can tell, and what to try, with the path and the last 15 minutes beside it ([ADR 0036](docs/adr/0036-apple-tv-answers-why.md)). **Test speed** downloads from Cloudflare and uploads to it, for up to 8 seconds each, and says whether that is enough for video ([ADR 0037](docs/adr/0037-a-speed-test-when-asked.md)). It checks Cloudflare unless you set another target in Settings.
 
 Details holds everything measured on the network the TV is on, Ethernet or Wi-Fi ([ADR 0023](docs/adr/0023-apple-tv-in-this-repo.md)): the Verdict and its steps, the latency chart, Networks, your Probes and Hop Traces. Settings → Display → Keep the screen on holds off the screen saver. It keeps up to a year of history on the TV, with graphs from 1 minute to all of it. Probes are edited in Settings with the remote; a long press on one of your Probes moves or deletes it. Apple TV has no Local Network Privacy, cellular, reports or Theme import. There is no Apple TV download yet: build it from source below, choosing your Apple TV as the run destination.
 
@@ -50,8 +50,7 @@ Details holds everything measured on the network the TV is on, Ethernet or Wi-Fi
 - **Public Address:** Wi-Fi or cellular, and the IPv4 and IPv6 addresses the internet sees. If one is missing, it says whether the network doesn't support it or the lookup failed. A DNS and an HTTPS lookup are compared, and you are told when they disagree.
 - **Hop Trace:** mtr-style, to the target, with router names, a latency graph per hop that shows where a spike began, and each run of silent hops folded into one line.
 - **Siri:** "Check the network with blinkengraphs" says the Verdict without opening the app. With the app closed it measures for about 8 s first ([ADR 0024](docs/adr/0024-verdict-live-activity-and-siri.md)).
-- **Device tests:** Settings → Debug → Device tests records real use for a report you copy and paste back ([ADR 0025](docs/adr/0025-device-tests.md)).
-- **Reports:** Settings → Debug copies or shares a plain-text report, optionally redacted, for bug reports.
+- **Reports:** Settings → Debug shares one plain-text report for a bug, with any crash reports in it and, if you choose, addresses and names hidden.
 - **Themes:** blinkengraphs and the spec's eleven others, as a Light Theme and a Dark Theme, or your own Theme file.
 
 | | | |
@@ -64,7 +63,7 @@ Screenshots are rendered by CI from demo data on every change to `main`.
 ## Settings
 
 - **Appearance:** System, Light or Dark. **Light Theme** and **Dark Theme** pick the colors and graph style for each.
-- **Debug:** reports, saved crash and hang reports, and Device tests.
+- **Debug:** one report to share.
 - **Reset** clears the target, the recent ones and Advanced; on Apple TV, your Probes too.
 - **Apple TV** also has Probes, where each check is a URL such as `icmp://1.1.1.1` or `trace://example.com` ([ADR 0019](docs/adr/0019-spec-10-probes-as-urls-on-the-shared-kit.md)), and what the graph and card values show.
 
@@ -88,9 +87,9 @@ Besides your target, and on Apple TV your own Probes, the app contacts only thes
 | `cp.cloudflare.com` | Captive portal check: a plain-HTTP GET that a sign-in page intercepts |
 | `ns3.cloudflare.com` | Public Address: a TXT query for `whoami.cloudflare.com` |
 | `ipv4.icanhazip.com`, `ipv6.icanhazip.com` | Public Address over HTTPS, to compare with the DNS answer |
-| `speed.cloudflare.com` | The speed test, only when you press Test speed: a download of up to 200 MB |
+| `speed.cloudflare.com` | The speed test, only when you press Test speed: up to 200 MB down and 100 MB up |
 | `data.iana.org`, and the registry it names for the domain | Domain view on iPhone and iPad: registration details over RDAP |
-| The domain's name servers and mail servers, and Microsoft's or Google's sending server where the domain uses their mail | Domain and Email views: one DNS query each, and a mail connection that ends before a password or message |
+| The domain's name servers and mail servers, and Microsoft's or Google's sending server where the domain uses their mail | Domain and Email views: DNS queries, and a mail connection that ends before a password or message |
 | `route1.mx.cloudflare.net` | Email view: a mail server known to be up, tried only when none of the domain's answers |
 | Your DNS resolver | Name lookups for the target and Probes, the records the Domain and Email views show, System DNS (a random name under `microsoft.com`), and reverse DNS for Hop names |
 

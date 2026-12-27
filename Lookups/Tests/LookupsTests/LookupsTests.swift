@@ -315,3 +315,70 @@ private func table(_ txt: [String: [String]] = [:], mx: [String: [(UInt16, Strin
         #expect(Record(name: "x", type: 33, ttl: 1, data: [0, 1, 0, 2, 1, 0xD1, 1, 0x61, 0])?.value == .service(priority: 1, port: 465, host: "a"))
     }
 }
+
+@Suite struct WholeTextsTests {
+    /// Fourteen records, SPF last: a resolver on a real network handed over the first seven.
+    private static let texts = (1...13).map { "service\($0)-site-verification=\(String(repeating: "x", count: 32))" } + ["v=spf1 include:_spf.example.net -all"]
+
+    /// What a name server sends: the message a real one would, so the parser is in the test too.
+    private static func reply(_ name: String, _ texts: [String], authoritative: Bool = true) -> DNSReply? {
+        var m = DNSReply.query(id: 7, name: name, type: .txt)!
+        m[2] = authoritative ? 0x84 : 0x80
+        m[7] = UInt8(texts.count)
+        for t in texts { m += [0xC0, 12, 0, 16, 0, 1, 0, 0, 0, 60, 0, UInt8(t.utf8.count + 1), UInt8(t.utf8.count)] + Array(t.utf8) }
+        return DNSReply(m, id: 7)
+    }
+
+    private static func resolver(_ texts: [String]?) -> Ask {
+        { name, type in
+            switch type {
+            case .ns where name == "example.com":
+                .records(["b.ns.example", "a.ns.example"].map { Record(name: name, type: .ns, ttl: 60, value: .host($0)) })
+            case .txt where texts == nil: .failed
+            case .txt where !texts!.isEmpty && name == "example.com": .records(texts!.map { Record(name: name, type: .txt, ttl: 60, value: .text($0)) })
+            default: .none
+            }
+        }
+    }
+
+    @Test func aCutListIsReadWhole() async {
+        let whole = WholeTexts(ask: Self.resolver(Array(Self.texts.prefix(7)))) { _, name in Self.reply(name, Self.texts) }
+        #expect(await whole.answer("example.com", .txt).texts == Self.texts)
+        let spf = await SPF.read("example.com", ask: whole.answer)
+        #expect(spf?.record == Self.texts.last && spf?.rest == .fail)
+    }
+
+    @Test func aSilentOrEmptyResolverIsMadeUpFor() async {
+        for system in [nil, [String]()] {
+            let whole = WholeTexts(ask: Self.resolver(system)) { _, name in Self.reply(name, Self.texts) }
+            #expect(await whole.answer("example.com", .txt).texts == Self.texts)
+        }
+    }
+
+    @Test func theNextServerIsTried() async {
+        let whole = WholeTexts(ask: Self.resolver(["one"])) { server, name in
+            server == "a.ns.example" ? nil : Self.reply(name, ["one", "two"])
+        }
+        #expect(await whole.answer("example.com", .txt).texts == ["one", "two"])
+    }
+
+    @Test func theResolverStandsWhereTheServersCannotHelp() async {
+        // Port 53 blocked, a server that doesn't speak for the zone, and a network with its own answer.
+        let directs: [WholeTexts.Direct] = [
+            { _, _ in nil },
+            { _, name in Self.reply(name, Self.texts, authoritative: false) },
+            { _, name in Self.reply(name, ["outside"]) },
+        ]
+        for direct in directs {
+            #expect(await WholeTexts(ask: Self.resolver(["inside"]), direct: direct).answer("example.com", .txt).texts == ["inside"])
+        }
+    }
+
+    @Test func aNameBelowTheZoneAsksTheZonesServers() async {
+        let whole = WholeTexts(ask: Self.resolver([])) { _, name in Self.reply(name, [name]) }
+        #expect(await whole.answer("_spf.example.com", .txt).texts == ["_spf.example.com"])
+        // One record each, so the resolver is enough.
+        #expect(await whole.answer("_dmarc.example.com", .txt) == .none)
+        #expect(await whole.answer("s1._domainkey.example.com", .txt) == .none)
+    }
+}

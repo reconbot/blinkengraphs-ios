@@ -24,13 +24,13 @@ When you open Domain or Email on iPhone and iPad, the app looks up the domain of
 
 - Your DNS resolver gets lookups of the domain's records.
 - IANA (data.iana.org) is asked for the list of domain registries, and the domain's registry for its registration.
-- The domain's own name servers get a DNS query each.
+- The domain's own name servers get DNS queries, as do those of the mail services its SPF record names.
 - The domain's mail servers, and the server its people send mail through, get a connection that ends before any password or message. For a domain that uses Microsoft's or Google's mail, that server is Microsoft's or Google's.
 - If none of the mail servers answers, a Cloudflare mail server (route1.mx.cloudflare.net) is tried, to tell whether your network blocks mail.
 
 The results are held in memory only.
 
-If you press Test speed on iPhone, iPad or Apple TV, the app downloads up to 200 MB from Cloudflare (speed.cloudflare.com) to measure your connection. It sends no result anywhere.
+If you press Test speed on iPhone, iPad or Apple TV, the app downloads up to 200 MB from Cloudflare (speed.cloudflare.com) and uploads up to 100 MB of zeros to it, to measure your connection. It sends no result anywhere.
 
 On Apple TV you choose the host under Target in Settings, and it gets the same checks while the app is open. If you add your own checks, called Probes, the app also contacts the hosts you enter.
 
@@ -41,14 +41,13 @@ Cloudflare handles what it receives under its own policies: https://www.cloudfla
 - Your settings, including the Themes and SIM names you add, and on Apple TV your Probes.
 - The host you check and up to eight recent ones, until you remove them or reset the app in Settings.
 - On Apple TV, a history of results for up to a year: the hosts checked, times, latency, loss, faults found, and which connection was in use, identified by its type, and your router's local address. On iPhone and iPad, results are held in memory only and are gone when the app closes.
-- Crash and hang reports from iOS, on iPhone and iPad.
-- A log of how the app behaves in use, only if you turn on Device tests.
+- The last five crash and hang reports from iOS for the version you have, on iPhone and iPad.
 
 The app shows your public IP address and does not save it. It does not ask for your location, contacts, photos, camera or microphone. If you back up your device, the backup may include the app's data.
 
 ## What you choose to share
 
-Debug in Settings on iPhone and iPad copies or shares a report only when you tap it. A report can include the host you check, your public IP address and the names and addresses of routers near you; "Copy redacted report" masks the public addresses and hides the router names, but still names the host you check. Crash and hang reports, and the Device tests log, leave the app the same way, only when you copy or share them. Whoever you send one to receives what is in it. The developer uses reports sent to them only to fix and improve the app. GitHub issues are public, so read a report before you post it.
+Debug in Settings on iPhone and iPad shares a report only when you tap it. A report can include the host you check, your public IP address, the names and addresses of routers near you, and the saved crash and hang reports; "Hide addresses and names" masks the public addresses and hides the router names, but still names the host you check. Whoever you send one to receives what is in it. The developer uses reports sent to them only to fix and improve the app. GitHub issues are public, so read a report before you post it.
 
 ## Data from Apple
 
@@ -63,7 +62,7 @@ The developer uses this data only to fix and improve the app, and does not sell 
 - On iPhone and iPad, choose the host and which checks it gets under Advanced. The checks of Cloudflare and Google that judge your connection keep running while the app is open.
 - On Apple TV, change or switch off any of the built-in checks in Settings, or switch off Diagnostics to stop them all. Change the host under Target.
 - Decline Local Network access, or change it later in iOS Settings, Privacy & Security, Local Network. The app still works, but some checks of devices on your own network will not run.
-- Delete the app to delete everything it stored on the device. Clear diagnostics in Settings deletes saved crash and hang reports. Copies in your backups follow your backup settings.
+- Delete the app to delete everything it stored on the device. Updating it deletes the older version's crash and hang reports. Copies in your backups follow your backup settings.
 - To stop sharing data through TestFlight, stop testing the app in TestFlight.
 - To have a report or feedback you sent to the developer deleted, ask at the address below. Reports and feedback are otherwise kept only as long as they help fix the app.
 

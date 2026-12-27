@@ -33,12 +33,17 @@ import Testing
                       ("fd00::1", true), ("8.8.8.8", false), ("example.com", false), ("2606:4700:4700::1111", false)])
     func knowsTheLAN(text: String, local: Bool) { #expect(PingTarget(text)?.isLocal == local) }
 
-    @Test func recentsPutTheLastUsedFirstAndKeepTheDefaults() throws {
+    @Test func recentsHoldWhatWasTypedAndThePresetsFollow() throws {
         var r = Recents()
         #expect(r.list == [.cloudflare, .google, .router])
         let nas = try #require(PingTarget("nas.local"))
         r.use(nas); r.use(.google)
-        #expect(r.list == [.google, nas, .cloudflare, .router])
+        #expect(r.list == [nas, .cloudflare, .google, .router])
+        r.use(try #require(PingTarget("example.com")))
+        #expect(r.typed.map(\.text) == ["example.com", "nas.local"])
+        #expect(r.matching(" NAS ") == [nas])
+        #expect(r.matching("").count == 2)
+        #expect(PingTarget("cloudflare")?.isPreset == true && !nas.isPreset)
         for i in 0..<20 { r.use(try #require(PingTarget("h\(i).example.com"))) }
         #expect(r.used.count == Recents.limit)
         #expect(r.list.contains(.cloudflare))

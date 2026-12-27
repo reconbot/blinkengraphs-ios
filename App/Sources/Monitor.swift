@@ -50,16 +50,10 @@ final class Monitor {
     /// After the app returns, the Pause lasts this much longer: Probes sent before the network
     /// is usable again aren't counted (spec rules/history.md, "Pauses"). The spec vectors' 2 s,
     /// until a device test sets it (docs/device-tests.md).
-    static let normalSettle = 2.0
-    /// Device Tests measure the network waking, so they record from the first Round. Read at
-    /// launch: the engine takes it once.
-    static var resumeSettle: Double { UserDefaults.standard.bool(forKey: FieldTest.activeKey) ? 0 : normalSettle }
-    /// The Settle Time this process measures with.
-    let settle: Double
+    static let settle = 2.0
 
     init(defaults: Defaults, config: ProbeConfig) {
         Self.dropEarlierData()
-        settle = Self.resumeSettle
         #if os(iOS)
         // History lives in memory and ends with the app (ADR 0035).
         let store: HistoryStore? = nil
@@ -67,7 +61,7 @@ final class Monitor {
         let store: HistoryStore? = HistoryStore(directory: HistoryStore.applicationSupport)
         #endif
         engine = ProbeEngine(defaults: defaults, config: config, store: store,
-                             resumeSettle: settle, supports: { SpecResources.supports($0) })
+                             resumeSettle: Self.settle, supports: { SpecResources.supports($0) })
         #if os(iOS)
         // One connection at a time: the one your traffic uses, or the one Advanced names.
         engine.measuresLink = { _ in false }
@@ -104,7 +98,6 @@ final class Monitor {
     func start() {
         guard pathWatcher == nil else { return }
         startedAt = .now
-        FieldTest.shared.measuring(started: true, settle: settle)
         engine.start()
         let watcher = PathWatcher()
         watcher.start { [weak self] state in Task { @MainActor in self?.apply(state) } }
@@ -133,7 +126,6 @@ final class Monitor {
 
     func stop() {
         startedAt = nil
-        FieldTest.shared.measuring(started: false, settle: settle)
         judging?.cancel()
         SpeedTest.shared.cancel()
         pathWatcher?.stop()
@@ -150,7 +142,6 @@ final class Monitor {
 
     private func apply(_ state: PathState) {
         path = state
-        FieldTest.shared.path(state)
         engine.apply(state.route)
     }
 }

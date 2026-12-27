@@ -30,7 +30,7 @@ struct DashboardView: View {
     /// Which of the target's views is open (ADR 0038).
     @State var view = TargetView.connection
     @Environment(\.palette) private var palette
-    @State private var typing = false
+    @State private var search: TargetSearch?
     @State private var showingSettings = false
 
     private var store: TargetStore { .shared }
@@ -42,11 +42,8 @@ struct DashboardView: View {
             .filter { s in s.points.contains { $0.value != nil } }
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                DeviceTestsBar()
-                TargetField(target: plan.target, draft: draft, typing: $typing, use: use)
-                if typing || draft != nil {
-                    RecentTargets(recents: store.recents, use: use, forget: store.forget)
-                } else {
+                TargetField(target: plan.target, search: $search, use: use)
+                VStack(alignment: .leading, spacing: 14) {
                     Picker("View", selection: $view) {
                         ForEach(TargetView.allCases) { Text($0.rawValue).tag($0) }
                     }
@@ -72,6 +69,21 @@ struct DashboardView: View {
                     }
                     Footer()
                 }
+                // Room for the list to scroll clear of the keyboard, whatever is under it.
+                .frame(minHeight: search == nil ? 0 : 800, alignment: .top)
+                .opacity(search == nil ? 1 : 0.25)
+                .allowsHitTesting(search == nil)
+                .accessibilityHidden(search != nil)
+                .overlay(alignment: .top) {
+                    if let search {
+                        // A tap beside the list is a way out, as Cancel is.
+                        Color.clear.contentShape(Rectangle()).onTapGesture { close() }
+                            .overlay(alignment: .top) {
+                                TargetPicker(search: search, recents: draft == nil ? store.recents : Self.sampleRecents, use: use, forget: store.forget)
+                            }
+                            .transition(.opacity)
+                    }
+                }
             }
             .padding(.horizontal, 16)
             .padding(.top, 8)
@@ -89,8 +101,9 @@ struct DashboardView: View {
         }
         .background(palette.background.ignoresSafeArea())
         .overlay(alignment: .bottomTrailing) {
-            if !typing && draft == nil { settingsButton }
+            if search == nil { settingsButton }
         }
+        .onAppear { if let draft { search = TargetSearch(typed: draft) } }
         .sheet(isPresented: $showingSettings) { SettingsView(dashboard: dashboard) }
         .tint(palette.color("color.section.network"))
         .sensoryFeedback(trigger: dashboard.severity ?? .ok) { old, new in new < old ? .warning : nil }
@@ -118,9 +131,18 @@ struct DashboardView: View {
     private func use(_ target: PingTarget) {
         withAnimation(.smooth) {
             store.use(target)
-            typing = false
+            search = nil
         }
     }
+
+    /// Screenshots only.
+    private static let sampleRecents: Recents = {
+        var r = Recents()
+        for text in ["nas.local", "https://example.com:8443", "shop.example.com"] { PingTarget(text).map { r.use($0) } }
+        return r
+    }()
+
+    private func close() { withAnimation(.smooth) { search = nil } }
 }
 
 extension Dashboard {
@@ -167,36 +189,6 @@ struct Wordmark: View {
         .accessibilityElement(children: .combine)
     }
 }
-
-// MARK: - Device Tests
-
-#if os(iOS)
-/// Shown while Device Tests record, with the two actions they need (spec rules/device-tests.md).
-private struct DeviceTestsBar: View {
-    @AppStorage(FieldTest.activeKey) private var recording = false
-    @State private var copied = false
-    @Environment(\.palette) private var palette
-
-    var body: some View {
-        if recording {
-            HStack(spacing: 10) {
-                Label("Device tests recording", systemImage: "record.circle")
-                    .font(.footnote.weight(.semibold)).foregroundStyle(palette.severity(.warn))
-                Spacer()
-                Button(copied ? "Copied" : "Copy report") {
-                    UIPasteboard.general.string = FieldTest.shared.report()
-                    copied = true
-                }
-                .font(.footnote.weight(.semibold))
-                Button("Stop") { FieldTest.shared.stop() }
-                    .font(.footnote)
-            }
-            .padding(.horizontal, 14).padding(.vertical, 8)
-            .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(palette.card))
-        }
-    }
-}
-#endif
 
 // MARK: - Verdict
 

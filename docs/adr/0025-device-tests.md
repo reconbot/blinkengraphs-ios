@@ -1,6 +1,6 @@
 # 25. Device Tests on iOS
 
-**Status:** accepted
+**Status:** withdrawn; the owner had them removed after 5.2, and Settings → Debug shares one report instead (ADR 0014)
 
 Spec `rules/device-tests.md` sets the shape; this is what iOS records and changes.
 

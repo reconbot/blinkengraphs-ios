@@ -3,7 +3,7 @@ import Foundation
 import MetricKit
 
 /// MetricKit's diagnostic reports (hangs, crashes), saved as JSON in Documents/diagnostics so the
-/// Report menu can share them. iOS 15+ delivers diagnostics as soon as they're available
+/// debug report can carry them. iOS 15+ delivers diagnostics as soon as they're available
 /// (https://developer.apple.com/documentation/metrickit/mxmetricmanager). Whether it does for a
 /// sideloaded build isn't documented.
 final class CrashReports: NSObject, MXMetricManagerSubscriber, @unchecked Sendable {
@@ -25,18 +25,11 @@ final class CrashReports: NSObject, MXMetricManagerSubscriber, @unchecked Sendab
 
     func start() {
         Self.pruneOtherVersions()
+        // The log of Device tests, which versions before 5.3 kept.
+        try? FileManager.default.removeItem(at: .applicationSupportDirectory.appending(path: "device-tests.log"))
         MXMetricManager.shared.add(self)
         // Reports delivered before this launch subscribed.
         save(MXMetricManager.shared.pastDiagnosticPayloads)
-    }
-
-    private static let clearedKey = "diagnosticsClearedAt"
-
-    /// Deletes every saved report. MetricKit's `pastDiagnosticPayloads` can't be cleared and returns
-    /// the same payloads on later launches, so `save` skips any that ended before this.
-    static func clear() {
-        UserDefaults.standard.set(Date.now, forKey: clearedKey)
-        try? FileManager.default.removeItem(at: directory)
     }
 
     /// Reports from an older build describe code that has since changed, so an update drops them.
@@ -70,8 +63,7 @@ final class CrashReports: NSObject, MXMetricManagerSubscriber, @unchecked Sendab
         guard !payloads.isEmpty else { return }
         try? FileManager.default.createDirectory(at: Self.directory, withIntermediateDirectories: true)
         let stamp = ISO8601DateFormatter()
-        let clearedAt = UserDefaults.standard.object(forKey: Self.clearedKey) as? Date ?? .distantPast
-        for payload in payloads where payload.timeStampEnd > clearedAt {
+        for payload in payloads {
             let kinds = [payload.hangDiagnostics.map { _ in "hang" }, payload.crashDiagnostics.map { _ in "crash" },
                          payload.cpuExceptionDiagnostics.map { _ in "cpu" }, payload.diskWriteExceptionDiagnostics.map { _ in "disk" }]
                 .compactMap { $0 }.joined(separator: "-")
@@ -84,6 +76,8 @@ final class CrashReports: NSObject, MXMetricManagerSubscriber, @unchecked Sendab
             guard Self.version(ofJSON: json) == Self.appVersion else { continue }
             try? json.write(to: url)
         }
+        // The report they are shared in stays a size that can be sent.
+        for url in Self.saved.dropFirst(5) { try? FileManager.default.removeItem(at: url) }
     }
 }
 #else
@@ -91,7 +85,6 @@ final class CrashReports: NSObject, MXMetricManagerSubscriber, @unchecked Sendab
 final class CrashReports: Sendable {
     static let shared = CrashReports()
     static var saved: [URL] { [] }
-    static func clear() {}
     func start() {}
 }
 #endif
