@@ -7,3 +7,6 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - run: swiftc -o "$RUNNER_TEMP/lookups" .github/diagnostics/lookups.swift && "$RUNNER_TEMP/lookups"
+      - run: |
+          for n in example.com google.com github.com microsoft.com; do echo "$n dig: $(dig +short +time=3 TXT $n | wc -l)"; done
+          scutil --dns | grep nameserver | head -4
