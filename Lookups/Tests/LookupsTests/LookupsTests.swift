@@ -274,8 +274,8 @@ private func table(_ txt: [String: [String]] = [:], mx: [String: [(UInt16, Strin
         let reject = await DMARC.read("a.test", ask: table(["_dmarc.a.test": ["v=DMARC1; p=reject"]]))
         let none = await DMARC.read("a.test", ask: table(["_dmarc.a.test": ["v=DMARC1; p=none"]]))
         let route = MailRoute.servers([.init(host: "mx.a.test", preference: 1)])
-        func line(_ route: MailRoute, _ reach: MailReach?, _ spf: SPF?, _ dmarc: DMARC.Reading, _ sending: SendingReading = .notFound, _ policy: MTASTS.Reading = .none) -> Headline {
-            .email("a.test", route: route, reach: reach, sending: sending, spf: spf, dmarc: dmarc, policy: policy)
+        func line(_ route: MailRoute, _ reach: MailReach?, _ spf: SPF?, _ dmarc: DMARC.Reading, _ sending: SendingReading = .notFound, _ policy: MTASTS.Reading = .none, _ bimi: BIMI.Reading = .none) -> Headline {
+            .email("a.test", route: route, reach: reach, sending: sending, spf: spf, dmarc: dmarc, policy: policy, bimi: bimi)
         }
         #expect(line(route, .allAnswer, spf, reject) == Headline(.fine, "Email is set up well", "a.test"))
         #expect(line(route, .noneAnswer, spf, none).level == .bad)
@@ -292,6 +292,8 @@ private func table(_ txt: [String: [String]] = [:], mx: [String: [(UInt16, Strin
         #expect(line(.refused, nil, spf, reject).title == "Takes no email, on purpose")
         #expect(line(route, .allAnswer, nil, reject).level == .unknown)
         #expect(line(route, .some(down: 1), spf, reject).title == "One mail server isn't answering")
+        #expect(line(route, .allAnswer, spf, reject, .notFound, .none, .badRecord("")).title == "The brand logo won't show")
+        #expect(line(route, .allAnswer, spf, reject, .notFound, .none, .declined(record: "", perSender: false)).level == .fine)
     }
 
     @Test func zones() async {
@@ -498,7 +500,7 @@ private func table(_ txt: [String: [String]] = [:], mx: [String: [(UInt16, Strin
         guard case .found(let p) = await read(mail: ["Mail.a.test.", "x.b.test", "b.test", "y.x.b.test", "c.test"]) else { Issue.record("no policy"); return }
         // Section 4.1: a wildcard is one label.
         #expect(p.mode == .enforce && p.missing == ["b.test", "y.x.b.test", "c.test"])
-        let headline = Headline.email("a.test", route: .itself, reach: .allAnswer, sending: .notFound, spf: nil, dmarc: .missing, policy: .found(p))
+        let headline = Headline.email("a.test", route: .itself, reach: .allAnswer, sending: .notFound, spf: nil, dmarc: .missing, policy: .found(p), bimi: .none)
         #expect(headline.level == .bad && headline.title == "Some senders can't deliver")
     }
 

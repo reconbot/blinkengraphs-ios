@@ -490,6 +490,7 @@ struct EmailView: View {
                     receiving(e)
                     encryption(e)
                     policy(e)
+                    logo(e)
                 }
             }
             .task(id: host) { if live { await store.loadEmail(host) } }
@@ -524,8 +525,8 @@ struct EmailView: View {
     }
 
     private var headline: Headline? {
-        guard let e = store.email, let route = e.route, e.receiving != nil, let sending = e.sending, let spf = e.spf, let dmarc = e.dmarc, let policy = e.policy else { return nil }
-        return .email(e.domain, route: route, reach: e.reach, sending: sending, spf: spf.value, dmarc: dmarc, policy: policy)
+        guard let e = store.email, let route = e.route, e.receiving != nil, let sending = e.sending, let spf = e.spf, let dmarc = e.dmarc, let policy = e.policy, let bimi = e.bimi else { return nil }
+        return .email(e.domain, route: route, reach: e.reach, sending: sending, spf: spf.value, dmarc: dmarc, policy: policy, bimi: bimi)
     }
 
     private func sending(_ e: LookupStore.Email) -> some View {
@@ -696,6 +697,63 @@ struct EmailView: View {
                     Task { await store.find(selector: typed) }
                 }
                 .padding(.leading, 30)
+        }
+    }
+
+    /// The logo inboxes may show beside the domain's mail. Optional, so its absence isn't a warning.
+    private func logo(_ e: LookupStore.Email) -> some View {
+        Card(title: "Brand logo", accent: palette.color("color.section.upload")) {
+            Text("BIMI").font(.caption).foregroundStyle(palette.textWeak)
+        } content: {
+            VStack(alignment: .leading, spacing: 12) {
+                switch e.bimi {
+                case nil: CheckRow(level: .unknown, name: "Record", detail: "Looking up…")
+                case .unanswered?: CheckRow(level: .unknown, name: "Record", detail: "The lookup went unanswered")
+                case BIMI.Reading.none?: CheckRow(level: .unknown, name: "Record", detail: "Not set up, so inboxes show no logo of the domain's choosing")
+                case .several(let at)?: CheckRow(level: .warn, name: "Record", detail: "\(at) has more than one, so inboxes use none")
+                case .declined(let record, let perSender)?:
+                    CheckRow(level: .fine, name: "Record", detail: perSender ? "The domain asks for a logo only on mail from some of its addresses" : "The domain asks for no logo")
+                    raw(record)
+                case .badRecord(let record)?:
+                    CheckRow(level: .warn, name: "Record", detail: "It isn't valid, so inboxes ignore it")
+                    raw(record)
+                case .found(let b)?:
+                    CheckRow(level: b.gap == nil ? .fine : .warn, name: "Record",
+                             detail: b.gap == nil ? "Asks inboxes to show a logo" : "\(b.blocker ?? ""), so inboxes won't show the logo")
+                    raw(b.record)
+                    picture(b.logo)
+                    certificate(b)
+                }
+            }
+        }
+    }
+
+    @ViewBuilder private func picture(_ logo: BIMI.Logo) -> some View {
+        switch logo {
+        case .failed(let why): CheckRow(level: .warn, name: "Logo", detail: "It \(why.explained)")
+        case .read(let l):
+            CheckRow(level: l.problems.isEmpty ? .fine : .warn, name: "Logo",
+                     detail: l.problems.isEmpty ? "In the form inboxes accept, \(l.size.formatted(.byteCount(style: .file)))"
+                         : l.problems.map { $0.explained + "." }.joined(separator: "\n"))
+        }
+    }
+
+    @ViewBuilder private func certificate(_ b: BIMI) -> some View {
+        switch b.evidence {
+        case .none: CheckRow(level: .unknown, name: "Certificate", detail: "None. Some inboxes, Gmail and Apple Mail among them, show only logos that have one")
+        case .failed(let why): CheckRow(level: .warn, name: "Certificate", detail: "It \(why.explained)")
+        case .read(let c, let faults, let revocation):
+            CheckRow(level: faults.isEmpty ? .fine : .warn, name: c.kind == .verified ? "Verified Mark Certificate" : "Common Mark Certificate",
+                     detail: faults.isEmpty ? "Signed by a known issuer, for this domain and this logo\(revocation == .clear ? ", and not revoked" : "")"
+                         : faults.map { $0.explained(b.from) + "." }.joined(separator: "\n"))
+            VStack(alignment: .leading, spacing: 6) {
+                if let o = c.organization { FactRow(name: "For", values: [o]) }
+                if let m = c.mark { FactRow(name: "Mark", values: [m]) }
+                if let i = c.issuer { FactRow(name: "Issued by", values: [i]) }
+                FactRow(name: "Expires", values: [day(c.expires)])
+                if revocation == .unknown, !faults.contains(.untrusted) { note("Whether it was revoked couldn't be checked.") }
+            }
+            .padding(.leading, 30)
         }
     }
 

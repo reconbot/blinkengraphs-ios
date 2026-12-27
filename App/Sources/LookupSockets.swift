@@ -1,5 +1,6 @@
 #if os(iOS)
 import BlinkengraphsNet
+import Compression
 import dnssd
 import Foundation
 import Lookups
@@ -161,6 +162,8 @@ enum LookupSockets {
     private static let session: URLSession = {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.timeoutIntervalForRequest = 8
+        // A server that sends a little at a time would otherwise never run out of time.
+        configuration.timeoutIntervalForResource = 15
         return URLSession(configuration: configuration)
     }()
 
@@ -286,6 +289,112 @@ enum LookupSockets {
         } catch {
             return .failed(.unreachable)
         }
+    }
+
+    // MARK: Brand logo
+
+    static let bimi = BIMI.Tools(fetch: file, revocationList: revocationList, unzip: unzip, holds: holds, signed: signed)
+
+    private static let fileLimit = 1 << 20
+
+    @Sendable private static func file(_ url: String) async -> BIMI.Tools.File {
+        guard let url = URL(string: url) else { return .failed(.invalid) }
+        do {
+            let (bytes, response) = try await session.bytes(from: url)
+            let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+            guard status == 200 else { return .failed(.status(status)) }
+            var data = Data()
+            for try await byte in bytes {
+                guard data.count < fileLimit else { return .failed(.invalid) }
+                data.append(byte)
+            }
+            return .data(data)
+        } catch let error as URLError where certificateErrors.contains(error.code) {
+            return .failed(.badCertificate)
+        } catch {
+            return .failed(.unreachable)
+        }
+    }
+
+    /// Issuers publish these over plain HTTP, since the list is signed. App Transport Security keeps
+    /// `URLSession` off that, so the request is written here; HTTP/1.0 gets an answer with no chunks.
+    @Sendable private static func revocationList(_ address: String) async -> Data? {
+        guard let url = URLComponents(string: address), let host = url.host, !url.percentEncodedPath.isEmpty else { return nil }
+        if url.scheme?.lowercased() == "https" { if case .data(let d) = await file(address) { return d } else { return nil } }
+        let port = url.port.flatMap(UInt16.init(exactly:)).flatMap(NWEndpoint.Port.init) ?? .http
+        let connection = NWConnection(host: NWEndpoint.Host(host), port: port, using: .tcp)
+        let queue = DispatchQueue(label: "blinkengraphs.revocation")
+        defer { connection.cancel() }
+        let path = url.percentEncodedPath + (url.percentEncodedQuery.map { "?\($0)" } ?? "")
+        let reply: Data? = await withCheckedContinuation { continuation in
+            let once = Once<Data?> { continuation.resume(returning: $0) }
+            @Sendable func read(_ sofar: Data) {
+                connection.receive(minimumIncompleteLength: 1, maximumLength: 65_536) { data, _, ended, error in
+                    let all = sofar + (data ?? Data())
+                    if ended { return once.resume(all) }
+                    error != nil || all.count > fileLimit ? once.resume(nil) : read(all)
+                }
+            }
+            connection.stateUpdateHandler = { state in
+                switch state {
+                case .ready:
+                    connection.send(content: Data("GET \(path) HTTP/1.0\r\nHost: \(host)\r\nAccept: */*\r\n\r\n".utf8), completion: .contentProcessed { _ in })
+                    read(Data())
+                case .failed, .cancelled: once.resume(nil)
+                default: break
+                }
+            }
+            connection.start(queue: queue)
+            queue.asyncAfter(deadline: .now() + 5) { once.resume(nil) }
+        }
+        guard let reply, let end = reply.range(of: Data("\r\n\r\n".utf8)),
+              String(decoding: reply[..<end.lowerBound], as: UTF8.self).split(separator: " ").dropFirst().first == "200" else { return nil }
+        return Data(reply[end.upperBound...])
+    }
+
+    /// Up to `fileLimit`, so a small file can't fill the memory.
+    @Sendable private static func unzip(_ data: Data) -> Data? {
+        let bytes = [UInt8](data)
+        // The header (RFC 1952 section 2.3), then what its flags add.
+        guard bytes.count > 18, bytes[0] == 0x1F, bytes[1] == 0x8B, bytes[2] == 8 else { return nil }
+        var at = 10
+        if bytes[3] & 4 != 0 { at += 2 + Int(bytes[10]) + Int(bytes[11]) << 8 }
+        for flag: UInt8 in [8, 16] where bytes[3] & flag != 0 {
+            guard at < bytes.count, let end = bytes[at...].firstIndex(of: 0) else { return nil }
+            at = end + 1
+        }
+        if bytes[3] & 2 != 0 { at += 2 }
+        guard at < bytes.count - 8 else { return nil }
+        var out = [UInt8](repeating: 0, count: fileLimit)
+        let count = bytes[at...].withUnsafeBufferPointer {
+            compression_decode_buffer(&out, out.count, $0.baseAddress!, $0.count - 8, nil, COMPRESSION_ZLIB)
+        }
+        return count > 0 && count < fileLimit ? Data(out[..<count]) : nil
+    }
+
+    @Sendable private static func holds(_ chain: [Data], on date: Date) -> Bool {
+        let chain = chain.compactMap { SecCertificateCreateWithData(nil, $0 as CFData) }
+        var trust: SecTrust?
+        SecTrustCreateWithCertificates(chain as CFArray, SecPolicyCreateBasicX509(), &trust)
+        guard let trust, !chain.isEmpty else { return false }
+        // Only these roots: a certificate from a web server's issuer says nothing about a logo.
+        SecTrustSetAnchorCertificates(trust, MarkCertificate.roots.compactMap { SecCertificateCreateWithData(nil, $0 as CFData) } as CFArray)
+        SecTrustSetVerifyDate(trust, date as CFDate)
+        SecTrustSetNetworkFetchAllowed(trust, false)
+        return SecTrustEvaluateWithError(trust, nil)
+    }
+
+    @Sendable private static func signed(_ issuer: Data, _ item: Signed) -> Bool {
+        guard let certificate = SecCertificateCreateWithData(nil, issuer as CFData), let key = SecCertificateCopyKey(certificate) else { return false }
+        let algorithm: SecKeyAlgorithm = switch item.algorithm {
+        case .rsa256: .rsaSignatureMessagePKCS1v15SHA256
+        case .rsa384: .rsaSignatureMessagePKCS1v15SHA384
+        case .rsa512: .rsaSignatureMessagePKCS1v15SHA512
+        case .ecdsa256: .ecdsaSignatureMessageX962SHA256
+        case .ecdsa384: .ecdsaSignatureMessageX962SHA384
+        case .ecdsa512: .ecdsaSignatureMessageX962SHA512
+        }
+        return SecKeyVerifySignature(key, algorithm, item.body as CFData, item.signature as CFData, nil)
     }
 
     // MARK: Mail servers

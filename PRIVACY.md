@@ -31,6 +31,7 @@ When you open Domain or Email, the app looks up the domain of the host you typed
 - The domain's mail servers, and the server its people send mail through, get a connection that ends before any password or message. For a domain that uses Microsoft's or Google's mail, that server is Microsoft's or Google's.
 - The host's web server gets a connection that ends once it has shown its certificate.
 - If the domain publishes a mail encryption policy, the policy file is fetched from mta-sts. followed by the domain.
+- If the domain publishes a brand logo for its mail (BIMI), the logo and its certificate are fetched from where the domain says they are, and the list of revoked certificates from the company that issued it.
 - If none of the mail servers answers, a Cloudflare mail server (route1.mx.cloudflare.net) is tried, to tell whether your network blocks mail.
 
 When you press Find services in the Services view on iPhone and iPad, the app tries about 40 common ports on the host you typed and asks what answers to identify itself. It sends no name or password. The host's owner can see the attempts and the IP address they came from.
