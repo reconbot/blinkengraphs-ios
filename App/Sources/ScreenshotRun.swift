@@ -285,6 +285,8 @@ struct ShotView: View {
             .environment(\.hopReadingPreview, run.current?.hopsRead)
             .environment(\.verdictStepsPreview, run.current?.steps ?? false)
             .environment(\.chartAnchorPreview, run.current?.chartAnchor)
+            // Scrolled through a page at a time, it starts as a new screen, or it kept drawing the top.
+            .id(run.current?.pages == nil ? "" : run.current?.name)
         case .settings: SettingsView(dashboard: run.dashboard)
         case .typing(let text): DashboardView(dashboard: run.dashboard, anchorBottom: false, draft: text).id(text)
         case .checks: DashboardView(dashboard: run.dashboard, anchorBottom: false, scrolled: 0.42)

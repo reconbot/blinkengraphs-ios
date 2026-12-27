@@ -83,7 +83,9 @@ public struct BuiltWith: Equatable, Sendable {
             let words = text.prefix(60).split(separator: " ")
             let name = words.prefix { !$0.contains(where: \.isNumber) }
             guard !name.isEmpty else { return nil }
-            return Tool(name.joined(separator: " "), words.dropFirst(name.count).first.flatMap { version($0) }, .site, evidence)
+            let shown = name.joined(separator: " ").tidy.printable(60)
+            guard !shown.isEmpty else { return nil }
+            return Tool(shown, words.dropFirst(name.count).first.flatMap { version($0) }, .site, evidence)
         }
     }
 

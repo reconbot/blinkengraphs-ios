@@ -440,7 +440,7 @@ private struct BuiltWithCard: View {
 
     var body: some View {
         Card(title: "Built with", accent: palette.color("color.section.upload")) {
-            if case .read(_, let last)? = reading, last != host { Text(last).font(.caption).foregroundStyle(palette.textWeak) }
+            if case .read(_, let last)? = reading, last != host { Text(last).font(.caption).foregroundStyle(palette.textWeak).lineLimit(1).truncationMode(.middle) }
         } content: {
             VStack(alignment: .leading, spacing: 10) {
                 switch reading {

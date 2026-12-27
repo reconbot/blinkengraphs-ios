@@ -129,8 +129,8 @@ struct ServicesView: View {
             Text(verbatim: "\(s.port)").font(.subheadline).monospacedDigit().foregroundStyle(palette.textWeak)
                 .frame(minWidth: 48, alignment: .trailing)
             VStack(alignment: .leading, spacing: 2) {
-                Text(s.name).font(.subheadline.weight(.medium)).foregroundStyle(s.identified ? palette.text : palette.textWeak)
-                ForEach(s.details, id: \.self) { Text($0).font(.caption).foregroundStyle(palette.textWeak) }
+                Text(s.name).font(.subheadline.weight(.medium)).foregroundStyle(s.identified ? palette.text : palette.textWeak).lineLimit(3)
+                ForEach(s.details, id: \.self) { Text($0).font(.caption).foregroundStyle(palette.textWeak).lineLimit(4) }
                 if let warning = s.warning { Text(warning).font(.caption).foregroundStyle(palette.severity(.warn)) }
             }
             .textSelection(.enabled)
