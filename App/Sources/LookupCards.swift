@@ -60,16 +60,19 @@ struct CheckRow: View {
     let name: String
     let detail: String
     var value = ""
+    /// What a tap copies: a server's name, or the finding where it holds values. Nil for a plain verdict.
+    var copies: String?
     @Environment(\.palette) private var palette
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 10) {
             Image(systemName: level.symbol).foregroundStyle(level.color(palette)).font(.subheadline).frame(width: 20)
-            VStack(alignment: .leading, spacing: 2) {
+            let words = VStack(alignment: .leading, spacing: 2) {
                 Text(name.printable(300)).font(.subheadline.weight(.medium)).foregroundStyle(palette.text)
                 Text(detail.printable(1500)).font(.caption).foregroundStyle(palette.textWeak)
             }
             .fixedSize(horizontal: false, vertical: true)
+            if let copies { Copies(text: copies.printable(1500)) { words }.font(.subheadline).foregroundStyle(palette.text) } else { words }
             Spacer(minLength: 0)
             Text(value).font(.subheadline).monospacedDigit().foregroundStyle(palette.text).lineLimit(1).fixedSize()
         }
@@ -80,10 +83,12 @@ struct CheckRow: View {
 /// Rows drawn of one list. Each is laid out whether or not it is on screen, and a domain can have thousands.
 private let mostRows = 24
 
-/// A name and its value, or several under one name. Long presses copy the text.
+/// A name and its value, or several under one name. A tap copies a value.
 struct FactRow: View {
     let name: String
     let values: [String]
+    /// False where they only say that there are none.
+    var copies = true
     @Environment(\.palette) private var palette
 
     var body: some View {
@@ -91,10 +96,12 @@ struct FactRow: View {
             Text(name).font(.subheadline).foregroundStyle(palette.textWeak).frame(width: 92, alignment: .leading)
             VStack(alignment: .leading, spacing: 3) {
                 ForEach(Array(values.prefix(mostRows).enumerated()), id: \.offset) { _, v in
-                    Text(v.printable(1500)).font(.subheadline).foregroundStyle(palette.text).textSelection(.enabled)
+                    let shown = v.printable(1500), text = Text(shown)
+                    if copies { Copies(text: shown) { text } } else { text }
                 }
                 More(count: values.count)
             }
+            .font(.subheadline).foregroundStyle(palette.text)
             .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
         }
@@ -169,8 +176,8 @@ struct ForwardCard: View {
                     if forward.chain.count > 1 {
                         VStack(alignment: .leading, spacing: 2) {
                             Text("\(forward.chain[0]) is an alias of").font(.caption).foregroundStyle(palette.textWeak)
-                            ForEach(forward.chain.dropFirst(), id: \.self) {
-                                Text($0).font(.subheadline).foregroundStyle(palette.text).textSelection(.enabled)
+                            ForEach(forward.chain.dropFirst(), id: \.self) { alias in
+                                Copies(text: alias) { Text(alias) }.font(.subheadline).foregroundStyle(palette.text)
                             }
                         }
                     }
@@ -182,7 +189,7 @@ struct ForwardCard: View {
                     }
                     if case .found(let owner)? = found.owner {
                         Text(addresses.count > 1 ? "\(addresses[0]) is run by \(owner.name)" : "Run by \(owner.name)")
-                            .font(.caption).foregroundStyle(palette.textWeak).textSelection(.enabled)
+                            .font(.caption).foregroundStyle(palette.textWeak)
                     }
                 }
             } else {
@@ -196,8 +203,12 @@ struct ForwardCard: View {
     private func row(_ address: String, names: [String: String], choices: Int) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             VStack(alignment: .leading, spacing: 1) {
-                Text(address).font(.subheadline.weight(.medium)).monospacedDigit().foregroundStyle(palette.text).textSelection(.enabled)
-                Text(names[address].map { $0.isEmpty ? "No reverse name" : $0 } ?? "…").font(.caption).foregroundStyle(palette.textWeak)
+                CopyableAddress(address: address, font: .subheadline.weight(.medium).monospacedDigit(), color: palette.text)
+                if let name = names[address], !name.isEmpty {
+                    CopyableAddress(address: name, font: .caption, color: palette.textWeak)
+                } else {
+                    Text(names[address] == nil ? "…" : "No reverse name").font(.caption).foregroundStyle(palette.textWeak)
+                }
             }
             .lineLimit(1).truncationMode(.middle)
             Spacer(minLength: 0)
@@ -295,7 +306,7 @@ private struct PlaceView: View {
                             if let c = o.country { FactRow(name: "Country", values: [Locale.current.localizedString(forRegionCode: c) ?? c]) }
                             FactRow(name: "Addresses", values: ["\(o.first) to \(o.last)"])
                         }
-                        if let name = place?.reverse { FactRow(name: "Reverse name", values: [name.isEmpty ? "None" : name]) }
+                        if let name = place?.reverse { FactRow(name: "Reverse name", values: [name.isEmpty ? "None" : name], copies: !name.isEmpty) }
                     }
                 }
             }
@@ -326,6 +337,7 @@ private struct WhoCard: View {
                 dns
                 mail
                 registrar
+                verified
             }
         }
     }
@@ -393,6 +405,14 @@ private struct WhoCard: View {
         }
     }
 
+    /// Left out where there are none; the TXT card says what became of the lookup.
+    @ViewBuilder private var verified: some View {
+        let services = VerifiedServices.read(domain.texts?.texts ?? [])
+        if !services.isEmpty {
+            row("Verified with", services.joined(separator: ", "), "Its TXT records prove control of the domain to these. Some may no longer be used.")
+        }
+    }
+
     private func row(_ name: String, _ p: Party) -> some View { row(name, p.sure ? p.name : "Probably \(p.name)", p.evidence) }
 
     private func row(_ name: String, _ value: String?, _ evidence: String? = nil) -> some View { EvidenceRow(name: name, value: value, evidence: evidence) }
@@ -404,23 +424,28 @@ private struct EvidenceRow: View {
     /// Nil while asking.
     let value: String?
     var evidence: String?
-    /// Selectable text can take the taps meant for a button around it.
-    var selectable = true
+    /// False inside a button of its own.
+    var copies = true
     @Environment(\.palette) private var palette
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 10) {
             Text(name).font(.subheadline).foregroundStyle(palette.textWeak).frame(width: 92, alignment: .leading)
             VStack(alignment: .leading, spacing: 2) {
-                let text = Text((value ?? "Looking up…").printable(300)).font(.subheadline.weight(value == nil ? .regular : .medium))
+                line(value ?? "Looking up…", copies: copies && value != nil)
+                    .font(.subheadline.weight(value == nil ? .regular : .medium))
                     .foregroundStyle(value == nil ? palette.textWeak : palette.text)
-                if selectable { text.textSelection(.enabled) } else { text }
-                if let evidence { Text(evidence.printable(600)).font(.caption).foregroundStyle(palette.textWeak) }
+                if let evidence { line(evidence, copies: copies).font(.caption).foregroundStyle(palette.textWeak) }
             }
             .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
         }
         .accessibilityElement(children: .combine)
+    }
+
+    @ViewBuilder private func line(_ text: String, copies: Bool) -> some View {
+        let shown = text.printable(600)
+        if copies { Copies(text: shown) { Text(shown) } } else { Text(shown) }
     }
 }
 
@@ -460,7 +485,7 @@ private struct BuiltWithCard: View {
         // A page can have dozens of these.
         if [.plugin, .library, .service].contains(kind), tools.count > 1, !preview, !open.contains(kind) {
             Button { open.insert(kind) } label: {
-                EvidenceRow(name: title(kind), value: tools.map(shown).joined(separator: ", "), evidence: "Tap for what says so", selectable: false)
+                EvidenceRow(name: title(kind), value: tools.map(shown).joined(separator: ", "), evidence: "Tap for what says so", copies: false)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -514,7 +539,7 @@ struct DomainView: View {
                         spread(d.spread)
                         if host != zone { records(d.own, title: "Records of \(host)") }
                         records(d.records, title: host == zone ? "Records" : "Records of \(zone)")
-                        texts(d.texts)
+                        TextsCard(answer: d.texts)
                     }
                 }
             }
@@ -562,7 +587,8 @@ struct DomainView: View {
                     if case .found(let r)? = d.registration, let m = RegistryMismatch(registry: r.nameServers, domain: servers.map(\.host)) {
                         let parts = [m.onlyRegistry.isEmpty ? nil : "Only in the registration: \(m.onlyRegistry.listed())",
                                      m.onlyDomain.isEmpty ? nil : "Only in the NS records: \(m.onlyDomain.listed())"]
-                        CheckRow(level: .warn, name: "The registration doesn't match", detail: parts.compactMap { $0 }.joined(separator: ". "))
+                        CheckRow(level: .warn, name: "The registration doesn't match", detail: parts.compactMap { $0 }.joined(separator: ". "),
+                                 copies: parts.compactMap { $0 }.joined(separator: ". "))
                     }
                 } else {
                     Waiting()
@@ -591,7 +617,8 @@ struct DomainView: View {
                         switch r.outcome {
                         case .same: CheckRow(level: .fine, name: r.resolver.name, detail: "Same as the name servers")
                         case .unanswered: CheckRow(level: .unknown, name: r.resolver.name, detail: "No answer")
-                        case .different(let d): CheckRow(level: .unknown, name: r.resolver.name, detail: d.map(difference).joined(separator: "\n"))
+                        case .different(let d): CheckRow(level: .unknown, name: r.resolver.name, detail: d.map(difference).joined(separator: "\n"),
+                                                              copies: d.map(difference).joined(separator: "\n"))
                         }
                     }
                     if readings.contains(where: { if case .different = $0.outcome { true } else { false } }) {
@@ -613,10 +640,10 @@ struct DomainView: View {
 
     private func server(_ s: NameServerReading) -> some View {
         switch s.outcome {
-        case .answered(let ms, let serial): CheckRow(level: .fine, name: s.host, detail: "Version \(serial)", value: figure(ms))
-        case .lame(let ms): CheckRow(level: .unknown, name: s.host, detail: "Answers, but not for this domain", value: figure(ms))
-        case .silent: CheckRow(level: .unknown, name: s.host, detail: "No answer")
-        case .noAddress: CheckRow(level: .unknown, name: s.host, detail: "This name has no address")
+        case .answered(let ms, let serial): CheckRow(level: .fine, name: s.host, detail: "Version \(serial)", value: figure(ms), copies: s.host)
+        case .lame(let ms): CheckRow(level: .unknown, name: s.host, detail: "Answers, but not for this domain", value: figure(ms), copies: s.host)
+        case .silent: CheckRow(level: .unknown, name: s.host, detail: "No answer", copies: s.host)
+        case .noAddress: CheckRow(level: .unknown, name: s.host, detail: "This name has no address", copies: s.host)
         }
     }
 
@@ -625,7 +652,7 @@ struct DomainView: View {
             VStack(alignment: .leading, spacing: 8) {
                 if let rows {
                     ForEach(rows, id: \.type) { row in
-                        FactRow(name: "\(row.type)".uppercased(), values: values(row.answer, row.type))
+                        FactRow(name: "\(row.type)".uppercased(), values: values(row.answer, row.type), copies: !row.answer.records.isEmpty)
                     }
                 } else {
                     Waiting()
@@ -642,28 +669,80 @@ struct DomainView: View {
             r.filter { $0.type == type }.map(\.value.shown)
         }
     }
+}
 
-    /// Every TXT record, whole.
-    private func texts(_ answer: DNSAnswer?) -> some View {
-        let texts = answer.map { values($0, .txt) }
-        return Card(title: "TXT records", accent: palette.color("color.section.upload")) {
-            if case .records(let r)? = answer { Text("\(r.count { $0.type == .txt })").font(.caption).foregroundStyle(palette.textWeak) }
+/// Every TXT record, whole, a row each. A tap copies one, and a button all of them.
+private struct TextsCard: View {
+    let answer: DNSAnswer?
+    /// Few domains have more, and each row is laid out whether or not it is on screen.
+    private static let step = 100
+    @State private var most = TextsCard.step
+    @Environment(\.palette) private var palette
+
+    var body: some View {
+        let records = answer?.records.filter { $0.type == .txt }.map(\.value.shown) ?? []
+        Card(title: "TXT records", accent: palette.color("color.section.upload")) {
+            if !records.isEmpty {
+                Text("\(records.count)").font(.caption).monospacedDigit().foregroundStyle(palette.textWeak)
+                Copies(text: records.joined(separator: "\n")) {
+                    // Room for a finger without a taller card.
+                    Text("Copy all").padding(.leading, 6).padding(.vertical, 8)
+                }
+                .font(.caption.weight(.semibold)).foregroundStyle(palette.text)
+                .padding(.vertical, -8)
+            }
         } content: {
             VStack(alignment: .leading, spacing: 10) {
-                if let texts {
-                    ForEach(Array(texts.prefix(mostRows).enumerated()), id: \.offset) { i, text in
+                switch answer {
+                case nil: Waiting()
+                case DNSAnswer.none?: Waiting(text: "None")
+                case .failed?: Waiting(text: "No answer")
+                case .records?:
+                    ForEach(Array(records.prefix(most).enumerated()), id: \.offset) { i, record in
                         if i > 0 { Divider().overlay(palette.cardEdge) }
-                        Text(text).font(.system(.footnote, design: .monospaced)).foregroundStyle(palette.text)
-                            .textSelection(.enabled)
-                            .fixedSize(horizontal: false, vertical: true)
+                        row(record)
                     }
-                    More(count: texts.count)
-                } else {
-                    Waiting()
+                    if records.count > most {
+                        Button("Show \(min(Self.step, records.count - most)) more") { most += Self.step }
+                            .font(.subheadline.weight(.semibold)).buttonStyle(.plain).foregroundStyle(palette.text)
+                    }
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
+    }
+
+    private func row(_ record: String) -> some View {
+        Copies(text: record) {
+            HStack(alignment: .firstTextBaseline, spacing: 10) {
+                VStack(alignment: .leading, spacing: 2) {
+                    if let name = VerifiedServices.name(record) ?? (record.lowercased().hasPrefix("v=spf1") ? "SPF" : nil) {
+                        Text(name).font(.subheadline.weight(.medium)).foregroundStyle(palette.text)
+                    }
+                    RecordText(record: record, font: .footnote, color: palette.textWeak)
+                }
+                Spacer(minLength: 0)
+                Image(systemName: "doc.on.doc").font(.caption).foregroundStyle(palette.textWeak).accessibilityHidden(true)
+            }
+        }
+        .font(.subheadline).foregroundStyle(palette.text)
+    }
+}
+
+/// A DNS record as it is. SwiftUI hyphenates a word too long for a line, and that hyphen reads as part of a token,
+/// so long words get invisible places to break instead.
+private struct RecordText: View {
+    let record: String
+    let font: Font
+    let color: Color
+
+    var body: some View {
+        Text(record.split(separator: " ", omittingEmptySubsequences: false).map { word in
+            word.count > 30 ? word.map(String.init).joined(separator: "\u{200B}") : String(word)
+        }.joined(separator: " "))
+            .font(font.monospaced()).foregroundStyle(color)
+            .fixedSize(horizontal: false, vertical: true)
+            .accessibilityLabel(record)
     }
 }
 
@@ -710,10 +789,10 @@ struct EmailView: View {
         switch mail?.reading {
         case nil: Waiting(text: "Connecting…")
         case .greeted(let ms, let encrypts)?:
-            CheckRow(level: encrypts ? .fine : .warn, name: target.host, detail: encrypts ? "Takes mail, encrypts" : "Takes mail, doesn't encrypt", value: figure(ms))
-        case .turnedAway(let ms)?: CheckRow(level: .fine, name: target.host, detail: "Answers, but turns this network away", value: figure(ms))
-        case .noAddress?: CheckRow(level: .unknown, name: target.host, detail: "This name has no address")
-        case .refused?: CheckRow(level: .unknown, name: target.host, detail: "Doesn't run a mail server")
+            CheckRow(level: encrypts ? .fine : .warn, name: target.host, detail: encrypts ? "Takes mail, encrypts" : "Takes mail, doesn't encrypt", value: figure(ms), copies: target.host)
+        case .turnedAway(let ms)?: CheckRow(level: .fine, name: target.host, detail: "Answers, but turns this network away", value: figure(ms), copies: target.host)
+        case .noAddress?: CheckRow(level: .unknown, name: target.host, detail: "This name has no address", copies: target.host)
+        case .refused?: CheckRow(level: .unknown, name: target.host, detail: "Doesn't run a mail server", copies: target.host)
         case .silent?:
             CheckRow(level: .unknown, name: target.host, detail: mail?.blocked == true
                 ? "Couldn't be tested: this network blocks port 25, as most home and cellular networks do" : "No mail server answers here")
@@ -731,10 +810,10 @@ struct EmailView: View {
         } content: {
             switch e.sending {
             case nil: Waiting(text: "Connecting…")
-            case .secure(let s, let ms)?: CheckRow(level: .fine, name: s.host, detail: "\(port(s)), certificate trusted", value: figure(ms))
-            case .badCertificate(let s)?: CheckRow(level: .warn, name: s.host, detail: "\(port(s)), certificate not trusted")
-            case .noTLS(let s)?: CheckRow(level: .warn, name: s.host, detail: "Port \(s.port) doesn't offer TLS")
-            case .silent(let s)?: CheckRow(level: .warn, name: s.host, detail: "No answer on port \(s.port)")
+            case .secure(let s, let ms)?: CheckRow(level: .fine, name: s.host, detail: "\(port(s)), certificate trusted", value: figure(ms), copies: s.host)
+            case .badCertificate(let s)?: CheckRow(level: .warn, name: s.host, detail: "\(port(s)), certificate not trusted", copies: s.host)
+            case .noTLS(let s)?: CheckRow(level: .warn, name: s.host, detail: "Port \(s.port) doesn't offer TLS", copies: s.host)
+            case .silent(let s)?: CheckRow(level: .warn, name: s.host, detail: "No answer on port \(s.port)", copies: s.host)
             case .notFound?:
                 CheckRow(level: .unknown, name: "Not found", detail: "The domain doesn't publish its sending server, and the usual names didn't answer on ports 465 and 587.")
             case SendingReading.none?: CheckRow(level: .unknown, name: "None", detail: "The domain says it has no sending server.")
@@ -775,11 +854,11 @@ struct EmailView: View {
         let first = "Priority \(r.server.preference)"
         return switch r.reading {
         case .greeted(let ms, let encrypts):
-            CheckRow(level: encrypts ? .fine : .warn, name: r.server.host, detail: "\(first), \(encrypts ? "encrypts" : "doesn't encrypt")", value: figure(ms))
-        case .turnedAway(let ms): CheckRow(level: .fine, name: r.server.host, detail: "\(first), answers but turns this network away", value: figure(ms))
-        case .noAddress: CheckRow(level: .bad, name: r.server.host, detail: "\(first), this name has no address")
+            CheckRow(level: encrypts ? .fine : .warn, name: r.server.host, detail: "\(first), \(encrypts ? "encrypts" : "doesn't encrypt")", value: figure(ms), copies: r.server.host)
+        case .turnedAway(let ms): CheckRow(level: .fine, name: r.server.host, detail: "\(first), answers but turns this network away", value: figure(ms), copies: r.server.host)
+        case .noAddress: CheckRow(level: .bad, name: r.server.host, detail: "\(first), this name has no address", copies: r.server.host)
         case .refused, .silent:
-            CheckRow(level: blocked ? .unknown : .bad, name: r.server.host, detail: "\(first), \(blocked ? "couldn't be tested" : "no answer")")
+            CheckRow(level: blocked ? .unknown : .bad, name: r.server.host, detail: "\(first), \(blocked ? "couldn't be tested" : "no answer")", copies: r.server.host)
         }
     }
 
@@ -814,7 +893,7 @@ struct EmailView: View {
                 case .unanswered?: CheckRow(level: .unknown, name: "TLS reports", detail: "The lookup went unanswered")
                 case TLSReports.none?: CheckRow(level: .unknown, name: "TLS reports", detail: "Not set up, so nobody hears of failed encryption")
                 case .badRecord?: CheckRow(level: .warn, name: "TLS reports", detail: "The DNS record isn't valid, so senders ignore it")
-                case .found(let to)?: CheckRow(level: .fine, name: "TLS reports", detail: "Sent to \(to.listed())")
+                case .found(let to)?: CheckRow(level: .fine, name: "TLS reports", detail: "Sent to \(to.listed())", copies: to.joined(separator: ", "))
                 }
             }
         }
@@ -955,9 +1034,9 @@ struct EmailView: View {
     }
 
     private func raw(_ record: String) -> some View {
-        Text(record.printable(4096, lines: 1)).font(.system(.caption2, design: .monospaced)).foregroundStyle(palette.textWeak)
-            .textSelection(.enabled)
-            .fixedSize(horizontal: false, vertical: true)
+        let shown = record.printable(4096, lines: 1)
+        return Copies(text: shown) { RecordText(record: shown, font: .caption2, color: palette.textWeak) }
+            .font(.caption2).foregroundStyle(palette.textWeak)
             .padding(.leading, 30)
     }
 }

@@ -253,37 +253,50 @@ func percent(_ loss: Double) -> String { "\(Int((loss * 100).rounded()))%" }
 #Preview("Offline") { DashboardView(dashboard: Demo.offline.dashboard()) }
 #endif
 
-/// An address a tap copies, confirmed in place for a moment.
+/// An address a tap copies, on one line.
 struct CopyableAddress: View {
     let address: String
     var prefix = ""
     var font: Font = .callout
     let color: Color
+
+    var body: some View {
+        let text = Text(prefix + address).lineLimit(1).minimumScaleFactor(0.7)
+        #if os(tvOS)
+        // No pasteboard on tvOS.
+        text.font(font).foregroundStyle(color)
+        #else
+        Copies(text: address) { text }
+            .font(font).foregroundStyle(color)
+            .accessibilityLabel(prefix + address)
+        #endif
+    }
+}
+
+#if os(iOS)
+/// Something a tap copies, confirmed in place for a moment.
+struct Copies<Label: View>: View {
+    let text: String
+    @ViewBuilder let label: Label
     @State private var copied = false
 
     var body: some View {
-        #if os(tvOS)
-        // No pasteboard on tvOS.
-        Text(prefix + address).font(font).foregroundStyle(color).lineLimit(1).minimumScaleFactor(0.7)
-        #else
         Button {
-            UIPasteboard.general.string = address
+            UIPasteboard.general.string = text
             copied = true
             Task {
                 try? await Task.sleep(for: .seconds(1.5))
                 copied = false
             }
         } label: {
-            // Over the address rather than in its place: a long one is shrunk to fit, so the word
-            // alone was taller and the card grew while it showed.
-            Text(prefix + address).lineLimit(1).minimumScaleFactor(0.7).opacity(copied ? 0 : 1)
-                .overlay(alignment: .leading) { if copied { Text("Copied").lineLimit(1).fixedSize() } }
-                .font(font).foregroundStyle(color)
+            // Over the label rather than in its place, so nothing around it moves.
+            label.opacity(copied ? 0 : 1)
+                .overlay(alignment: .topLeading) { if copied { Text("Copied").lineLimit(1).fixedSize() } }
+                .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .sensoryFeedback(.success, trigger: copied) { _, now in now }
-        .accessibilityLabel(prefix + address)
-        .accessibilityHint("Copies the address")
-        #endif
+        .accessibilityHint("Copies it")
     }
 }
+#endif

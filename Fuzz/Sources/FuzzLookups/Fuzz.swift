@@ -82,6 +82,7 @@ private enum Reader: CaseIterable {
             return .records([Record(name: name, type: type, ttl: 1, value: type == .txt || type == .spf ? .text(text) : .host(text))])
         }
         _ = await SPF.read("example.com", ask: ask)
+        expect(VerifiedServices.read(lines).count, atMost: VerifiedServices.known.count)
         let dmarc = await DMARC.read("mail.example.com", ask: ask)
         _ = BIMI.gap(dmarc)
         _ = await DKIMKey.find("example.com", selectors: ["a", "b"], nonsense: "c", ask: ask)
