@@ -12,7 +12,7 @@ import Testing
     }
 
     // As the sites named sent it in December 2026.
-    @Test(arguments: [
+    private static let generators: [(String, [String])] = [
         (#"<meta name="generator" content="WordPress 7.1.5" />"#, ["WordPress 7.1.5", "PHP"]),
         (#"<meta name="Generator" content="Drupal 11 (https://www.drupal.org)" />"#, ["Drupal 11", "PHP"]),
         (#"<meta name=generator content="mkdocs-1.6.1, mkdocs-material-9.8.3">"#, ["MkDocs 1.6.1", "Material for MkDocs 9.8.3"]),
@@ -26,7 +26,9 @@ import Testing
         (#"<meta name="generator" content="Somebody's Own CMS 3">"#, ["Somebody's Own CMS 3"]),
         (#"<meta name="generator" content="Powered by Madara">"#, ["Madara"]),
         (#"<meta name="generator" content="">"#, []),
-    ])
+    ]
+
+    @Test(arguments: generators)
     func generatorTags(html: String, expected: [String]) { #expect(names(html) == expected) }
 
     @Test func frameworksBringTheirParts() {
