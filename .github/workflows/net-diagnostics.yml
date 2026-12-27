@@ -7,6 +7,10 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - run: |
-          swiftc -swift-version 6 .github/diagnostics/e2e/*.swift -o /tmp/e2e
+          swiftc -swift-version 6 .github/diagnostics/trial/main.swift -o /tmp/trial
           sudo networksetup -setdnsservers Ethernet 1.1.1.1 || true
-          sleep 2; /tmp/e2e
+          sleep 2; /tmp/trial
+          for s in 1.1.1.1 8.8.8.8; do for n in cloudflare.com google.com dnssec-failed.org; do
+            echo "DIG $s $n $(dig +tcp +dnssec +time=3 @$s $n A | grep -E 'status:|flags:' | tr '\n' ' ')"
+            echo "DIG $s $n +cd $(dig +tcp +cd +time=3 @$s $n A | grep -E 'status:|flags:' | tr '\n' ' ')"
+          done; done
