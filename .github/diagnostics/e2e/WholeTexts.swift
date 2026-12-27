@@ -2,15 +2,12 @@
 /// without marking it cut, and the system then hands over the part as if it were everything
 /// (ADR 0038). The zone's own name servers, asked over TCP, send all of it.
 public struct WholeTexts: Sendable {
-    /// One name server's reply to a TXT question; nil when it doesn't answer.
-    public typealias Direct = @Sendable (_ server: String, _ name: String) async -> DNSReply?
-
     static let serversTried = 2
 
     private let ask: Ask
-    private let direct: Direct
+    private let exchange: Exchange
 
-    public init(ask: @escaping Ask, direct: @escaping Direct) { self.ask = ask; self.direct = direct }
+    public init(ask: @escaping Ask, exchange: @escaping Exchange) { self.ask = ask; self.exchange = exchange }
 
     /// Everything but a TXT question goes to the system's resolver alone.
     public func answer(_ name: String, _ type: RecordType) async -> DNSAnswer {
@@ -20,8 +17,10 @@ public struct WholeTexts: Sendable {
         return Self.choose(system: await system, whole: await whole)
     }
 
-    /// DMARC and DKIM names hold one record, and most DKIM names tried are guesses.
-    static func holdsOneRecord(_ name: String) -> Bool { name.hasPrefix("_dmarc.") || name.contains("._domainkey.") }
+    /// These names hold one record each, and most DKIM names tried are guesses.
+    static func holdsOneRecord(_ name: String) -> Bool {
+        ["_dmarc.", "_mta-sts.", "_smtp._tls."].contains(where: name.hasPrefix) || name.contains("._domainkey.")
+    }
 
     /// The resolver's answer stands where it holds something the name servers don't: a network can
     /// answer for a domain differently inside.
@@ -32,7 +31,7 @@ public struct WholeTexts: Sendable {
 
     private func authoritative(_ name: String) async -> [Record]? {
         for server in await servers(for: name).prefix(Self.serversTried) {
-            guard let reply = await direct(server, name), reply.authoritative, reply.code == 0, !reply.truncated else { continue }
+            guard let reply = await exchange(server, Question(name, .txt)), reply.authoritative, reply.code == 0, !reply.truncated else { continue }
             return reply.answers.filter { $0.type == .txt }
         }
         return nil
