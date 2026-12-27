@@ -65,16 +65,26 @@ private struct ScrollingText: UIViewRepresentable {
 
     /// A press on the ring's top or bottom, or an older remote's arrow, moves most of a screen.
     private final class PagedTextView: UITextView {
-        // Only the view with focus hears the remote, and a text view inside SwiftUI wasn't given it.
+        // Only the view with focus hears the remote.
         override var canBecomeFocused: Bool { true }
 
         init() {
             super.init(frame: .zero, textContainer: nil)
+            // Off on tvOS, where text is for reading; without it the view never gets focus.
+            isUserInteractionEnabled = true
+            isSelectable = true
             for (press, action) in [(UIPress.PressType.upArrow, #selector(pageUp)), (.downArrow, #selector(pageDown))] {
                 let tap = UITapGestureRecognizer(target: self, action: action)
                 tap.allowedPressTypes = [NSNumber(value: press.rawValue)]
                 addGestureRecognizer(tap)
             }
+        }
+
+        /// SwiftUI pushes this screen without moving focus to a UIKit view in it.
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            guard window != nil else { return }
+            DispatchQueue.main.async { UIFocusSystem.focusSystem(for: self)?.requestFocusUpdate(to: self) }
         }
 
         required init?(coder: NSCoder) { fatalError("Made in code only") }
