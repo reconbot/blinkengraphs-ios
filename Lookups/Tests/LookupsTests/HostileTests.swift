@@ -10,6 +10,8 @@ import Testing
         #expect(String(repeating: "x", count: 100_000).tidy.unicodeScalars.count == 101)
         #expect("Zoë, Ngọc, 東京 🏠".tidy == "Zoë, Ngọc, 東京 🏠")
         #expect("a\nb\r\tc".printable(10) == "a\nb  c")
+        #expect(String(repeating: "\n", count: 3000).printable(4096, lines: 3) == "\n\n" + String(repeating: " ", count: 2998))
+        #expect(Record.Value.text("a\nb").shown == "a b")
     }
 
     @Test func longListsAreCounted() {

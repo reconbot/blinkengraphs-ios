@@ -371,7 +371,7 @@ struct AddressCard: View {
                 if let provider = dashboard.provider {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Provider").font(.caption).foregroundStyle(palette.textWeak)
-                        Text(provider).font(.callout).foregroundStyle(palette.text)
+                        Text(provider).font(.callout).foregroundStyle(palette.text).lineLimit(2)
                     }
                     .accessibilityElement(children: .combine)
                 }

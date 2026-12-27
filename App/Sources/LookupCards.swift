@@ -412,10 +412,10 @@ private struct EvidenceRow: View {
         HStack(alignment: .firstTextBaseline, spacing: 10) {
             Text(name).font(.subheadline).foregroundStyle(palette.textWeak).frame(width: 92, alignment: .leading)
             VStack(alignment: .leading, spacing: 2) {
-                let text = Text(value ?? "Looking up…").font(.subheadline.weight(value == nil ? .regular : .medium))
+                let text = Text((value ?? "Looking up…").printable(300)).font(.subheadline.weight(value == nil ? .regular : .medium))
                     .foregroundStyle(value == nil ? palette.textWeak : palette.text)
                 if selectable { text.textSelection(.enabled) } else { text }
-                if let evidence { Text(evidence).font(.caption).foregroundStyle(palette.textWeak) }
+                if let evidence { Text(evidence.printable(600)).font(.caption).foregroundStyle(palette.textWeak) }
             }
             .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
@@ -440,7 +440,7 @@ private struct BuiltWithCard: View {
 
     var body: some View {
         Card(title: "Built with", accent: palette.color("color.section.upload")) {
-            if case .read(_, let last)? = reading, last != host { Text(last).font(.caption).foregroundStyle(palette.textWeak) }
+            if case .read(_, let last)? = reading, last != host { Text(last).font(.caption).foregroundStyle(palette.textWeak).lineLimit(1).truncationMode(.middle) }
         } content: {
             VStack(alignment: .leading, spacing: 10) {
                 switch reading {
@@ -955,7 +955,7 @@ struct EmailView: View {
     }
 
     private func raw(_ record: String) -> some View {
-        Text(record.printable(4096)).font(.system(.caption2, design: .monospaced)).foregroundStyle(palette.textWeak)
+        Text(record.printable(4096, lines: 1)).font(.system(.caption2, design: .monospaced)).foregroundStyle(palette.textWeak)
             .textSelection(.enabled)
             .fixedSize(horizontal: false, vertical: true)
             .padding(.leading, 30)

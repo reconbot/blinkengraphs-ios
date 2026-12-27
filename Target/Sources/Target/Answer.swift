@@ -1,4 +1,5 @@
 import BlinkengraphsCore
+import Foundation
 
 /// Why the internet isn't working, for someone who doesn't know what a gateway is (ADR 0036): what
 /// is at fault, how the app can tell, and what to try. It only words and orders what the Verdict
@@ -19,6 +20,14 @@ public struct Answer: Equatable, Sendable {
         self.severity = severity; self.headline = headline; self.reason = reason; self.advice = advice
     }
 
+    /// Nil for a provider's name that would push the answer off the headline: a registry wrote it.
+    /// One letter can draw as wide as a sentence: U+FDFA counts as the letters it stands for, and a
+    /// symbol such as U+FDFD stands for none.
+    static func fitting(_ name: String) -> String? {
+        let letters = name.precomposedStringWithCompatibilityMapping
+        return letters.count <= 40 && !letters.unicodeScalars.contains { $0.properties.generalCategory == .otherSymbol } ? name : nil
+    }
+
     /// How the device reaches the router.
     public enum Connection: Sendable { case wifi, ethernet, other }
 
@@ -26,6 +35,7 @@ public struct Answer: Equatable, Sendable {
     /// member's. `provider` is the internet provider's name, where it is known.
     public init(state: VerdictState, findings: [Finding], shown: TargetJudge.Shown, reading: TargetReading,
                 device: String, connection: Connection, provider: String? = nil, stats: (Role) -> ProbeStats?) {
+        let provider = provider.flatMap(Self.fitting)
         let words = Words(target: reading.target, device: device, connection: connection, provider: provider, router: stats(.gateway))
         switch state {
         case .off:

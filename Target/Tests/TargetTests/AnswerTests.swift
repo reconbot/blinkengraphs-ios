@@ -88,6 +88,12 @@ private func answer(_ target: String = "shop.example.com", router: Double? = 0, 
         #expect(answer("Cloudflare").reason == "The internet answers in 20 ms.")
     }
 
+    @Test func aProviderNameThatWouldHideTheAnswerIsLeftOut() {
+        for name in [String(repeating: "W", count: 41), String(repeating: "\u{FDFA}", count: 10), String(repeating: "\u{FDFD}", count: 10)] {
+            #expect(answer(internet: 0.3, provider: name).headline == "Your internet provider is losing data")
+        }
+    }
+
     @Test func aProviderThatIsKnownIsNamed() {
         #expect(answer(internet: 0.3, provider: "Verizon").headline == "Verizon is losing data")
         #expect(answer(internet: 0.3, provider: "Verizon").advice?.hasSuffix("call Verizon.") == true)

@@ -21,7 +21,7 @@ public struct Record: Equatable, Sendable {
         public var shown: String {
             switch self {
             case .address(let s), .host(let s): s
-            case .text(let s): s.printable(4096)
+            case .text(let s): s.printable(4096, lines: 1)
             case .mail(let preference, let host): host.isEmpty ? "Takes no mail" : "\(preference) \(host)"
             case .authority(let primary, let serial): "\(primary), version \(serial)"
             case .issuer(let tag, let value): "\(tag) \(value)".printable(1024)

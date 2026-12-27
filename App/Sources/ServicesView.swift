@@ -59,7 +59,9 @@ final class ServiceStore {
     }
 
     /// Screenshots only: made-up replies, read by the same rules.
-    func preview(_ target: PingTarget) {
+    func preview(_ target: PingTarget, hostile: Bool) {
+        self.target = target
+        if hostile { return sweep = Hostile.services(ServicePort.list(typed: target.port)) }
         let replies: [UInt16: String] = [
             22: "SSH-2.0-OpenSSH_9.6p1 Ubuntu-3ubuntu13.5\r\n",
             25: "220 mail.example.com ESMTP Postfix\r\n",
@@ -73,7 +75,6 @@ final class ServiceStore {
             made.set(p.port, replies[p.port].map { .open(Service(p, reply: Array($0.utf8))) } ?? ([23, 445, 3389].contains(p.port) ? .silent : .closed))
         }
         sweep = made
-        self.target = target
     }
 }
 
@@ -128,8 +129,8 @@ struct ServicesView: View {
             Text(verbatim: "\(s.port)").font(.subheadline).monospacedDigit().foregroundStyle(palette.textWeak)
                 .frame(minWidth: 48, alignment: .trailing)
             VStack(alignment: .leading, spacing: 2) {
-                Text(s.name).font(.subheadline.weight(.medium)).foregroundStyle(s.identified ? palette.text : palette.textWeak)
-                ForEach(s.details, id: \.self) { Text($0).font(.caption).foregroundStyle(palette.textWeak) }
+                Text(s.name).font(.subheadline.weight(.medium)).foregroundStyle(s.identified ? palette.text : palette.textWeak).lineLimit(3)
+                ForEach(s.details, id: \.self) { Text($0).font(.caption).foregroundStyle(palette.textWeak).lineLimit(4) }
                 if let warning = s.warning { Text(warning).font(.caption).foregroundStyle(palette.severity(.warn)) }
             }
             .textSelection(.enabled)

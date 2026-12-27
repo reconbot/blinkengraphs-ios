@@ -379,6 +379,14 @@ final class LookupStore {
         }
     }
 
+    /// Screenshots only.
+    func previewHostile(now: Date) {
+        address = Hostile.address(now)
+        domain = Hostile.domain(now)
+        email = Hostile.email()
+        Task { self.email = await Hostile.answers(Hostile.email()) }
+    }
+
     /// Screenshots only: a domain whose registration lists an old name server, and a From address anyone can forge.
     func preview(now: Date) {
         let owner = NetworkOwner(rdap: Data(#"""
