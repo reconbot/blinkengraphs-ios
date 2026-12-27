@@ -10,8 +10,6 @@ struct DashboardView: View {
     let dashboard: Dashboard
     /// Screenshots only: scrolled this far down, 0 to 1.
     let scrolled: Double
-    /// Screenshots only: focus moves from there back to the first screen.
-    let returns: Bool
     @FocusState private var focus: Control?
     @State private var position = ScrollPosition()
     @Environment(\.palette) private var palette
@@ -25,10 +23,9 @@ struct DashboardView: View {
     /// Seconds in the graph.
     private static let shown = 300.0
 
-    init(dashboard: Dashboard, scrolled: Double = 0, returns: Bool = false, showingSettings: Bool = false, settingsPath: [Theme.ColorSet] = []) {
+    init(dashboard: Dashboard, scrolled: Double = 0, showingSettings: Bool = false, settingsPath: [Theme.ColorSet] = []) {
         self.dashboard = dashboard
         self.scrolled = scrolled
-        self.returns = returns
         self.settingsPath = settingsPath
         _showingSettings = State(initialValue: showingSettings)
     }
@@ -50,11 +47,6 @@ struct DashboardView: View {
         // so coming back up would leave the answer out of reach.
         .onChange(of: focus) {
             if focus != nil { withAnimation(.smooth(duration: 0.3)) { position.scrollTo(edge: .top) } }
-        }
-        .task {
-            guard returns else { return }
-            try? await Task.sleep(for: .milliseconds(700))
-            focus = .speed
         }
         .background(palette.background.ignoresSafeArea())
         .tint(palette.color("color.section.network"))

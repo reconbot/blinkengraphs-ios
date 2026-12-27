@@ -141,10 +141,13 @@ jobs:
           for anchor in ("middle", "bottom"):
               cells = "".join(f'<td><img src="tv-details-isp-loss-{look}-{anchor}.png" width="360"></td>' for look in ("dark", "light"))
               out.append(f"<tr><th>Details, {anchor}</th>{cells}</tr>")
-          for name, caption in [("returned", "Back up from the details"), ("settings-presented", "Settings, as presented"), ("theme-list", "Theme list"), ("settings", "Settings, scrolled"),
+          for name, caption in [("settings-presented", "Settings, as presented"), ("theme-list", "Theme list"), ("settings", "Settings, scrolled"),
                                 ("target", "Target"),
                                 ("privacy", "Privacy Policy")]:
               cells = "".join(f'<td><img src="tv-{name}-{look}.png" width="360"></td>' for look in ("dark", "light"))
+              out.append(f"<tr><th>{caption}</th>{cells}</tr>")
+          for first, second, caption in [("opened", "details", "The remote: opened, then down"), ("back", "privacy-down", "Back up; the Privacy Policy, scrolled")]:
+              cells = "".join(f'<td><img src="tv-remote-{name}.png" width="360"></td>' for name in (first, second))
               out.append(f"<tr><th>{caption}</th>{cells}</tr>")
           out += ["</table>", "", '<img src="app-icon.png" width="96" alt="App icon">']
           print("\n".join(out))
@@ -200,9 +203,20 @@ jobs:
           [ -f "$shots/done" ] || { echo "::error::The capture run didn't finish in 5 min"; ls -lTtr "$shots"; exit 1; }
           mkdir -p out
           for f in "$shots"/*.png; do cp "$f" "out/tv-$(basename "$f")"; done
-          # 1920 wide: the TV's own points, a quarter of the 4K render's bytes.
-          sips -Z 1920 out/*.png >/dev/null
+      - name: Press the remote
+        run: >
+          TEST_RUNNER_SHOTS="$PWD/out"
+          xcodebuild test -quiet
+          -project Blinkengraphs.xcodeproj -scheme RemoteTests
+          -destination "id=$UDID" -derivedDataPath build
+          CODE_SIGN_IDENTITY=-
+      - name: Shrink the screenshots
+        if: ${{ !cancelled() }}
+        # 1920 wide: the TV's own points, a quarter of the 4K render's bytes.
+        run: sips -Z 1920 out/*.png >/dev/null
+      # After a failed press too: its last screenshot shows why.
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: ${{ !cancelled() }}
         with:
           name: screenshots-tv
           path: out/
