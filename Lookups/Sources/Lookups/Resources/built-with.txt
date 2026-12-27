@@ -1,0 +1,935 @@
+# What gives away what a website was made with, read by BuiltWith.swift (ADR 0046).
+#
+# One product a line, under its kind: the name, then any of the signs that show it.
+#   file x       a script or stylesheet named x, give or take a version, "min" and the like; or from a package named x
+#   path x       x in the address of a script or stylesheet; only likely when that is on another site
+#   link x       x in the address of anything it loads, or that an inline script names; not mid-word, and * is anything but a slash
+#   attr x       an attribute whose name starts with x
+#   id x         an element with this id
+#   class x      a class name that starts with x
+#   field x      a form field with this name
+#   meta x=y     a meta tag named x whose content has y
+#   script x     an inline script that has x near its start
+#   style x      the same, of an inline style
+#   comment x    the same, of a comment
+#   header x=y   a header named x whose value has y; without "=", one whose name starts with x
+#   cookie x     a cookie whose name starts with x
+#   generator x  a generator tag that starts with x; the longest that fits wins
+#   plugin x     a WordPress plugin's folder
+#   theme x      a WordPress theme's folder
+# A "?" before a sign makes it only likely; a file that shows its version is sure even so.
+#
+# Write a sign from the product's own documentation or from what a site made with it sends, never from
+# another detector's list: most are GPL.
+
+[site]
+Dreamweaver | comment InstanceBegin template | script function MM_
+WordPress | path /wp-content/ | header link=/wp-json/ | header link=api.w.org | path /wp-includes/ | generator WordPress
+WordPress.com | header x-ac= | link s0.wp.com/_static/ | generator WordPress.com
+Drupal | generator Drupal | header x-generator=drupal | attr data-drupal- | header x-drupal-cache= | path /sites/default/files/css/ | path /sites/all/
+Joomla | generator Joomla! | path /media/system/js/ | path /media/jui/
+Shopify | header powered-by=shopify | path /cdn/shop/ | script Shopify.theme | header x-shopid= | link cdn.shopify.com/s/files/ | cookie _shopify_
+Wix | generator Wix.com | header x-wix-request-id= | ?link static.parastorage.com
+Squarespace | script Static.SQUARESPACE_CONTEXT | header server=squarespace | link static1.squarespace.com/static/ | comment This is Squarespace
+Webflow | generator Webflow | attr data-wf-site | attr data-wf-page
+Framer | generator Framer | link framerusercontent.com/sites/
+Weebly | link editmysite.com
+Square Online | link square.online | link cdn3.editmysite.com/app/website
+Duda | link irp.cdn-website.com | link static.cdn-website.com | link multiscreensite.com
+Tilda | link static.tildacdn. | link tilda.ws | class t-records
+Blogger | generator blogger | link www.blogger.com/static/ | header server=gse
+Tumblr | link assets.tumblr.com | header x-tumblr-user=
+Ghost | generator Ghost | header x-ghost-cache= | link /ghost/portal@
+Medium | link cdn-client.medium.com
+Substack | link substackcdn.com/bundle/
+Bitrix | path /bitrix/ | header x-powered-cms=bitrix | cookie BITRIX_SM_
+MODX | header x-powered-by=modx | generator MODX
+Magento | attr data-mage-init | path /static/version | header x-magento- | cookie X-Magento-Vary | path /skin/frontend/ | path /js/mage/
+PrestaShop | generator PrestaShop | header powered-by=prestashop | cookie PrestaShop-
+WooCommerce | generator WooCommerce | plugin woocommerce
+OpenCart | path /catalog/view/theme/ | path /catalog/view/javascript/ | cookie OCSESSID
+Shopware | meta application-name=Shopware | header x-shopware- | header sw-context-token= | header sw-version-id= | cookie sw-
+BigCommerce | link cdn11.bigcommerce.com | link bigcommerce.com/s- | cookie SHOP_SESSION_TOKEN
+Salesforce Commerce Cloud | path /on/demandware. | cookie dwanonymous_ | cookie dwsid | link demandware.
+SAP Commerce Cloud | path /_ui/responsive/ | link /medias/sys_master/
+Ecwid | link app.ecwid.com
+nopCommerce | generator nopCommerce | cookie .Nop.
+Volusion | path /v/vspfiles/
+Shopline | link cdn.shoplineapp.com | link shoplineimg.com | link myshopline.com
+Tiendanube | link acdn.mitiendanube.com | link dcdn.mitiendanube.com | link acdn-us.mitiendanube.com | link dcdn-us.mitiendanube.com
+VTEX | link .vteximg.com.br | link .vtexassets.com | header powered=vtex | header x-vtex-
+Tray | link images.tcdn.com.br
+Loja Integrada | link cdn.awsli.com.br
+Salla | link cdn.salla.sa | link salla.network
+Cafe24 | link img.echosting.cafe24.com | link ecimg.cafe24img.com
+Shoper | link /skins/user/rwd_shoper
+IdoSell | link iai-shop.com | link idosell.com
+Jimdo | link assets.jimstatic.com | link jimdo-storage.global.ssl.fastly.net | header x-jimdo-
+Strikingly | link static-assets.strikinglycdn.com
+Webnode | generator Webnode | link duyn491kcolsw.cloudfront.net
+Site123 | link cdn-cms-s.f-static | link static1.s123-cdn
+IONOS MyWebsite | link mywebsite-editor.com | link /mod/captcha/ | link cdn.website-start.de
+GoDaddy Website Builder | generator Starfield Technologies | link img1.wsimg.com/blobby
+Hostinger Website Builder | generator Hostinger | link assets.zyrosite.com
+Google Sites | link gstatic.com/_/atari/
+Carrd | link carrd.co
+Leadpages | link static.leadpages.net | meta leadpages-served-by=
+Unbounce | link d9hhrg4mnvzow.cloudfront.net | meta ub:analytics=
+Instapage | link cdn.instapage.com | link instapage.com
+ClickFunnels | link clickfunnels.com | link myclickfunnels.com
+HighLevel | link msgsndr.com | link leadconnectorhq.com | link filesafe.space
+Kajabi | link kajabi-storefronts-production | link kajabi-cdn.com
+Teachable | link teachablecdn.com
+Thinkific | link cdn.thinkific.com
+Podia | link podia.com
+Systeme.io | link systeme.io
+HubSpot CMS | generator HubSpot | path /hs/hsstatic/ | path /hubfs/hub_generated/ | header x-hs-hub-id= | path /_hcms/
+TYPO3 | generator TYPO3 | path /typo3temp/ | path /typo3conf/
+Adobe Experience Manager | path /etc.clientlibs/ | path /etc/designs/ | path /etc/clientlibs/ | path /content/dam/
+Sitecore | cookie SC_ANALYTICS_GLOBAL_COOKIE | path /-/media/ | path /sitecore/ | path /_sitecore/
+Optimizely CMS | path /episerver/ | cookie EPi | cookie .EPi | path /globalassets/
+Kentico | path /_content/Kentico. | cookie CMSPreferredCulture | cookie CMSCsrfCookie | generator Kentico
+Umbraco | ?path /Umbraco. | generator Umbraco | header x-umbraco-version=
+Sitefinity | path SitefinityWebApp/ | generator Sitefinity | path /Frontend-Assembly/Telerik.Sitefinity
+DNN | generator DotNetNuke | cookie dnn_ | path /DesktopModules/ | cookie DotNetNukeAnonymous | id dnn_
+Liferay | header liferay-portal= | script Liferay | path /o/frontend-js- | cookie GUEST_LANGUAGE_ID | path /combo?browserId
+SharePoint | generator Microsoft SharePoint | header microsoftsharepointteamservices= | header sprequestguid= | path /_layouts/15/
+Contentful | link images.ctfassets.net | link assets.ctfassets.net | link videos.ctfassets.net
+Sanity | link cdn.sanity.io
+Storyblok | link a.storyblok.com | link app.storyblok.com
+Prismic | link images.prismic.io | link .cdn.prismic.io | link static.cdn.prismic.io
+Contentstack | link contentstack.io | link contentstack.com
+DatoCMS | link datocms-assets.com
+Strapi | header x-powered-by=strapi
+Craft CMS | header x-powered-by=craft cms | cookie CraftSessionId | path /cpresources/
+Statamic | header x-powered-by=statamic
+October CMS | header x-powered-by=october | cookie october_session | attr data-request-data | path /modules/system/assets/
+Contao | generator Contao | path /assets/contao/
+Concrete CMS | generator concrete | cookie CONCRETE | path /concrete/js/ | path /concrete/css/
+SilverStripe | generator SilverStripe | generator Silverstripe
+ProcessWire | header x-powered-by=processwire | cookie wire
+Grav | generator GravCMS | cookie grav-site-
+Textpattern | generator Textpattern
+Backdrop | generator Backdrop
+Plone | generator Plone | path /++plone++
+Wagtail | ?link /wagtail
+Odoo | generator Odoo | path /web/assets/ | id wrapwrap
+CMS Made Simple | generator CMS Made Simple
+SPIP | generator SPIP | header composed-by=spip
+eZ Platform | generator eZ | generator Ibexa | header x-powered-by=ibexa
+Bubble | link bubble.io | header x-bubble-perf=
+Softr | link softr-files.com | link softr.io
+Lovable | link cdn.gpteng.co | link lovable.dev | meta author=Lovable | link lovable-uploads | link ~flock.js
+Mobirise | generator Mobirise
+Microsoft Word | generator Microsoft Word
+MediaWiki | generator MediaWiki | path /load.php?
+DokuWiki | generator DokuWiki | cookie DokuWiki
+Confluence | meta confluence-base-url= | header x-confluence-request-time=
+Jira | meta application-name=JIRA | header x-ausername=
+Notion | link notion-static.com
+Discourse | generator Discourse | meta discourse_theme_id=
+phpBB | cookie phpbb | id phpbb | link /styles/prosilver/
+vBulletin | generator vBulletin | cookie bb_ | link vbulletin
+XenForo | path /js/xf/ | id XF | cookie xf_ | path /js/xenforo/
+Invision Community | cookie ips4_ | link /applications/core/interface/ | attr data-ips
+MyBB | cookie mybb[
+Discuz! | generator Discuz!
+Flarum | id flarum-loading | cookie flarum_
+NodeBB | header x-powered-by=nodebb
+Trac | path /chrome/common/js/trac.js
+Moodle | cookie MoodleSession | meta keywords=moodle | path /theme/yui_combo.php | path /lib/javascript.php/
+Canvas LMS | header x-canvas-meta= | link instructure
+Open Journal Systems | generator Open Journal Systems | cookie OJSSID
+DSpace | generator DSpace
+GitLab | meta og:site_name=GitLab | cookie _gitlab_session | header x-gitlab-meta=
+Nextcloud | cookie nc_sameSiteCookie | header x-powered-by=nextcloud
+Mastodon | header server=mastodon | id mastodon
+Hatena Blog | link cdn.blog.st-hatena.com
+Tistory | link tistory1.daumcdn.net | link t1.daumcdn.net/tistory
+Hugo | generator Hugo
+Jekyll | generator Jekyll
+Hexo | generator Hexo
+Eleventy | generator Eleventy
+Pelican | generator Pelican
+MkDocs | generator mkdocs
+Sphinx | path _static/documentation_options.js
+Read the Docs | path /_/static/javascript/readthedocs-addons.js | link readthedocs
+GitBook | generator GitBook
+Mintlify | generator Mintlify | path /_mintlify/
+Docsify | file docsify
+mdBook | comment Book generated using mdBook
+VitePress | generator VitePress
+VuePress | generator VuePress
+Docusaurus | generator Docusaurus | id __docusaurus
+Atlassian Statuspage | link statuspage.io
+Zendesk Help Center | link static.zdassets.com/hc/
+Freshdesk | link assets.freshdesk.com | link freshdesk.com
+InSales | link static.insales-cdn.com | link insales.ru
+Ucoz | link .ucoz.net | header server=ucoz
+CS-Cart | cookie sid_customer_ | path /var/cache/misc/assets/
+1C-UMI | generator UMI
+NetSuite | cookie NS_VER | link /SSP%20Applications/ | link netsuite.com
+Miva | path /mm5/
+Sellfy | link sellfy.com
+Zyro | link zyrosite.com
+Brizy | plugin brizy | link brizy.cloud
+Pagefly | link pagefly.io
+Shogun | link getshogun.com
+
+[plugin]
+Redux | generator Redux
+Header Footer Code Manager | comment HFCM by 99 Robots
+Endurance Page Cache | header x-endurance-cache-level=
+GP Premium | plugin gp-premium
+One Click Accessibility | plugin pojo-accessibility
+Helix Ultimate | path /plugins/system/helixultimate/
+Master Slider | plugin master-slider
+Menu Icons | plugin menu-icons
+Blocksy Companion | plugin blocksy-companion
+Custom Fonts | plugin custom-fonts
+CoBlocks | plugin coblocks
+ProfilePress | plugin wp-user-avatar
+Breadcrumb NavXT | comment Breadcrumb NavXT
+Jetpack Boost | plugin jetpack-boost
+Recent Posts Widget With Thumbnails | plugin recent-posts-widget-with-thumbnails
+SVG Support | plugin svg-support
+SiteOrigin Widgets Bundle | plugin so-widgets-bundle
+Twenty Seventeen | theme twentyseventeen
+Twenty Twenty | theme twentytwenty
+Twenty Twenty-One | theme twentytwentyone
+Lightning | theme lightning
+a3 Lazy Load | plugin a3-lazy-load
+Social Media Share Buttons | plugin ultimate-social-media-icons
+Genesis Blocks | plugin genesis-blocks
+Image Placeholders | generator dominant-color-images
+Optimization Detective | generator optimization-detective
+Stackable | plugin stackable-ultimate-gutenberg-blocks
+Elementor | generator Elementor | plugin elementor
+Elementor Pro | plugin elementor-pro
+Yoast SEO | comment Yoast SEO plugin | plugin wordpress-seo
+Yoast SEO Premium | comment Yoast SEO Premium plugin | plugin wordpress-seo-premium
+Rank Math SEO | comment Rank Math | plugin seo-by-rank-math
+All in One SEO | generator All in One SEO | comment All in One SEO | plugin all-in-one-seo-pack
+SEOPress | plugin wp-seopress
+The SEO Framework | comment The SEO Framework
+SEOmatic | generator SEOmatic
+Site Kit by Google | generator Site Kit by Google | plugin google-site-kit
+Max Mega Menu | plugin megamenu
+Contact Form 7 | plugin contact-form-7
+WPForms | plugin wpforms-lite | plugin wpforms
+Gravity Forms | plugin gravityforms
+Ninja Forms | plugin ninja-forms
+Fluent Forms | plugin fluentform
+Formidable Forms | plugin formidable
+LiteSpeed Cache | plugin litespeed-cache | comment Page supported by LiteSpeed Cache | header x-litespeed-cache=
+WP Rocket | comment WP Rocket | plugin wp-rocket | path /wp-content/cache/min/
+W3 Total Cache | comment W3 Total Cache | header x-powered-by=w3 total cache | path /wp-content/cache/minify/
+WP Super Cache | comment WP-Super-Cache | comment super cache
+WP Fastest Cache | path /wp-content/cache/wpfc-minified/ | comment WP Fastest Cache
+Autoptimize | path /wp-content/cache/autoptimize/ | plugin autoptimize
+WP-Optimize | path /wp-content/cache/wpo-minify/ | plugin wp-optimize
+Hummingbird | path /wp-content/uploads/hummingbird-assets/
+SiteGround Optimizer | path /wp-content/uploads/siteground-optimizer-assets/ | plugin sg-cachepress
+Perfmatters | plugin perfmatters | path /wp-content/cache/perfmatters/
+FlyingPress | path /wp-content/cache/flying-press/
+Smush | plugin wp-smushit
+EWWW Image Optimizer | plugin ewww-image-optimizer
+Performance Lab | generator performance-lab
+Modern Image Formats | generator webp-uploads
+Jetpack | plugin jetpack | comment Jetpack
+Akismet | plugin akismet
+WPBakery | generator Powered by WPBakery | plugin js_composer
+Slider Revolution | generator Powered by Slider Revolution | plugin revslider
+Smart Slider 3 | plugin smart-slider-3 | plugin nextend-smart-slider3-pro
+MetaSlider | plugin ml-slider
+LayerSlider | generator Powered by LayerSlider | plugin LayerSlider
+WPML | generator WPML | plugin sitepress-multilingual-cms
+Polylang | plugin polylang | cookie pll_language
+TranslatePress | plugin translatepress-multilingual
+Weglot | plugin weglot | link cdn.weglot.com
+GTranslate | plugin gtranslate | link cdn.gtranslate.net
+MonsterInsights | comment MonsterInsights | plugin google-analytics-for-wordpress | plugin google-analytics-premium
+ExactMetrics | comment ExactMetrics | plugin google-analytics-dashboard-for-wp
+Google Tag Manager for WordPress | comment Google Tag Manager for WordPress | plugin duracelltomi-google-tag-manager
+PixelYourSite | plugin pixelyoursite | plugin pixelyoursite-pro
+Complianz | plugin complianz-gdpr | plugin complianz-gdpr-premium | id cmplz-
+CookieYes for WordPress | plugin cookie-law-info
+Cookie Notice | plugin cookie-notice
+Borlabs Cookie | plugin borlabs-cookie
+Moove GDPR Consent | plugin gdpr-cookie-compliance
+Really Simple Security | plugin really-simple-ssl
+Wordfence | plugin wordfence
+The Events Calendar | plugin the-events-calendar | plugin events-calendar-pro
+Essential Addons for Elementor | plugin essential-addons-for-elementor-lite
+Ultimate Addons for Elementor | plugin ultimate-elementor
+Elementor Header & Footer Builder | plugin header-footer-elementor
+Premium Addons for Elementor | plugin premium-addons-for-elementor
+ElementsKit | plugin elementskit-lite
+Happy Addons | plugin happy-elementor-addons
+Beaver Builder | plugin bb-plugin | plugin beaver-builder-lite-version | class fl-builder
+SiteOrigin Page Builder | plugin siteorigin-panels
+Kadence Blocks | plugin kadence-blocks
+Spectra | plugin ultimate-addons-for-gutenberg
+Oxygen | plugin oxygen
+Breakdance | plugin breakdance
+Avada Builder | plugin fusion-builder
+Popup Maker | plugin popup-maker
+OptinMonster | plugin optinmonster | link a.omappapi.com
+TablePress | plugin tablepress
+MailChimp for WordPress | plugin mailchimp-for-wp
+MailPoet | plugin mailpoet
+HubSpot for WordPress | plugin leadin
+Smash Balloon Instagram Feed | plugin instagram-feed | plugin instagram-feed-pro
+AddToAny Share Buttons | plugin add-to-any
+WP-PageNavi | plugin wp-pagenavi
+Ivory Search | plugin add-search-to-menu
+Chaty | plugin chaty
+Trustindex | link cdn.trustindex.io
+Rich Plugins Reviews | plugin widget-google-reviews
+Responsive Lightbox | plugin responsive-lightbox
+Photo Gallery | plugin photo-gallery
+NextGEN Gallery | plugin nextgen-gallery
+Envira Gallery | plugin envira-gallery-lite
+EmbedPlus | plugin youtube-embed-plus
+Download Monitor | plugin download-monitor
+BuddyPress | plugin buddypress
+bbPress | plugin bbpress
+LearnDash | plugin sfwd-lms
+GiveWP | plugin give
+Ultimate Member | plugin ultimate-member
+WooCommerce PayPal Payments | plugin woocommerce-paypal-payments
+WooCommerce Stripe Gateway | plugin woocommerce-gateway-stripe
+YITH Wishlist | plugin yith-woocommerce-wishlist
+Google Listings & Ads | plugin google-listings-and-ads
+Shortcodes Ultimate | plugin shortcodes-ultimate
+Divi | theme Divi | plugin divi-builder | generator Divi
+Avada | theme Avada
+Astra | theme astra
+Hello Elementor | theme hello-elementor
+OceanWP | theme oceanwp
+GeneratePress | theme generatepress
+Kadence | theme kadence
+Blocksy | theme blocksy
+Neve | theme neve
+Enfold | theme enfold
+Flatsome | theme flatsome
+Woodmart | theme woodmart
+Bricks | theme bricks
+Genesis | theme genesis
+Storefront | theme storefront
+
+[framework]
+Next.js | id __NEXT_DATA__ | script self.__next_f | path /_next/static/ | header x-powered-by=next.js | id __next
+Nuxt | id __nuxt | path /_nuxt/ | id __NUXT_DATA__ | script window.__NUXT__
+Gatsby | id ___gatsby | generator Gatsby
+Astro | generator Astro | path /_astro/ | attr data-astro-cid-
+SvelteKit | path /_app/immutable/ | script __sveltekit_ | attr data-sveltekit-
+Remix | script window.__remixContext | attr data-remix-managed-head
+React Router | script window.__reactRouterContext | script window.__staticRouterHydrationData
+TanStack Router | script self.$_TSR
+Hydrogen | header powered-by=hydrogen
+Fresh | link __frsh_c=
+Waku | generator Waku
+Expo | link /_expo/static/ | id expo-reset
+Angular | attr ng-version | attr _nghost-
+AngularJS | attr ng-app | attr ng-controller | file angular | attr data-ng-app
+Vue | attr data-v- | file vue
+Svelte | attr data-svelte-h | class svelte-
+Solid | script _$HY
+Qwik | attr q:container
+Ember | meta ember-cli-head-start= | file ember
+Preact | file preact
+Lit | comment lit-part
+# React 19 puts it on the stylesheets it manages: https://react.dev/reference/react-dom/components/link
+React | attr data-reactroot | attr data-precedence | file react-dom | attr data-reactid | attr data-react-helmet | file react
+Backbone.js | file backbone
+Knockout | file knockout | ?attr data-bind
+Stencil | attr s-id | ?class hydrated
+Ionic | link @ionic/ | file ionic
+AMP | link cdn.ampproject.org/v0 | attr amp-boilerplate
+Inertia | attr data-inertia | header x-inertia=
+Livewire | attr wire: | file livewire
+Laravel | cookie laravel_session
+Ruby on Rails | ?meta csrf-param=authenticity_token | cookie _rails_
+Django | field csrfmiddlewaretoken | ?cookie csrftoken
+Flask | header server=werkzeug
+FastAPI | header server=uvicorn
+Phoenix LiveView | attr data-phx-main
+# https://hexdocs.pm/phoenix/Mix.Tasks.Phx.Digest.html
+Phoenix | link ?vsn=d
+Symfony | header x-debug-token= | cookie sf_redirect
+CodeIgniter | cookie ci_session | field ci_csrf_token | cookie ci_csrf_token
+Yii | meta csrf-param=_csrf | cookie YII_CSRF_TOKEN | file yii | file yii.validation
+CakePHP | cookie CAKEPHP | cookie csrfToken
+Nette | cookie nette-samesite | cookie _nss
+Spring | cookie SESSION | header x-application-context=
+Play | cookie PLAY_SESSION | cookie PLAY_FLASH
+Express | header x-powered-by=express
+Fastify | header x-powered-by=fastify
+Blazor | link _framework/blazor.
+Flutter | link flutter_bootstrap.js | link flutter.js
+Dart | link .dart.js
+PrimeFaces | link primefaces
+Jakarta Faces | link jakarta.faces.resource | link javax.faces.resource | field javax.faces.ViewState | field jakarta.faces.ViewState
+Salesforce Lightning | link /s/sfsites/ | header server=sfdcedge
+Vaadin | link /VAADIN/
+ASP.NET MVC | header x-aspnetmvc-version= | field __RequestVerificationToken
+
+[build]
+Turbopack | path /chunks/turbopack-
+webpack | path /_next/static/chunks/webpack-
+webpack or Rspack | link /runtime~main. | script webpackChunk_ | script webpackJsonp | script (window.webpackJsonp | file webpack-runtime
+Rsbuild | ?path /static/js/lib-react.
+Rolldown | link /rolldown-runtime
+Material for MkDocs | generator mkdocs-material
+Babel | file babel-polyfill | link @babel/standalone
+
+[library]
+jQuery PJAX | file jquery.pjax
+Base UI | attr data-base-ui-
+Marionette.js | file backbone.marionette
+metisMenu | file metismenu | file jquery.metismenu
+Browser-Update.org | link browser-update.org
+Code Prettify | link run_prettify.js | file prettify
+AlertifyJS | file alertify
+jQuery Modal | file jquery.modal
+jQuery | file jquery | link /jquery. | script jQuery v
+jQuery Migrate | file jquery-migrate
+jQuery UI | file jquery-ui | file jquery.ui | path /jquery/ui/
+jQuery Mobile | file jquery.mobile
+jQuery Validation | file jquery.validate
+jQuery Form | file jquery.form
+Bootstrap | file bootstrap | script Bootstrap v | style Bootstrap
+Tailwind CSS | style tailwindcss | link @tailwindcss/browser | link cdn.tailwindcss.com | file tailwind
+Foundation | ?file foundation
+Bulma | file bulma
+UIkit | file uikit | attr uk-grid
+Materialize | file materialize
+Material Design Lite | link code.getmdl.io
+MUI | class MuiBox- | class MuiTypography- | class MuiButton
+Ant Design | class ant-btn | class ant-row | file antd
+Vuetify | class v-application | file vuetify
+Element | class el-button | link element-ui | link element-plus
+Chakra UI | class chakra-
+Radix UI | attr data-radix- | class radix-
+Headless UI | attr data-headlessui-state | id headlessui-
+Mantine | class mantine-
+Semantic UI | ?file semantic
+Pure CSS | link purecss
+W3.CSS | link w3schools.com/w3css | ?file w3
+Animate.css | file animate
+Normalize.css | file normalize
+Font Awesome | file font-awesome | file fontawesome | link kit.fontawesome.com | link use.fontawesome.com | ?class fa-
+Bootstrap Icons | file bootstrap-icons
+Material Icons | link family=Material+Icons | link family=Material+Symbols | file material-icons | class material-icons
+Ionicons | file ionicons
+Glyphicons | class glyphicon
+Dashicons | file dashicons
+Google Fonts | link fonts.googleapis.com | link fonts.gstatic.com | ?link ajax/libs/webfont/
+Adobe Fonts | link use.typekit.net | link p.typekit.net
+Bunny Fonts | link fonts.bunny.net
+Fonts.com | link fast.fonts.net
+Emotion | attr data-emotion
+styled-components | attr data-styled
+JSS | attr data-jss
+UnoCSS | ?file uno | link @unocss/
+htmx | attr hx- | file htmx
+Alpine.js | attr x-data | file alpine
+Stimulus | ?attr data-controller | file stimulus
+Turbo | attr data-turbo-track | attr data-turbo-permanent | attr data-turbo-frame | link @hotwired/turbo
+Turbolinks | attr data-turbolinks-track | file turbolinks
+RequireJS | file require | file requirejs | ?attr data-main
+Swiper | file swiper | class swiper-wrapper
+Slick | file slick | class slick-slide | class slick-track
+Owl Carousel | file owl.carousel | class owl-carousel
+Splide | file splide | class splide__
+Flickity | file flickity
+FlexSlider | file flexslider | file jquery.flexslider
+Glide.js | file glide
+Tiny Slider | file tiny-slider
+Glider.js | file glider
+bxSlider | file jquery.bxslider
+Nivo Slider | file jquery.nivo.slider
+Keen-Slider | file keen-slider
+Embla | class embla
+GSAP | file gsap | file TweenMax | file ScrollTrigger
+ScrollMagic | file ScrollMagic
+ScrollReveal | file scrollreveal
+AOS | file aos | attr data-aos
+WOW.js | file wow
+Lenis | file lenis | link studio-freight/lenis
+Locomotive Scroll | file locomotive-scroll
+anime.js | file anime
+Velocity | ?file velocity
+Hammer.js | file hammer
+Lottie | file lottie | file lottie-player | file bodymovin | link lottiefiles
+particles.js | ?file particles
+Three.js | file three
+D3 | file d3
+Chart.js | ?file chart | file chartjs
+ApexCharts | file apexcharts
+Highcharts | file highcharts | link code.highcharts.com
+ECharts | file echarts
+Raphaël | file raphael
+Snap.svg | file snap.svg
+Isotope | file isotope | file isotope.pkgd | file jquery.isotope
+Masonry | file masonry | file masonry.pkgd
+imagesLoaded | file imagesloaded | file imagesloaded.pkgd
+Fancybox | file fancybox | file jquery.fancybox | attr data-fancybox
+Lightbox | ?file lightbox | attr data-lightbox
+Magnific Popup | file magnific-popup | file jquery.magnific-popup
+PhotoSwipe | file photoswipe
+prettyPhoto | file prettyPhoto | file jquery.prettyPhoto
+Colorbox | file colorbox | file jquery.colorbox
+GLightbox | file glightbox
+lightGallery | file lightgallery
+LazySizes | file lazysizes | class lazysizes
+Lozad.js | file lozad
+Vanilla LazyLoad | file lazyload
+Lodash | file lodash
+Underscore.js | file underscore
+Moment.js | file moment | file moment-with-locales | file moment-timezone
+Day.js | file dayjs
+Axios | file axios
+Popper | file popper
+Tippy.js | file tippy
+Modernizr | file modernizr | file modernizr.custom
+core-js | file core-js | file core-js-bundle
+Polyfill | link polyfill.io | link cdnjs.cloudflare.com/polyfill
+html5shiv | file html5shiv
+Select2 | file select2
+Choices.js | ?file choices
+Selectize | file selectize
+Chosen | file chosen | file chosen.jquery
+flatpickr | file flatpickr
+DataTables | file datatables | file jquery.dataTables | link cdn.datatables.net
+FullCalendar | file fullcalendar
+SweetAlert2 | file sweetalert2
+SweetAlert | file sweetalert
+toastr | file toastr
+Dropzone | file dropzone
+Clipboard.js | ?file clipboard
+Cropper.js | file cropper
+Sortable | ?file sortable
+Handlebars | file handlebars
+Mustache | file mustache
+Prototype | ?file prototype
+script.aculo.us | file scriptaculous
+MooTools | file mootools | file mootools-core
+YUI | file yui | file yui-min | link yui.yahooapis.com
+Dojo | file dojo
+Ext JS | file ext-all
+Zepto | file zepto
+SWFObject | file swfobject
+Highlight.js | ?file highlight | file highlight.pack
+Prism | file prism
+MathJax | file mathjax | link cdn.mathjax.org
+KaTeX | file katex
+Leaflet | file leaflet
+OpenLayers | ?file ol | file openlayers
+Mapbox GL JS | file mapbox-gl | link api.mapbox.com
+MapLibre GL JS | file maplibre-gl
+PDF.js | ?file pdf | file pdfjs
+Video.js | file video-js | link vjs.zencdn.net | class video-js
+Plyr | file plyr | link cdn.plyr.io
+MediaElement.js | file mediaelement | file mediaelement-and-player | file mediaelementplayer
+JW Player | file jwplayer | link cdn.jwplayer.com | link jwpsrv.com | link jwpcdn.com
+Flowplayer | file flowplayer
+Howler.js | file howler
+SoundManager | file soundmanager2
+Quill | file quill
+TinyMCE | file tinymce | link cdn.tiny.cloud
+CKEditor | file ckeditor | link cdn.ckeditor.com
+Froala | file froala_editor
+Socket.io | file socket.io
+Kendo UI | file kendo | link kendo.cdn.telerik.com
+Syncfusion | link cdn.syncfusion.com
+Telerik | path Telerik.Web.UI
+Awesomplete | file awesomplete
+typeahead.js | file typeahead | file typeahead.bundle
+intl-tel-input | file intlTelInput | file intl-tel-input
+FingerprintJS | file fingerprint2 | file fingerprintjs | link fpnpmcdn.net
+instant.page | link instant.page | file instantpage
+Starlight | generator Starlight
+JSZip | file jszip
+
+[service]
+Adobe Audience Manager | link demdex.net
+Adobe Client Data Layer | attr data-cmp-data-layer
+Tapad | link tapad.com
+TripleLift | link 3lift.com
+Moshimo | link moshimo.com
+Ahrefs Analytics | link analytics.ahrefs.com
+Yahoo Advertising | link s.yimg.com/wi/ | link s.yimg.jp/images/listing/ | link analytics.yahoo.com
+Simpli.fi | link simpli.fi
+Confiant | link confiant-integrations
+Sign in with Apple | link appleid.cdn-apple.com
+Wunderkind | link bounceexchange.com | link wunderkind.co
+Integral Ad Science | link adsafeprotected.com
+ValueCommerce | link valuecommerce.com
+NitroPack | link nitropack | generator NitroPack | header x-nitro-cache=
+Roistat | link cloud.roistat.com
+Adform | link adform.net
+Swym | link swymrelay.com
+Sensors Data | file sensorsdata | link sensorsdata.cn
+ResponsiveVoice | link responsivevoice.org
+A8.net | link a8.net
+FreakOut | link fout.jp
+Rebuy | link rebuyengine.com
+RudderStack | link rudderlabs.com
+Buttonizer | link buttonizer
+Smart AdServer | link smartadserver.com | link sascdn.com
+Google Tag Manager | link googletagmanager.com/gtm.js | link googletagmanager.com/ns.html | script gtm.start
+Google Analytics | link google-analytics.com | link googletagmanager.com/gtag/js?id=G- | link googletagmanager.com/gtag/js?id=UA-
+Google Ads | link googletagmanager.com/gtag/js?id=AW- | link googleadservices.com
+Google AdSense | link pagead2.googlesyndication.com/pagead/js/adsbygoogle | link pagead2.googlesyndication.com/pagead/show_ads
+Google Ad Manager | link securepubads.g.doubleclick.net | link googletagservices.com/tag/js/gpt
+Google Campaign Manager | link fls.doubleclick.net
+Google Funding Choices | link fundingchoicesmessages.google.com
+Google Maps | link maps.googleapis.com | link maps.google.com/maps | link google.com/maps/embed | link maps.google.com
+Google reCAPTCHA | link google.com/recaptcha | link recaptcha.net/recaptcha | link gstatic.com/recaptcha
+Google Sign-In | link accounts.google.com/gsi/ | link apis.google.com/js/platform.js | meta google-signin-client_id=
+Google Translate | link translate.google.com/translate_a
+Google Programmable Search | link cse.google.com
+Google Optimize | link googleoptimize.com
+Google Hosted Libraries | link ajax.googleapis.com/ajax/libs
+YouTube | link youtube.com/embed | link youtube-nocookie.com/embed | link youtube.com/iframe_api | link youtube.com/player_api
+Vimeo | link player.vimeo.com
+Wistia | link fast.wistia. | link wistia.com/embed
+Brightcove | link players.brightcove.net
+Dailymotion | link dailymotion.com
+Twitch | link player.twitch.tv | link embed.twitch.tv
+Spotify | link open.spotify.com/embed
+SoundCloud | link w.soundcloud.com
+Meta Pixel | link connect.facebook.net/en_US/fbevents.js | link facebook.com/tr | link connect.facebook.net/signals
+Facebook SDK | link connect.facebook.net/en_US/sdk.js | link /sdk.js#xfbml | id fb-root | link /sdk/xfbml.customerchat.js
+X widgets | link platform.twitter.com | link platform.x.com
+X Pixel | link static.ads-twitter.com
+LinkedIn Insight Tag | link snap.licdn.com | link px.ads.linkedin.com
+LinkedIn | link platform.linkedin.com
+TikTok Pixel | link analytics.tiktok.com
+Pinterest Tag | link s.pinimg.com/ct/ | link ct.pinterest.com
+Pinterest | link assets.pinterest.com
+Snap Pixel | link sc-static.net/scevent
+Reddit Pixel | link redditstatic.com/ads
+Quora Pixel | link a.quora.com
+Instagram | link instagram.com/embed
+Microsoft Advertising | link bat.bing.com
+Microsoft Clarity | link clarity.ms
+Azure Application Insights | link js.monitor.azure.com/scripts | link az416426.vo.msecnd.net
+Microsoft Ajax CDN | link ajax.aspnetcdn.com
+Microsoft Dynamics 365 Marketing | link dynamics.com
+Cloudflare Web Analytics | link static.cloudflareinsights.com
+Cloudflare Turnstile | link challenges.cloudflare.com/turnstile
+Cloudflare Rocket Loader | link rocket-loader.min.js
+Cloudflare Bot Management | cookie __cf_bm | link /cdn-cgi/challenge-platform/
+Cloudflare Zaraz | link /cdn-cgi/zaraz/
+cdnjs | link cdnjs.cloudflare.com
+jsDelivr | link cdn.jsdelivr.net
+unpkg | link unpkg.com
+jQuery CDN | link code.jquery.com
+Bootstrap CDN | link bootstrapcdn.com
+Hotjar | link static.hotjar.com
+Matomo | link matomo.js | link piwik.js | link cdn.matomo.cloud | cookie _pk_id | link matomo.php
+Piwik PRO | link piwik.pro | link containers.piwik.pro
+Plausible | link plausible.io
+Fathom | link usefathom.com
+Umami | link umami.js | link umami.is | attr data-website-id
+Simple Analytics | link simpleanalyticscdn.com
+PostHog | link posthog.com
+Yandex Metrica | link mc.yandex. | link metrika/tag.js
+Yandex Ads | link yandex.ru/ads | link an.yandex.ru
+AdFox | link adfox
+LiveInternet | link counter.yadro.ru
+VK Pixel | link vk.com/js/api/openapi | link vk.com/rtrg | link top-fwz1.mail.ru
+Mail.ru Top | link top-fwz1.mail.ru
+Rambler Top 100 | link st.top100.ru | link counter.rambler.ru
+Baidu Analytics | link hm.baidu.com
+CNZZ | link cnzz.com
+Naver Analytics | link wcs.naver.net | link wcs.pstatic.net
+Kakao | link developers.kakao.com | link kakaocdn.net
+Statcounter | link statcounter.com
+Clicky | link static.getclicky.com
+Histats | link histats.com
+Quantcast | link quantserve.com | link quantcast.mgr.consensu.org | link cmp.quantcast.com
+comScore | link scorecardresearch.com
+Chartbeat | link static.chartbeat.com | link chartbeat.js
+Parse.ly | link cdn.parsely.com
+Gemius | link gemius.pl
+Segment | link cdn.segment.com
+Tealium | link tags.tiqcdn.com
+Adobe Experience Platform Tags | link assets.adobedtm.com
+Adobe Analytics | link omtrdc.net | link 2o7.net | link s_code.js | link AppMeasurement
+Adobe Target | link tt.omtrdc.net | link /at.js
+Ensighten | link nexus.ensighten.com
+Commanders Act | link cdn.tagcommander.com
+Amplitude | link cdn.amplitude.com | link amplitude.com/libs
+Mixpanel | link cdn.mxpnl.com | link mixpanel
+Heap | link heapanalytics.com
+FullStory | link fullstory.com
+LogRocket | link logrocket
+Mouseflow | link mouseflow.com
+Crazy Egg | link script.crazyegg.com
+Lucky Orange | link luckyorange.
+Smartlook | link smartlook.com
+Contentsquare | link contentsquare.net
+VWO | link visualwebsiteoptimizer.com
+Optimizely | link cdn.optimizely.com
+AB Tasty | link try.abtasty.com
+Convert | link cdn-4.convertexperiments.com | link convertexperiments.com
+Kameleoon | link kameleoon.eu | link kameleoon.io | link kameleoon.com
+Dynamic Yield | link cdn.dynamicyield.com
+Monetate | link monetate.net
+LaunchDarkly | link launchdarkly.com
+New Relic | link js-agent.newrelic.com | script NREUM | link bam.nr-data.net
+Datadog RUM | link datadoghq-browser-agent.com
+Dynatrace | link ruxitagent | link js-cdn.dynatrace.com | header x-oneagent-js-injection= | link dtrum
+Sentry | link sentry-cdn.com | link ingest.sentry.io | link browser.sentry-cdn.com | meta sentry-trace= | meta baggage=sentry
+Bugsnag | file bugsnag | link bugsnag.com | link d2wy8f7a9ursnm.cloudfront.net
+Rollbar | file rollbar | link rollbar.com
+Akamai mPulse | link go-mpulse.net | link boomerang
+SpeedCurve | link cdn.speedcurve.com
+Snowplow | cookie _sp_ | link snowplow | link /sp.js
+Vercel Analytics | link /_vercel/insights/ | link va.vercel-scripts.com
+Vercel Speed Insights | link /_vercel/speed-insights/
+OneTrust | link cookielaw.org | link otSDKStub | link optanon
+Cookiebot | link consent.cookiebot.com | id Cookiebot
+CookieYes | link cdn-cookieyes.com
+Usercentrics | link usercentrics.eu
+Didomi | link sdk.privacy-center.org
+iubenda | link iubenda.com
+Osano | link cmp.osano.com | ?file cookieconsent
+Cookie Script | link cookie-script.com
+TrustArc | link consent.trustarc.com | link truste.com
+Axeptio | link axept.io
+Termly | link app.termly.io
+Cookie Information | link policy.app.cookieinformation.com
+CookieFirst | link consent.cookiefirst.com
+Sourcepoint | link sourcepoint | link sp-prod.net | link privacy-mgmt.com
+consentmanager | link consentmanager.net
+Klaro | file klaro
+Civic Cookie Control | link cc.cdn.civiccomputing.com
+Ketch | link global.ketchcdn.com
+Securiti | link cdn-prod.securiti.ai
+Tarteaucitron | file tarteaucitron
+HubSpot | link js.hs-scripts.com | link js.hs-analytics.net | link js.hsforms.net | link js.hs-banner.com | link js.hscollectedforms.net
+Salesforce Account Engagement | link pi.pardot.com | link pardot.com
+Salesforce Marketing Cloud | link exacttarget.com | link igodigital.com | link cdn.evgnet.com
+Salesforce Service Cloud | link service.force.com | link salesforceliveagent.com
+Marketo | link munchkin.marketo.net | link marketo.com
+Oracle Eloqua | link img.en25.com | link eloqua.com
+Mailchimp | link chimpstatic.com | link downloads.mailchimp.com | link list-manage.com | link cdn-images.mailchimp.com
+Klaviyo | link static.klaviyo.com
+ActiveCampaign | link trackcmp.net | link activehosted.com
+Brevo | link sibautomation.com | link sibforms.com | link cdn.brevo.com
+Omnisend | link omnisnippet1.com | link omnisrc.com
+MailerLite | link mailerlite.com
+Constant Contact | link constantcontact.com | link ctctcdn.com
+Kit | link ck.page | link convertkit.com | link kit.com
+Drip | link getdrip.com
+AWeber | link aweber.com
+RD Station | link d335luupugsy2.cloudfront.net
+Attentive | link attn.tv
+Privy | link widget.privy.com
+Justuno | link justuno.com | link jst.ai
+OptiMonk | link optimonk.com
+Sumo | link load.sumo.com | link sumome.com
+Braze | link js.appboycdn.com | link braze.com
+OneSignal | link cdn.onesignal.com
+PushOwl | link pushowl
+PushEngage | link pushengage
+Zoho | link zoho.com | link salesiq.zoho | link zohocdn.com | link salesiq.zohopublic
+Bitrix24 | link bitrix24.
+Pipedrive | link pipedrive.com | link pipedriveassets.com
+6sense | link j.6sc.co
+Demandbase | link tag.demandbase.com
+ZoomInfo | link ws.zoominfo.com | link ws-assets.zoominfo.com
+Leadfeeder | link lftracker | link lfeeder.com
+RB2B | link rb2b
+Intercom | link widget.intercom.io | link js.intercomcdn.com
+Zendesk | link static.zdassets.com | link zopim.com
+LiveChat | link cdn.livechatinc.com
+Tawk.to | link embed.tawk.to
+Crisp | link client.crisp.chat
+Tidio | link code.tidio.co
+Drift | link js.driftt.com
+Olark | link static.olark.com
+JivoChat | link code.jivosite.com | link code.jivo
+Smartsupp | link smartsuppchat.com
+Gorgias | link gorgias.chat | link gorgias.com | link gorgias.io
+Freshchat | link wchat.freshchat.com | link freshworks.com
+Chatwoot | link chatwoot
+LivePerson | link lptag.liveperson.net | link liveperson.net
+Genesys | link apps.mypurecloud | link genesys.com | link genesyscloud.com
+Qualified | link js.qualified.com
+Channel.io | link cdn.channel.io
+Userlike | link userlike
+Stripe | link js.stripe.com
+PayPal | link paypal.com/sdk | link paypalobjects.com
+Klarna | link klarnacdn.net | link klarnaservices.com
+Afterpay | link afterpay.com | link clearpay.co.uk
+Affirm | link affirm.com
+Braintree | link js.braintreegateway.com
+Square | link squareup.com | link web.squarecdn.com
+Adyen | link adyen.com
+Razorpay | link checkout.razorpay.com
+Authorize.net | link authorize.net
+Amazon Pay | link static-na.payments-amazon.com | link payments-amazon.com
+Shop Pay | link /shopify_pay/ | link shop.app
+Patreon | link c6.patreon.com
+Ko-fi | link ko-fi.com
+Buy Me a Coffee | link buymeacoffee.com
+Trustpilot | link widget.trustpilot.com
+Yotpo | link staticw2.yotpo.com | link cdn-widgetsrepository.yotpo.com
+Judge.me | link judge.me
+Loox | link loox.io
+Stamped | link stamped.io
+Okendo | link okendo.io
+Bazaarvoice | link apps.bazaarvoice.com
+Trusted Shops | link widgets.trustedshops.com
+Feefo | link api.feefo.com
+Reviews.io | link widget.reviews.io | link widget.reviews.co.uk
+Smile.io | link sweettooth | link js.smile.io
+Recharge | link rechargeapps | link rechargecdn.com
+Algolia | link algolia.net | link algolianet.com | file algoliasearch | file algoliasearch-lite
+Doofinder | link doofinder.com
+Searchanise | link searchserverapi | link searchanise
+Klevu | link klevu.com
+Coveo | link coveo.com
+Constructor | link cnstrc.com
+Swiftype | link swiftype.com
+Elfsight | link elfsight.com | link elfsightcdn.com | link apps.elfsight.com
+POWR | link powr.io
+Calendly | link assets.calendly.com
+Typeform | link embed.typeform.com
+Jotform | link jotform.com | link jotfor.ms
+Formstack | link formstack.com
+Wufoo | link wufoo.com
+SurveyMonkey | link widget.surveymonkey.com
+Qualtrics | link qualtrics.com
+Medallia | link kampyle.com | link medallia.com
+ShareThis | link sharethis.com
+AddThis | link addthis.com
+AddToAny | link static.addtoany.com
+Shareaholic | link shareaholic
+Disqus | link disqus.com
+GetButton | link getbutton.io
+CallRail | link cdn.callrail.com
+CallTrackingMetrics | link tctm.co
+Invoca | link invoca.net
+Podium | link connect.podium.com
+Birdeye | link birdeye.com
+UserWay | link cdn.userway.org
+accessiBe | link acsbapp.com | link acsbap.com
+AudioEye | link audioeye.com
+EqualWeb | link cdn.equalweb.com
+Recite Me | link reciteme.com
+ReadSpeaker | link readspeaker.com
+Siteimprove | link siteimproveanalytics.com
+Monsido | link monsido.com
+hCaptcha | link hcaptcha.com
+DataDome | cookie datadome | link js.datadome.co
+HUMAN | cookie _px | link perimeterx.net | link px-cdn.net | link px-cloud.net
+Akamai Bot Manager | cookie _abck | cookie bm_sz | cookie ak_bmsc
+Forter | link forter.com
+Sift | link cdn.sift.com
+ClickCease | link clickcease.com
+Criteo | link criteo.com | link criteo.net
+Taboola | link cdn.taboola.com
+Outbrain | link outbrain.com
+MGID | link mgid.com
+RevContent | link revcontent.com
+Amazon Publisher Services | link c.amazon-adsystem.com
+Amazon Ads | link amazon-adsystem.com
+Prebid | link prebid
+Xandr | link adnxs.com
+Magnite | link rubiconproject.com
+PubMatic | link pubmatic.com
+OpenX | link openx.net
+Index Exchange | link casalemedia.com | link indexww.com
+The Trade Desk | link adsrvr.org
+AdRoll | link adroll.com
+Teads | link teads.tv
+Sovrn | link lijit.com | link sovrn.com
+Ezoic | link ezojs.com | link ezoic.net | link ezodn.com
+Raptive | link ads.adthrive.com
+Mediavine | link scripts.mediavine.com
+Media.net | link contextual.media.net
+Carbon Ads | link carbonads
+Google IMA | link imasdk.googleapis.com
+33Across | link 33across.com
+ID5 | link id5-sync.com
+LiveRamp | link rlcdn.com | link ats.rlcdn.com
+LiveIntent | link liadm.com
+Permutive | link permutive.app | link permutive.com
+Lotame | link crwdcntrl.net
+BlueConic | link blueconic
+Piano | link tinypass.com | link piano.io
+Awin | link dwin1.com
+CJ Affiliate | link emjcd.com | link mczbf.com
+Impact | link impactcdn.com | link impactradius
+Rakuten Advertising | link tag.rmp.rakuten.com
+Skimlinks | link skimresources.com
+Refersion | link refersion
+GoAffPro | link goaffpro.com
+Cloudinary | link res.cloudinary.com
+Imgix | link imgix.net
+ImageKit | link ik.imagekit.io
+Uploadcare | link ucarecdn.com
+Bynder | link bynder.com
+Dynamic Media | link scene7.com
+Issuu | link issuu.com
+Mux | link stream.mux.com | link cdn.mux.com
+Vidyard | link play.vidyard.com
+Firebase | link gstatic.com/firebasejs | link firebaseio.com
+Auth0 | link cdn.auth0.com
+Clerk | link clerk.accounts.dev | link @clerk/
+Okta | link oktacdn.com | link okta.com
+Supabase | link supabase.co
+Amazon S3 | link s3.amazonaws.com | link s3.*.amazonaws.com | link s3-*.amazonaws.com | header server=amazons3
+Gravatar | link gravatar.com
+Partytown | link /~partytown/
+Pendo | link cdn.pendo.io
+Appcues | link fast.appcues.com
+WalkMe | link walkme.com
+Userpilot | link userpilot
+Rewardful | link r.wdfl.co
+Chili Piper | link chilipiper.com
+Mutiny | link mutinycdn.com
+Speculative loading | generator speculation-rules
+
+[server]
+nginx | header server=nginx
+Apache | header server=apache
+LiteSpeed | header server=litespeed
+IIS | header server=microsoft-iis
+OpenResty | header server=openresty
+Tengine | header server=tengine
+Caddy | header server=caddy | header via=caddy
+Envoy | header server=envoy | header x-envoy-upstream-service-time=
+Varnish | header via=varnish | header x-varnish=
+Apache Tomcat | header server=apache-coyote | header server=tomcat
+Jetty | header server=jetty
+Kestrel | header server=kestrel
+Gunicorn | header server=gunicorn
+Phusion Passenger | header server=phusion | header x-powered-by=phusion
+Angie | header server=angie
+lighttpd | header server=lighttpd
+Cowboy | header server=cowboy
+Apache Traffic Server | header server=ats | header via=apachetrafficserver
+Istio | header server=istio-envoy
+Kong | header server=kong | header x-kong-proxy-latency= | header via=kong
+Plesk | header x-powered-by=plesk
+Google PageSpeed | header x-mod-pagespeed= | header x-page-speed=
+PHP | header x-powered-by=php | cookie PHPSESSID
+ASP.NET | header x-aspnet-version= | header x-powered-by=asp.net | cookie ASP.NET_SessionId
+ASP.NET Web Forms | field __VIEWSTATE
+ASP.NET Core | cookie .AspNetCore.
+Java | cookie JSESSIONID
+ColdFusion | cookie CFID | cookie CFTOKEN
+Perl | header server=mod_perl
+
+[leftover]
+Vite's development server | link /@vite/client
+webpack's development server | link webpack-dev-server
+LiveReload | link /livereload.js

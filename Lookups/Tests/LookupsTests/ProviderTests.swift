@@ -40,7 +40,7 @@ private func owner(_ organization: String) -> NetworkOwner {
     }
 
     @Test func theNetworksOwnerIsOnlyLikely() {
-        #expect(web(["a.test"], ["server": "nginx"], "Hetzner Online GmbH").host == Party("Hetzner Online GmbH", "It runs the network the site is on", sure: false))
+        #expect(web(["a.test"], ["server": "nginx"], "Hetzner Online GmbH").host == Party("Hetzner", "It runs the network the site is on", sure: false))
         #expect(web().host == nil && web().front == nil)
     }
 }

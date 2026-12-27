@@ -1,6 +1,6 @@
 # Privacy Policy
 
-Last updated: December 26, 2026
+Last updated: December 27, 2026
 
 This policy covers the blinkengraphs app for iPhone, iPad and Apple TV, made by reconbot (https://github.com/reconbot).
 
@@ -29,7 +29,7 @@ When you open Domain or Email, the app looks up the domain of the host you typed
 - Cloudflare (1.1.1.1) and Google (8.8.8.8) get lookups of the host and its domain, to compare with what the domain's own name servers say.
 - The domain's own name servers get DNS queries, as do those of the mail services its SPF record names.
 - The domain's mail servers, and the server its people send mail through, get a connection that ends before any password or message. For a domain that uses Microsoft's or Google's mail, that server is Microsoft's or Google's.
-- The host's web server gets a connection that ends once it has shown its certificate, and a request for its front page's headers, to tell who hosts it.
+- The host's web server gets a connection that ends once it has shown its certificate, and a request for its front page's headers, to tell who hosts it. When you open Domain it also gets a request for the front page itself, to tell what the site was made with. If the site sends the app on to another address, that address gets the request too. The page's scripts don't run, and nothing else it refers to is loaded.
 - If the domain publishes a mail encryption policy, the policy file is fetched from mta-sts. followed by the domain.
 - If the domain publishes a brand logo for its mail (BIMI), the logo and its certificate are fetched from where the domain says they are, and the list of revoked certificates from the company that issued it.
 - If none of the mail servers answers, a Cloudflare mail server (route1.mx.cloudflare.net) is tried, to tell whether your network blocks mail.
