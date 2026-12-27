@@ -43,7 +43,7 @@ struct DashboardView: View {
         .scrollPosition($position)
         // Without it tvOS could open on a card below, with the answer scrolled off.
         .defaultFocus($focus, scrolled == 0 ? .speed : nil)
-        // tvOS scrolls only until the focused button shows, and nothing above the buttons takes focus,
+        // tvOS scrolls only until the focused button shows, and nothing above the Speed card takes focus,
         // so coming back up would leave the answer out of reach.
         .onChange(of: focus) {
             if focus != nil { withAnimation(.smooth(duration: 0.3)) { position.scrollTo(edge: .top) } }
@@ -66,20 +66,12 @@ struct DashboardView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             VStack(alignment: .trailing, spacing: 32) {
                 PathColumn(dashboard: dashboard)
-                HStack(spacing: 16) {
-                    Button { SpeedTest.shared.start { Monitor.shared.dashboard } } label: {
-                        Label("Test speed", systemImage: "gauge.with.needle").frame(maxWidth: .infinity)
-                    }
+                Button { SpeedTest.shared.start { Monitor.shared.dashboard } } label: { SpeedCard(dashboard: dashboard) }
+                    .buttonStyle(CardButtonStyle())
                     .focused($focus, equals: .speed)
-                    Button { showingSettings = true } label: { Image(systemName: "gearshape") }
-                        .accessibilityLabel("Settings")
-                        .focused($focus, equals: .settings)
-                }
-                .buttonStyle(ChromeButtonStyle())
-                // A monospaced Theme's labels are wider than the column.
-                .lineLimit(1).minimumScaleFactor(0.7)
-                // Under its button, which then stays put when a result arrives.
-                if SpeedTest.shared.state != .idle { SpeedCard(dashboard: dashboard) }
+                Button("Settings", systemImage: "gearshape") { showingSettings = true }
+                    .buttonStyle(ChromeButtonStyle())
+                    .focused($focus, equals: .settings)
             }
             .frame(width: 660)
         }
@@ -215,6 +207,20 @@ struct TargetList: View {
     }
 }
 
+/// A whole card as a button.
+private struct CardButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View { Pressed(configuration: configuration) }
+
+    private struct Pressed: View {
+        let configuration: Configuration
+        @Environment(\.isFocused) private var focused
+
+        var body: some View {
+            configuration.label.focusOutline(focused).opacity(configuration.isPressed ? 0.8 : 1)
+        }
+    }
+}
+
 /// A button drawn in the Theme's colors, focused or not. The system styles drew it blank: on a
 /// device the focused fill and the label took the same color.
 private struct ChromeButtonStyle: ButtonStyle {
@@ -240,16 +246,24 @@ private struct ChromeButtonStyle: ButtonStyle {
 extension View {
     /// Lets a card take focus, so the remote can scroll to it, and outlines it while it has focus.
     func focusRing() -> some View { modifier(FocusRing()) }
+
+    fileprivate func focusOutline(_ focused: Bool) -> some View { modifier(FocusOutline(focused: focused)) }
 }
 
 private struct FocusRing: ViewModifier {
     @FocusState private var focused: Bool
+
+    func body(content: Content) -> some View {
+        content.focusable().focused($focused).focusOutline(focused)
+    }
+}
+
+private struct FocusOutline: ViewModifier {
+    let focused: Bool
     @Environment(\.palette) private var palette
 
     func body(content: Content) -> some View {
         content
-            .focusable()
-            .focused($focused)
             .overlay {
                 RoundedRectangle(cornerRadius: palette.cardRadius, style: .continuous)
                     .strokeBorder(palette.accent, lineWidth: focused ? 4 : 0)

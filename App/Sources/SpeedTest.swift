@@ -220,6 +220,10 @@ struct SpeedCard: View {
                             note("Router: \(RTT.display(r.before)) ms before, \(RTT.display(r.during)) ms during the test")
                         }
                     } else {
+                        #if os(tvOS)
+                        // The room a result takes, so nothing moves when one arrives.
+                        figures(down: "—", up: "—", palette.textWeak)
+                        #endif
                         note("Not tested. It uses up to \(SpeedTest.megabytes) MB.")
                     }
                 }
@@ -228,14 +232,31 @@ struct SpeedCard: View {
             .accessibilityElement(children: .combine)
             #if os(iOS)
             button
+            #else
+            PressLabel(text: test.isRunning ? "Testing…" : "Test speed")
             #endif
         }
     }
 
+    #if os(tvOS)
+    /// Apple TV's card is itself the button; this says what pressing it does.
+    private struct PressLabel: View {
+        let text: String
+        @Environment(\.isFocused) private var focused
+        @Environment(\.palette) private var palette
+
+        var body: some View {
+            Text(text).font(.callout.weight(.semibold))
+                .foregroundStyle(focused ? palette.background : palette.text)
+                .frame(maxWidth: .infinity).padding(.vertical, 10)
+                .background(Capsule().fill(focused ? palette.text : palette.cardEdge))
+        }
+    }
+    #endif
+
     #if os(iOS)
     @State private var asking = false
 
-    /// Apple TV has its own, in the row the remote moves along.
     private var button: some View {
         Button {
             if test.isRunning { test.cancel() } else if dashboard.path.expensive { asking = true } else { start() }

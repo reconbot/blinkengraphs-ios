@@ -5,33 +5,35 @@ import XCTest
 @MainActor
 final class RemoteTests: XCTestCase {
     private let app = XCUIApplication()
+    /// The whole Speed card.
+    private var speed: XCUIElement { app.buttons.matching(NSPredicate(format: "label CONTAINS 'Test speed'")).firstMatch }
 
     override func setUp() async throws {
         continueAfterFailure = false
         app.launchArguments = ["-demo", "isp-loss"]
         app.launch()
-        XCTAssertTrue(app.buttons["Test speed"].waitForExistence(timeout: 60))
+        XCTAssertTrue(speed.waitForExistence(timeout: 60))
     }
 
     func testDetailsAndBack() {
         let answer = labelled("is losing data"), footer = labelled("· spec ")
         settle()
         shoot("opened")
-        XCTAssertTrue(app.buttons["Test speed"].hasFocus, "The app opens with focus on Test speed")
+        XCTAssertTrue(speed.hasFocus, "The app opens with focus on Test speed")
         XCTAssertTrue(onScreen(answer), "The app opens on the answer")
 
-        press(.down, times: 6)
+        press(.down, times: 8)
         shoot("details")
         XCTAssertTrue(onScreen(footer), "Down reaches the end of the details")
 
-        press(.up, times: 6)
+        press(.up, times: 8)
         shoot("back")
         XCTAssertTrue(onScreen(answer), "Up returns to the answer")
     }
 
     func testPrivacyPolicyScrolls() {
         settle()
-        press(.right, times: 1)
+        press(.down, times: 1)
         press(.select, times: 1)
         let row = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Privacy Policy' AND hasFocus == true"))
         for _ in 0..<15 where row.count == 0 { press(.down, times: 1) }
