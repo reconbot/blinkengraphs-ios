@@ -34,21 +34,21 @@ An app installed this way expires after 7 days unless the tool refreshes it ([Al
 
 ## Apple TV
 
-<p align="center"><img src="https://raw.githubusercontent.com/reconbot/blinkengraphs-ios/ci-screenshots/main/tv-wifi-loss-dark.png" width="640" alt="Apple TV saying the Wi-Fi is dropping data, what to try, the path and 15 minutes of latency"></p>
+<p align="center"><img src="https://raw.githubusercontent.com/reconbot/blinkengraphs-ios/ci-screenshots/main/tv-wifi-loss-dark.png" width="640" alt="Apple TV saying the Wi-Fi is dropping data, what to try, the path and 5 minutes of latency"></p>
 
-On Apple TV (tvOS 18 or later) the app answers one question: why isn't the internet working? It says whether the fault is your Wi-Fi, your provider or the site, how it can tell, and what to try, with the path and the last 15 minutes beside it ([ADR 0036](docs/adr/0036-apple-tv-answers-why.md)). **Test speed** downloads from Cloudflare and uploads to it, for up to 8 seconds each, and says whether that is enough for video ([ADR 0037](docs/adr/0037-a-speed-test-when-asked.md)). It checks Cloudflare unless you set another target in Settings.
+On Apple TV (tvOS 18 or later) the app answers one question: why isn't the internet working? It says whether the fault is your Wi-Fi, your provider or the site, how it can tell, and what to try, with the path and a graph of the last 5 minutes ([ADR 0036](docs/adr/0036-apple-tv-answers-why.md)). **Test speed** downloads from Cloudflare and uploads to it, for up to 8 seconds each, and says whether that is enough for video ([ADR 0037](docs/adr/0037-a-speed-test-when-asked.md)). It checks Cloudflare unless you set another target in Settings.
 
-Details holds everything measured on the network the TV is on, Ethernet or Wi-Fi ([ADR 0023](docs/adr/0023-apple-tv-in-this-repo.md)): the Verdict and its steps, the latency chart, Networks, your Probes and Hop Traces. Settings → Display → Keep the screen on holds off the screen saver. It keeps up to a year of history on the TV, with graphs from 1 minute to all of it. Probes are edited in Settings with the remote; a long press on one of your Probes moves or deletes it. Apple TV has no Local Network Privacy, cellular, reports or Theme import. There is no Apple TV download yet: build it from source below, choosing your Apple TV as the run destination.
+Scroll down for the details, the same ones the iPhone's Connection view has: the Verdict's steps, the target's checks, your provider and public addresses, and Hop Traces ([ADR 0042](docs/adr/0042-apple-tv-one-page-one-target.md)). Settings → Display → Keep the screen on holds off the screen saver. Apple TV has no Local Network Privacy, cellular, reports, Theme import or Wi-Fi name. There is no Apple TV download yet: build it from source below, choosing your Apple TV as the run destination.
 
 ## What it shows
 
 - **Target:** any host name, address, `host:port` or pasted link, in the box at the top. Recent targets, Cloudflare, Google and your router are one tap away ([ADR 0035](docs/adr/0035-one-target-on-iphone.md)).
 - **Verdict:** names the fault, following the spec's rules: LAN or Wi-Fi, ISP, IPv4 or IPv6 broken, DNS, ping filtering, a VPN or its exit, a captive portal, or no network at all. When your network is fine and the target isn't, it says so. Tap it for every step it checked, in order, and what each one read.
-- **Path:** your phone, your router, your provider and the target, each with its latency and loss.
-- **Checks:** ping and HTTPS over IPv4 and IPv6, DNS, and a TCP port if you give one, on one graph of the last 5 minutes that scrolls back through 15. A check that has never answered says "no answer yet" and keeps trying; it counts only once it has answered.
+- **Path:** your phone, your router, your provider by name ([ADR 0043](docs/adr/0043-the-provider-by-name.md)) and the target, each with its latency and loss.
+- **Checks:** ping and HTTPS over IPv4 and IPv6, DNS, and a TCP port if you give one, on one graph of the last minute that scrolls back through 15. A check that has never answered says "no answer yet" and keeps trying; it counts only once it has answered.
 - **Services:** a button tries 40 common ports on the target, such as web, mail, SSH, file sharing and databases, and names what answers: "OpenSSH 9.6p1", "Proxmox Virtual Environment". It warns about Telnet, and about a Redis or MQTT server that needs no password ([ADR 0041](docs/adr/0041-services-on-common-ports.md)).
 - **Advanced:** which connection to use (automatic, Wi-Fi or cellular), how often to check, the IP version, and which checks run.
-- **Public Address:** Wi-Fi or cellular, and the IPv4 and IPv6 addresses the internet sees. If one is missing, it says whether the network doesn't support it or the lookup failed. A DNS and an HTTPS lookup are compared, and you are told when they disagree.
+- **Public Address:** Wi-Fi or cellular, your provider, and the IPv4 and IPv6 addresses the internet sees. If one is missing, it says whether the network doesn't support it or the lookup failed. A DNS and an HTTPS lookup are compared, and you are told when they disagree.
 - **Hop Trace:** mtr-style, to the target, with router names, a latency graph per hop that shows where a spike began, and each run of silent hops folded into one line.
 - **Siri:** "Check the network with blinkengraphs" says the Verdict without opening the app. With the app closed it measures for about 8 s first ([ADR 0024](docs/adr/0024-verdict-live-activity-and-siri.md)).
 - **Reports:** Settings → Debug shares one plain-text report for a bug, with any crash reports in it and, if you choose, addresses and names hidden.
@@ -65,13 +65,13 @@ Screenshots are rendered by CI from demo data on every change to `main`.
 
 - **Appearance:** System, Light or Dark. **Light Theme** and **Dark Theme** pick the colors and graph style for each.
 - **Debug:** one report to share.
-- **Reset** clears the target, the recent ones and Advanced; on Apple TV, your Probes too.
-- **Apple TV** also has Probes, where each check is a URL such as `icmp://1.1.1.1` or `trace://example.com` ([ADR 0019](docs/adr/0019-spec-10-probes-as-urls-on-the-shared-kit.md)), and what the graph and card values show.
+- **Reset** clears the target, the recent ones and Advanced.
+- **Apple TV** also has the target, and whether to keep the screen on.
 
 ## Limits
 
 - Measures only while the app is open: no widget, no Live Activity ([ADR 0004](docs/adr/0004-foreground-only.md)).
-- On iPhone and iPad, results stay in memory and are gone when the app closes.
+- Results stay in memory and are gone when the app closes.
 - HTTPS needs a certificate iOS trusts. A router or NAS that signs its own reads "no answer yet"; check it with `http://` or a TCP port.
 - No system-wide CPU or memory: iOS doesn't expose them to apps.
 - After launch or a return to the app, measurements resume after a 2 s settle, and the Verdict reads "Taking measurements" until the first result. After a network change, Probes wait for the route to hold for 1 s, so a Wi-Fi to cellular switch isn't recorded as loss ([ADR 0013](docs/adr/0013-probes-wait-for-the-path-to-settle.md), [ADR 0015](docs/adr/0015-history-follows-spec-5.md)).
@@ -79,7 +79,7 @@ Screenshots are rendered by CI from demo data on every change to `main`.
 
 ## Network traffic
 
-Besides your target, and on Apple TV your own Probes, the app contacts only these hosts. The Diagnostics and Public Address ones come from the spec's [`defaults.json`](https://github.com/reconbot/blinkengraphs/blob/main/defaults.json), and the ones that show whether the internet works from [ADR 0039](docs/adr/0039-the-internet-is-judged-by-two-hosts.md):
+Besides your target, the app contacts only these hosts. The Diagnostics and Public Address ones come from the spec's [`defaults.json`](https://github.com/reconbot/blinkengraphs/blob/main/defaults.json), and the ones that show whether the internet works from [ADR 0039](docs/adr/0039-the-internet-is-judged-by-two-hosts.md):
 
 | Host | Why |
 |---|---|
@@ -91,12 +91,13 @@ Besides your target, and on Apple TV your own Probes, the app contacts only thes
 | `speed.cloudflare.com` | The speed test, only when you press Test speed: up to 200 MB down and 100 MB up |
 | `1.1.1.1` and `8.8.8.8` | Domain view, on iPhone and iPad: DNS queries for the target, to compare with its own name servers, and for DNSSEC |
 | `data.iana.org`, and the registries it names for the domain and the address | iPhone and iPad: registration details, and who runs the target's address, over RDAP |
+| `data.iana.org`, and the registry it names for the number | Your provider's name, over RDAP, when its AS number isn't one the app knows |
 | The target's web server, and where it redirects to | Domain view: a request for the front page's headers and one for the page, to tell who hosts the site and what it was made with |
 | `mta-sts.` and the domain | Email view: its mail encryption policy, where it publishes one |
 | The web servers a domain's BIMI record names, and the revocation lists of the certificate's issuer | Email view: the brand logo and its certificate, where the domain publishes them |
 | The domain's name servers and mail servers, and Microsoft's or Google's sending server where the domain uses their mail | Domain and Email views: DNS queries, and a mail connection that ends before a password or message |
 | `route1.mx.cloudflare.net` | Email view: a mail server known to be up, tried only when none of the domain's answers |
-| Your DNS resolver | Name lookups for the target and Probes, the records the Domain and Email views show, System DNS (a random name under `microsoft.com`), and reverse DNS for Hop names |
+| Your DNS resolver | Name lookups for the target, the records the Domain and Email views show, System DNS (a random name under `microsoft.com`), and reverse DNS for Hop names |
 
 There is no analytics or account. MetricKit crash and hang reports stay on the device until you share them from Settings. TestFlight builds also send Apple's crash and usage data to the developer. The [privacy policy](PRIVACY.md) covers all of it.
 

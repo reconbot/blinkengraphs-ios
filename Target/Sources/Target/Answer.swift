@@ -10,9 +10,7 @@ public struct Answer: Equatable, Sendable {
     public var reason: String
     /// Nil where there is nothing the person can do.
     public var advice: String?
-    /// What was measured, where `reason` goes on to say what wasn't.
-    var evidence = ""
-    /// What to try once a speed test has passed, in place of `advice`.
+    /// What to try once a speed test has passed.
     var adviceOnceFast: String?
     /// A second fault that fixing the first won't cure.
     public var also: String?
@@ -25,10 +23,10 @@ public struct Answer: Equatable, Sendable {
     public enum Connection: Sendable { case wifi, ethernet, other }
 
     /// `findings` are the Verdict's, the target's own fault among them; `stats` gives a Diagnostics
-    /// member's.
+    /// member's. `provider` is the internet provider's name, where it is known.
     public init(state: VerdictState, findings: [Finding], shown: TargetJudge.Shown, reading: TargetReading,
-                device: String, connection: Connection, stats: (Role) -> ProbeStats?) {
-        let words = Words(target: reading.target, device: device, connection: connection, router: stats(.gateway))
+                device: String, connection: Connection, provider: String? = nil, stats: (Role) -> ProbeStats?) {
+        let words = Words(target: reading.target, device: device, connection: connection, provider: provider, router: stats(.gateway))
         switch state {
         case .off:
             self.init(nil, "Diagnostics is off", "Without it the app can't tell where a fault is.", try: "Turn Diagnostics on in Settings.")
@@ -52,7 +50,7 @@ public struct Answer: Equatable, Sendable {
                 // shares the loss on the way there.
                 faults = faults.filter { $0.rule == .captivePortal }
                 faults.insert(lan, at: 0)
-                if beyond >= 0.1 { also = "Your internet provider is losing data too." }
+                if beyond >= 0.1 { also = "\(provider ?? "Your internet provider") is losing data too." }
             case .aside: faults = faults.filter { $0 != lan } + (faults.count > 1 ? [] : [lan])
             case .quiet: faults.removeAll { $0 == lan }
             }
@@ -101,6 +99,7 @@ private struct Words {
     let target: PingTarget
     let device: String
     let connection: Answer.Connection
+    let provider: String?
     let router: ProbeStats?
 
     private var local: String {
@@ -148,13 +147,13 @@ private struct Words {
                           try: "Open Settings, then Network, and choose Continue on iPhone or iPad.")
         case .internetUnreachable:
             return Answer(.crit, "Your internet is down", routerFine.isEmpty ? "Nothing past your router answers." : "\(routerFine)Nothing past it answers.",
-                          try: "Restart the modem. If its internet light stays off, check your provider's app for an outage.")
+                          try: "Restart the modem. If its internet light stays off, check \(provider.map { "the \($0)" } ?? "your provider's") app for an outage.")
         case .ipv4Broken:
             return Answer(.crit, "Your internet is half down", "\(routerFine)Only addresses of the newer kind, IPv6, answer, and many apps need the older kind.",
-                          try: "Restart the modem and the router. If that doesn't help, tell your provider that IPv4 is down.")
+                          try: "Restart the modem and the router. If that doesn't help, tell \(provider ?? "your provider") that IPv4 is down.")
         case .ispLoss:
-            return Answer(f.severity, "Your internet provider is losing data", routerFine.isEmpty ? "Data sent past your router gets lost." : "\(routerFine)The loss starts past it.",
-                          try: "Restart the modem. If that doesn't help, call your provider.")
+            return Answer(f.severity, "\(provider ?? "Your internet provider") is losing data", routerFine.isEmpty ? "Data sent past your router gets lost." : "\(routerFine)The loss starts past it.",
+                          try: "Restart the modem. If that doesn't help, call \(provider ?? "your provider").")
         case .dns:
             return Answer(f.severity, "Apps can't find their servers", "Your DNS server, which turns names like example.com into addresses, is slow or not answering.",
                           try: "Restart the router. If that doesn't help, set another DNS server, such as 1.1.1.1, in Settings, then Network.")
@@ -177,16 +176,12 @@ private struct Words {
             : Answer(nil, "No answer from \(target.name) yet", "\(fine) The app keeps trying.")
     }
 
-    /// Says what it doesn't measure: a stream can still stutter on a slow connection that loses nothing.
+    /// Nothing to try: the speed test is a button beside it.
     func fine(_ stats: ProbeStats?) -> Answer {
-        let answered = stats?.rttMs.map { "\(subject) answers in \(RTT.display($0)) ms" } ?? "\(subject) answers"
-        let advice = target == .cloudflare ? "If video still stutters, press Test speed. If one site has trouble, set it as the target in Settings."
-            : "If \(target.name) still has trouble, close its app and open it again."
         var a = Answer(.ok, target.isLocal ? "\(target.name) is working" : "Your internet is working",
-                      "\(answered). That shows data gets through, not how fast.",
-                      try: advice)
-        a.evidence = "\(answered)."
-        a.adviceOnceFast = target == .cloudflare ? "If one site or app still has trouble, the fault is probably at its end. Set it as the target in Settings to check." : advice
+                       stats?.rttMs.map { "\(subject) answers in \(RTT.display($0)) ms." } ?? "\(subject) answers.")
+        a.adviceOnceFast = target == .cloudflare ? "If one site or app still has trouble, the fault is probably at its end. Set it as the target in Settings to check."
+            : "If \(target.name) still has trouble, close its app and open it again."
         return a
     }
 }

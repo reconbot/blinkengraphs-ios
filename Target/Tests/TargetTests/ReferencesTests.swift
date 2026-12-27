@@ -52,25 +52,12 @@ private func hosts(_ target: String, _ role: Role = .icmpIP4) -> [String] {
         #expect(names("Cloudflare") == ["Google"])
     }
 
-    @Test func onATVAMemberOfTheirOwnStaysAndTheTargetLeaves() {
+    @Test func aMemberSetElsewhereStaysAndTheTargetLeaves() {
         var own = defaults.probeConfig
         let i = own.diagnostics.members.firstIndex { $0.role == .icmpIP4 }!
         own.diagnostics.members[i].entry = ProbeEntry(url: Probe("icmp://192.0.2.1")!, label: "Mine")
-        let both = plan("Cloudflare").config(beside: own)
-        #expect(both.references[.icmpIP4]?.map(\.url.host) == ["192.0.2.1", "8.8.8.8"])
-        #expect(both.references[.httpsIP6]?.map(\.url.host) == ["2001:4860:4860::8888"])
-    }
-
-    @Test func onATVDetailsGraphsWhatItDidBefore() {
-        let p = plan("Cloudflare"), own = defaults.probeConfig
-        func shown(_ c: ProbeConfig) -> ProbeLayout {
-            p.details(ProbeLayout(c.schedule(maxTimeoutMs: 1000, supports: { !$0.scheme.isLocal })), diagnostics: defaults.diagnostics)
-        }
-        let layout = shown(p.config(beside: own))
-        let before = ProbeLayout(own.schedule(maxTimeoutMs: 1000, supports: { !$0.scheme.isLocal }))
-        let old = before.entries.map { "\($0.slot) \($0.label) \($0.probe.url) \($0.graphed)" }
-        #expect(layout.entries.prefix(old.count).map { "\($0.slot) \($0.label) \($0.probe.url) \($0.graphed)" } == old)
-        #expect(layout.referenceNames == ["Google"])
-        #expect(layout.entries.suffix(4).allSatisfy { !$0.graphed })
+        let config = TargetPlan(.cloudflare, defaults: own).config
+        #expect(config.references[.icmpIP4]?.map(\.url.host) == ["192.0.2.1", "8.8.8.8"])
+        #expect(config.references[.httpsIP6]?.map(\.url.host) == ["2001:4860:4860::8888"])
     }
 }

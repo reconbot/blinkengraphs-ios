@@ -1,6 +1,6 @@
 # 23. Apple TV is a destination of this app
 
-**Status:** accepted
+**Status:** accepted; its editable Probes are replaced by [ADR 0042](0042-apple-tv-one-page-one-target.md)
 
 An Apple TV app diagnoses the network the TV is on, over Ethernet or Wi-Fi, with editable Probes, and can be left running as a dashboard. It ships from this repo as a tvOS destination of the same app, not a new repo.
 

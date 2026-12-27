@@ -18,16 +18,6 @@ enum Demo: String, CaseIterable {
         UserDefaults.standard.string(forKey: "demo").flatMap(Demo.init(rawValue:))
     }
 
-    /// `-range` at launch; nil (as in previews) means any range may be shown.
-    private static var launchRange: GraphRange? {
-        #if os(iOS)
-        // The one range the app draws.
-        return .fifteenMinutes
-        #else
-        UserDefaults.standard.string(forKey: "range").flatMap(GraphRange.init(rawValue:))
-        #endif
-    }
-
     private var plan: TargetPlan {
         let target: PingTarget = switch self {
         case .targetDown: PingTarget("shop.example.com")!
@@ -53,31 +43,19 @@ enum Demo: String, CaseIterable {
     func dashboard(defaults: Defaults = SpecResources.defaults, now: Double = 1_800_000_000, resumed: Double? = nil) -> Dashboard {
         var rng = SplitMix64(seed: rawValue.seed)
         var d = Dashboard(path: path, now: now)
-        // Raw for the range shown; the screenshot of 1h needs an hour, the others 15 minutes.
-        let rawSpan = Self.launchRange == .oneHour ? 3600.0 : 900
-        let start = now - rawSpan
+        let start = now - 900
         let end = self == .offline ? now - 95 : now
         // The same Measurements the app runs, fed generated results, so a screenshot shows what the
         // rules would really show.
         let link = d.path.link
         var m = Measurements(defaults: defaults, settle: 0)
         let plan = self.plan
-        #if os(iOS)
         let config = plan.config
-        #else
-        let config = plan.config(beside: defaults.probeConfig)
-        #endif
         m.setConfig(config, supports: SpecResources.supports)
         let schedule = m.schedule
         let layout = ProbeLayout(schedule)
         // The Probes that time a round trip; Hop Traces and Public Addresses are filled in below.
         let timed = schedule.filter { s in layout.cards.contains { $0.probe == s.probe } }
-        // A week of A1 Rows before Raw begins takes a while in a Debug build: only for a range that shows them.
-        if (Self.launchRange?.span ?? .max) > Int(rawSpan) {
-            m = Measurements(defaults: defaults, settle: 0,
-                             history: archives(defaults: defaults, probes: layout.graphed.map(\.probe), start: start, link: link, rng: &rng))
-            m.setConfig(config, supports: SpecResources.supports)
-        }
         m.setPath(link: link, up: true, viaVPN: d.path.vpn)
         m.resume(at: start)
         m.setActiveLinks([link])
@@ -108,7 +86,6 @@ enum Demo: String, CaseIterable {
         d.judged = snapshot.judged
         d.notSent = snapshot.notSent
         d.window = snapshot.window
-        d.links = snapshot.links
         d.history = m.history
         d.schedule = schedule
         d.layout = layout
@@ -129,7 +106,10 @@ enum Demo: String, CaseIterable {
             for probe in traces { d.hops[probe] = probe.family == .ip6 ? v6 : v4 }
             d.hopNames = names
         }
+        #if os(iOS)
         if self == .wifi { d.wifiName = "Example Wi-Fi" }
+        #endif
+        if ![.captive, .checking, .vpn, .offline].contains(self) { d.provider = self == .cellular ? "Example Mobile" : "Example Fiber" }
         d.targetAddresses = ["192.0.2.10", "2001:db8::10"]
         // Each second of the last minute, each from the network's own state, so the target's fault settles.
         var judge = TargetJudge()
@@ -158,34 +138,6 @@ enum Demo: String, CaseIterable {
         let lost = rng.unit() < shape.loss + (spike && self == .ispLoss ? 0.25 : 0)
         let rtt = shape.base + abs(rng.normal()) * shape.jitter + (spike ? shape.base * 0.8 : 0)
         return lost ? .failure : .success(ms: rtt)
-    }
-
-    /// Eight days of A1 Rows before Raw begins, from which the app's own writer builds A2 and A3.
-    /// The phone was in use by day and the app closed overnight, so nights are Pauses. In the ISP
-    /// scenario the trouble starts two hours ago.
-    private func archives(defaults: Defaults, probes: [Probe], start: Double, link: Link, rng: inout SplitMix64) -> History {
-        var h = History(defaults: defaults)
-        let step = 300, last = Int(start) / step * step - step, first = last - 8 * 86_400
-        for probe in probes {
-            for m in stride(from: first, through: last, by: step) {
-                let hour = (m / 3600) % 24
-                if (1...6).contains(hour) && last - m > 7200 { continue }
-                let troubled = self == .ispLoss && last - m <= 7200
-                guard let shape = (troubled || self != .ispLoss ? self : .wifi).shape(probe) else { continue }
-                var row = Row()
-                for _ in 0..<20 {
-                    let lost = rng.unit() < shape.loss
-                    row.record(lost ? nil : (shape.base + abs(rng.normal()) * shape.jitter * 0.6).rounded())
-                }
-                h.insert(row, key: HistoryKey(link: link, probe: probe), level: 0, m: m)
-            }
-        }
-        // The same nights the Rows skip: 01:00–07:00, ending where the last two hours begin.
-        for day in stride(from: first / 86_400 * 86_400, through: last, by: 86_400) {
-            let end = min(day + 7 * 3600, last - 7200)
-            if end > day + 3600 { h.add(Pause(begin: Double(day + 3600), end: Double(end))) }
-        }
-        return h
     }
 
     fileprivate struct Shape { var base: Double; var jitter: Double; var loss: Double; var spikeEvery = 0 }
