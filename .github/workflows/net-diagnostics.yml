@@ -3,9 +3,7 @@ on: workflow_dispatch
 jobs:
   probe:
     runs-on: xcode-27
-    timeout-minutes: 10
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@v5
-      - run: |
-          swiftc -swift-version 6 .github/diagnostics/e2e/*.swift -o /tmp/e2e
-          /tmp/e2e
+      - run: bash .github/diagnostics/logo/run.sh
