@@ -50,6 +50,8 @@ final class LookupStore {
         /// What public resolvers say; empty when the name servers didn't.
         var spread: [Spread]?
         var backers = Backers()
+        /// What its front page says it was made with.
+        var page: PageReading?
 
         /// The companies behind it; each nil while asking.
         struct Backers: Equatable {
@@ -255,6 +257,10 @@ final class LookupStore {
             let found = await WebHost(chain: forward.chain, headers: headers, owner: network)
             set { $0.backers.web = found }
         }
+        let page = Task {
+            let p = await LookupSockets.page(host, port: port)
+            set { $0.page = p }
+        }
         let mail = Task {
             var name = name
             var route = await MailRoute.read(name, ask: ask)
@@ -275,7 +281,7 @@ final class LookupStore {
             let host = await MailHost(servers: s.map(\.host), zone: domain, spf: texts.texts.first { $0.lowercased().hasPrefix("v=spf1 ") }, autodiscover: leads)
             set { $0.backers.route = settled; $0.backers.mail = host }
         }
-        for t in [registration, servers, records, texts, certificate, own, dnssec, web, mail] { await t.value }
+        for t in [registration, servers, records, texts, certificate, own, dnssec, web, page, mail] { await t.value }
     }
 
     func loadEmail(_ host: String, again: Bool = false) async {
@@ -420,6 +426,15 @@ final class LookupStore {
             web: WebHost(chain: ["shop.example.com", "shops.myshopify.com"], headers: ["cf-ray": "a704db1bf93d0aa9-IAD"], owner: nil),
             route: .servers([]),
             mail: MailHost(servers: ["mxa-00000001.gslb.pphosted.com"], zone: "example.com", spf: spf, autodiscover: nil))
+        domain?.page = .read(BuiltWith(html: Data(#"""
+        <meta name="generator" content="WordPress 7.1.5"><meta name="generator" content="WooCommerce 11.4.0">
+        <script src="/wp-content/plugins/contact-form-7/includes/js/index.js"></script><script src="/wp-includes/js/jquery/jquery-3.7.1.min.js"></script>
+        <div class="sm:flex md:flex lg:flex sm:p-2 md:p-4 lg:p-6 hover:underline focus:outline-none"></div>
+        <script async src="https://www.googletagmanager.com/gtag/js?id=G-EXAMPLE"></script><script src="https://js.stripe.com/v3/"></script>
+        <script src="https://static.hotjar.com/c/hotjar-1.js"></script><script src="https://cdn.cookielaw.org/scripttemplates/otSDKStub.js"></script>
+        <script src="https://static.klaviyo.com/onsite/js/a.js"></script><script src="https://widget.trustpilot.com/bootstrap/v5/tp.min.js"></script>
+        <link rel="stylesheet" href="/npm/swiper@11.2.0/swiper-bundle.min.css">
+        """#.utf8), headers: ["x-powered-by": "PHP/8.4.2"], cookies: [], host: "www.shop.example.com"), host: "www.shop.example.com")
         place = Place(reverse: "one.one.one.one", owner: .found(owner), certificate: certificate("one.one.one.one"))
         mail = Mail(reading: .refused, blocked: false)
         let smtp = SendingServer(host: "smtp.example.com", port: 465, security: .tls, source: .published)

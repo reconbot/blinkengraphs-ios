@@ -381,19 +381,95 @@ private struct WhoCard: View {
 
     private func row(_ name: String, _ p: Party) -> some View { row(name, p.sure ? p.name : "Probably \(p.name)", p.evidence) }
 
-    /// `value` is nil while asking.
-    private func row(_ name: String, _ value: String?, _ evidence: String? = nil) -> some View {
+    private func row(_ name: String, _ value: String?, _ evidence: String? = nil) -> some View { EvidenceRow(name: name, value: value, evidence: evidence) }
+}
+
+/// A finding, and what it was told from.
+private struct EvidenceRow: View {
+    let name: String
+    /// Nil while asking.
+    let value: String?
+    var evidence: String?
+    /// Selectable text can take the taps meant for a button around it.
+    var selectable = true
+    @Environment(\.palette) private var palette
+
+    var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 10) {
             Text(name).font(.subheadline).foregroundStyle(palette.textWeak).frame(width: 92, alignment: .leading)
             VStack(alignment: .leading, spacing: 2) {
-                Text(value ?? "Looking up…").font(.subheadline.weight(value == nil ? .regular : .medium))
-                    .foregroundStyle(value == nil ? palette.textWeak : palette.text).textSelection(.enabled)
+                let text = Text(value ?? "Looking up…").font(.subheadline.weight(value == nil ? .regular : .medium))
+                    .foregroundStyle(value == nil ? palette.textWeak : palette.text)
+                if selectable { text.textSelection(.enabled) } else { text }
                 if let evidence { Text(evidence).font(.caption).foregroundStyle(palette.textWeak) }
             }
             .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
         }
         .accessibilityElement(children: .combine)
+    }
+}
+
+extension EnvironmentValues {
+    /// Screenshots only: every row of "Built with" open, since CI has no finger.
+    @Entry var builtWithOpenPreview = false
+}
+
+/// What the target's website was made with, as far as its front page shows.
+private struct BuiltWithCard: View {
+    let reading: PageReading?
+    let host: String
+    /// Kinds shown one finding a row.
+    @State private var open: Set<BuiltWith.Kind> = []
+    @Environment(\.builtWithOpenPreview) private var preview
+    @Environment(\.palette) private var palette
+
+    var body: some View {
+        Card(title: "Built with", accent: palette.color("color.section.upload")) {
+            if case .read(_, let last)? = reading, last != host { Text(last).font(.caption).foregroundStyle(palette.textWeak) }
+        } content: {
+            VStack(alignment: .leading, spacing: 10) {
+                switch reading {
+                case nil: Waiting()
+                case .unanswered?: Waiting(text: "Its front page couldn't be read over HTTPS.")
+                case .refused(let status)?: Waiting(text: "The site didn't give the app its front page (status \(status)). Some turn away anything but a browser.")
+                case .notHTML?: Waiting(text: "Its front page isn't HTML.")
+                case .read(let b, _)?:
+                    if b.tools.isEmpty { Waiting(text: "Nothing on its front page says.") }
+                    ForEach(BuiltWith.Kind.allCases, id: \.self) { kind in rows(kind, b.tools.filter { $0.kind == kind }) }
+                }
+            }
+        }
+    }
+
+    @ViewBuilder private func rows(_ kind: BuiltWith.Kind, _ tools: [BuiltWith.Tool]) -> some View {
+        // A page can have dozens of these.
+        if [.plugin, .library, .service].contains(kind), tools.count > 1, !preview, !open.contains(kind) {
+            Button { open.insert(kind) } label: {
+                EvidenceRow(name: title(kind), value: tools.map(shown).joined(separator: ", "), evidence: "Tap for what says so", selectable: false)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+        } else {
+            ForEach(Array(tools.enumerated()), id: \.offset) { i, t in
+                EvidenceRow(name: i == 0 ? title(kind) : "", value: shown(t), evidence: t.evidence)
+            }
+        }
+    }
+
+    private func shown(_ t: BuiltWith.Tool) -> String { (t.sure ? "" : "Probably ") + [t.name, t.version].compactMap { $0 }.joined(separator: " ") }
+
+    private func title(_ kind: BuiltWith.Kind) -> String {
+        switch kind {
+        case .site: "Site"
+        case .plugin: "Plugins"
+        case .framework: "Framework"
+        case .build: "Build tool"
+        case .library: "Libraries"
+        case .service: "Services"
+        case .server: "Server"
+        case .leftover: "Left behind"
+        }
     }
 }
 
@@ -417,6 +493,7 @@ struct DomainView: View {
                     if let d = store.domain {
                         LookupHeadline(headline: headline(d, zone: zone, host: host))
                         WhoCard(domain: d, zone: zone)
+                        BuiltWithCard(reading: d.page, host: host)
                         registration(d.registration)
                         CertificateCard(reading: d.certificate, host: host, port: LookupStore.webPort(target), lenient: false, now: now)
                         servers(d)

@@ -117,6 +117,7 @@ jobs:
                                 ("checks-target-waiting-light", "Checks, no answer yet"),
                                 ("paused-light", "After a Pause"), ("paused-synthwave-84", "The same, SynthWave '84"),
                                 ("hops-read-wifi-dark", "Hop Traces, one round read"), ("latency-scrolled-dark", "Latency, scrolled back"),
+                                ("built-with-dark", "Built with"), ("built-with-open-dark", "Built with, opened"),
                                 ("domain-of-address-dark", "Domain, of an address"), ("email-of-address-dark", "Email, of an address")]:
               out.append(f'<td align="center"><img src="{name}.png" width="180"><br><sub>{caption}</sub></td>')
           out += ["</tr></table>", "", "### How the Verdict was reached", "", "<table>"]
