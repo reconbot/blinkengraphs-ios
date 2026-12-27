@@ -14,7 +14,7 @@ private func owner(_ organization: String) -> NetworkOwner {
     @Test func aHeaderNamesTheHostBehindAFront() {
         // As www.allbirds.com answered in December 2026.
         let shop = web(["www.a.test", "shops.myshopify.com"], ["cf-ray": "a7-IAD", "server": "cloudflare", "powered-by": "Shopify"], "Cloudflare, Inc.")
-        #expect(shop.front?.name == "Cloudflare" && shop.host == Party("Shopify", "its powered-by header"))
+        #expect(shop.front?.name == "Cloudflare" && shop.host == Party("Shopify", "Its powered-by header"))
         let moz = web(["www.a.test", "www-a.fastly-edge.com"], ["via": "1.1 google, 1.1 varnish", "x-served-by": "cache-lga-1-LGA"])
         #expect(moz.front?.name == "Fastly" && moz.host?.name == "Google Cloud")
     }
@@ -24,7 +24,7 @@ private func owner(_ organization: String) -> NetworkOwner {
         #expect(w.front == Party("Akamai", "e1.dsca.akamaiedge.net") && w.host == nil)
         // Nothing but the address says so.
         #expect(web([], [:], "Cloudflare, Inc.") == web(["a.test"], [:], "Cloudflare, Inc."))
-        #expect(web([], [:], "Cloudflare, Inc.").front?.evidence == "its address")
+        #expect(web([], [:], "Cloudflare, Inc.").front?.evidence == "Its address")
     }
 
     @Test func aliasesNameTheHost() {
@@ -40,7 +40,7 @@ private func owner(_ organization: String) -> NetworkOwner {
     }
 
     @Test func theNetworksOwnerIsOnlyLikely() {
-        #expect(web(["a.test"], ["server": "nginx"], "Hetzner Online GmbH").host == Party("Hetzner Online GmbH", "it runs the network the site is on", sure: false))
+        #expect(web(["a.test"], ["server": "nginx"], "Hetzner Online GmbH").host == Party("Hetzner Online GmbH", "It runs the network the site is on", sure: false))
         #expect(web().host == nil && web().front == nil)
     }
 }

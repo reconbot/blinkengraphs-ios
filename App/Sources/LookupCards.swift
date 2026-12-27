@@ -303,7 +303,7 @@ private struct WhoCard: View {
     private var backers: LookupStore.Domain.Backers { domain.backers }
 
     var body: some View {
-        Card(title: "Who runs this", accent: palette.color("color.section.download")) {
+        Card(title: "Who runs this", accent: palette.color("color.section.latency")) {
             EmptyView()
         } content: {
             VStack(alignment: .leading, spacing: 10) {

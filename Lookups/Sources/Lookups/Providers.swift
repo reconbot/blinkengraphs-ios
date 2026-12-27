@@ -21,7 +21,7 @@ public struct WebHost: Equatable, Sendable {
     public init(chain: [String], headers: [String: String], owner: NetworkOwner?) {
         func byHeader(_ marks: [Mark]) -> Party? {
             marks.lazy.compactMap { m in
-                headers[m.header].flatMap { m.value.isEmpty || $0.lowercased().contains(m.value) ? Party(m.name, "its \(m.header) header") : nil }
+                headers[m.header].flatMap { m.value.isEmpty || $0.lowercased().contains(m.value) ? Party(m.name, "Its \(m.header) header") : nil }
             }.first
         }
         // An alias's last name is nearest the server.
@@ -32,9 +32,9 @@ public struct WebHost: Equatable, Sendable {
         var host = byHeader(Self.hostMarks) ?? byAlias(Self.hosts)
         if let owner, let name = owner.organization ?? owner.network {
             if let known = Self.fronts.first(where: { name.lowercased().hasPrefix($0.name.lowercased()) }) {
-                front = front ?? Party(known.name, "its address")
+                front = front ?? Party(known.name, "Its address")
             } else if front == nil, host == nil {
-                host = Party(name, "it runs the network the site is on", sure: false)
+                host = Party(name, "It runs the network the site is on", sure: false)
             }
         }
         // Cloudflare Pages behind Cloudflare is one company, not one hiding another.
