@@ -216,11 +216,14 @@ enum LookupSockets {
         let tls = NWProtocolTLS.Options()
         return await withCheckedContinuation { continuation in
             let once = Once<CertificateReading> { continuation.resume(returning: $0) }
-            sec_protocol_options_set_verify_block(tls.securityProtocolOptions, { _, shown, decide in
-                let chain = SecTrustCopyCertificateChain(sec_trust_copy_ref(shown).takeRetainedValue()) as? [SecCertificate] ?? []
+            sec_protocol_options_set_verify_block(tls.securityProtocolOptions, { handshake, _, decide in
+                // As sent. Asking the trust object for its chain would evaluate it, online and unbounded.
+                nonisolated(unsafe) var chain: [SecCertificate] = []
+                _ = sec_protocol_metadata_access_peer_certificate_chain(handshake) { chain.append(sec_certificate_copy_ref($0).takeRetainedValue()) }
+                let sent = chain
                 decide(false)
                 let took = ms(since: start)
-                @Sendable func answer(fetching: Bool) -> CertificateReading { certificate(chain, host: host, fetching: fetching).map { .found($0, ms: took) } ?? .none }
+                @Sendable func answer(fetching: Bool) -> CertificateReading { certificate(sent, host: host, fetching: fetching).map { .found($0, ms: took) } ?? .none }
                 let quick = answer(fetching: false)
                 guard case .found(let c, _) = quick, c.fault == .untrusted else { return once.resume(quick) }
                 // A browser fetches a certificate the server forgot to send. For one nobody vouches for,
