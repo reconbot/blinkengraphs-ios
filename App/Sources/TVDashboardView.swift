@@ -66,11 +66,11 @@ struct DashboardView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             VStack(alignment: .trailing, spacing: 32) {
                 PathColumn(dashboard: dashboard)
-                if SpeedTest.shared.state != .idle { SpeedCard(dashboard: dashboard) }
-                Spacer(minLength: 0)
                 HStack(spacing: 16) {
-                    Button("Test speed", systemImage: "gauge.with.needle") { SpeedTest.shared.start { Monitor.shared.dashboard } }
-                        .focused($focus, equals: .speed)
+                    Button { SpeedTest.shared.start { Monitor.shared.dashboard } } label: {
+                        Label("Test speed", systemImage: "gauge.with.needle").frame(maxWidth: .infinity)
+                    }
+                    .focused($focus, equals: .speed)
                     Button { showingSettings = true } label: { Image(systemName: "gearshape") }
                         .accessibilityLabel("Settings")
                         .focused($focus, equals: .settings)
@@ -78,6 +78,8 @@ struct DashboardView: View {
                 .buttonStyle(ChromeButtonStyle())
                 // A monospaced Theme's labels are wider than the column.
                 .lineLimit(1).minimumScaleFactor(0.7)
+                // Under its button, which then stays put when a result arrives.
+                if SpeedTest.shared.state != .idle { SpeedCard(dashboard: dashboard) }
             }
             .frame(width: 660)
         }

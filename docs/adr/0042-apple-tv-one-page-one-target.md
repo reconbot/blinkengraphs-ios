@@ -6,7 +6,7 @@ Details was the iPhone app from before [ADR 0035](0035-one-target-on-iphone.md):
 
 - **One page.** The answer, the Path and the graph fill the first screen. Below it, a scroll of the remote away, are the Verdict's steps, the target's checks, the provider with the public addresses, and the Hop Traces. The first screen stops short of the edge so that "Details" shows under it. The app opens with focus on Test speed, and focus returning to the first screen scrolls it to the top: nothing above the buttons takes focus, so the remote alone couldn't reach the answer again. `RemoteTests/` presses the remote in the simulator to check both, since a drawn screenshot has no focus.
 - **The graph has two lines, five minutes and a legend.** Router and target: a rise in both is the Wi-Fi's, a rise in the target's alone is past the router. The checks below have a small graph each.
-- **Less on the first screen.** The Path has no graphs of its own, Speed appears once a test has been run, and "Your internet is working" suggests nothing to try.
+- **Less on the first screen.** The Path has no graphs of its own, Test speed and Settings sit under it, and Speed appears below its button once a test has been run, and "Your internet is working" suggests nothing to try.
 - **No Probes of one's own, and no History on disk**, as on iPhone. The first launch of this version deletes what earlier ones kept.
 - **The built-in dark Theme is drawn on black.** Its near-black surfaces, right on a phone's screen, glowed bright blue on the owner's TV. The other Themes keep their colors, since they were picked for them.
 - **The Privacy Policy is one text view.** SwiftUI's ScrollView moves only from one focusable view to the next, which made each paragraph a stop.
