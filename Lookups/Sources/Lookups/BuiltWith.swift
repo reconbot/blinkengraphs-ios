@@ -375,19 +375,19 @@ private struct Lines {
 
     private func follows(_ part: [UInt8], from: Int) -> Bool {
         // Only so far, or a page that repeats the first half would have each looked past to the end.
-        let near = bytes[from..<min(from + 64, bytes.count)].prefix { $0 != UInt8(ascii: "/") && $0 != UInt8(ascii: "\n") }
-        return near.indices.contains { near[$0...].starts(with: part) }
+        guard let at = find(part, from: from, within: 64) else { return false }
+        return !bytes[from..<at].contains { $0 == UInt8(ascii: "/") || $0 == UInt8(ascii: "\n") }
     }
 
     private static func isWord(_ byte: UInt8) -> Bool {
         UInt8(ascii: "a")...UInt8(ascii: "z") ~= byte | 0x20 || UInt8(ascii: "0")...UInt8(ascii: "9") ~= byte
     }
 
-    private func find(_ part: [UInt8], from: Int) -> Int? {
+    private func find(_ part: [UInt8], from: Int, within: Int = .max) -> Int? {
         guard !part.isEmpty, from < bytes.count else { return nil }
         return bytes.withUnsafeBytes { all in
             part.withUnsafeBytes { part in
-                memmem(all.baseAddress! + from, all.count - from, part.baseAddress!, part.count).map { all.baseAddress!.distance(to: $0) }
+                memmem(all.baseAddress! + from, min(within, all.count - from), part.baseAddress!, part.count).map { all.baseAddress!.distance(to: $0) }
             }
         }
     }

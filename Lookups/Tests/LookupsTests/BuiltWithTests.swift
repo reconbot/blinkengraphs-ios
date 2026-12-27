@@ -159,7 +159,8 @@ import Testing
                       "<script src='/a.1a.1a.1a.1a.1a.1a.1'></script>", "<script src=/a@1/a@1/a@1/a@1/a@1></script>", "<img src=//s3.s3.s3.s3.s3.s3.s3.s3.s3.s3>",
                       "<script>'//s3.s3.s3.s3.s3.s3.s3.s3'</script>", "<a class='fa- slick- a:b'>", "<!--WP Rocke-->", "<meta name=generator content=a,b,c>"])
     func hostilePagesEnd(piece: String) {
-        for text in [piece, String(repeating: piece, count: 100_000)] {
+        // The app reads no more of a page than this.
+        for text in [piece, String(repeating: piece, count: (1 << 20) / piece.utf8.count)] {
             let took = ContinuousClock().measure { _ = BuiltWith(html: text.utf8, headers: [:], cookies: [], host: "") }
             #expect(took < .seconds(10))
         }
