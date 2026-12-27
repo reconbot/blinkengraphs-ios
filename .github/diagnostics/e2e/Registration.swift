@@ -1,0 +1,100 @@
+import Foundation
+
+/// Who registered a domain, and until when. The registrant's own details are left out: most are
+/// redacted, and the rest are a person's.
+public struct Registration: Equatable, Sendable {
+    public var registrar: String?
+    public var registered: Date?
+    public var expires: Date?
+    public var nameServers: [String] = []
+    /// In RDAP's words, such as `client transfer prohibited`.
+    public var status: [String] = []
+
+    /// An RDAP domain object (RFC 9083).
+    public init?(rdap data: Data) {
+        guard let json = try? JSONDecoder().decode(RDAP.self, from: data), json.objectClassName == "domain" else { return nil }
+        registrar = json.entities?.first { $0.roles?.contains("registrar") == true }?.name
+        func date(_ action: String) -> Date? { json.events?.first { $0.eventAction == action }.flatMap { Self.date($0.eventDate) } }
+        registered = date("registration")
+        expires = date("expiration")
+        nameServers = (json.nameservers ?? []).compactMap(\.ldhName).map(hostName).sorted()
+        status = json.status ?? []
+    }
+
+    public init(registrar: String? = nil, registered: Date? = nil, expires: Date? = nil, nameServers: [String] = [], status: [String] = []) {
+        self.registrar = registrar; self.registered = registered; self.expires = expires
+        self.nameServers = nameServers; self.status = status
+    }
+
+    static func date(_ text: String) -> Date? {
+        // Only the day is shown, and registries differ in what follows it.
+        let day = text.prefix(10).split(separator: "-").compactMap { Int($0) }
+        guard day.count == 3, day[0] > 1900, (1...12).contains(day[1]), (1...31).contains(day[2]) else { return nil }
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "UTC")!
+        return calendar.date(from: DateComponents(year: day[0], month: day[1], day: day[2]))
+    }
+}
+
+/// IANA's list of each TLD's RDAP server (RFC 9224).
+public struct RDAPServers: Sendable {
+    private let servers: [String: URL]
+
+    public init?(_ data: Data) {
+        struct File: Decodable { let services: [[[String]]] }
+        guard let file = try? JSONDecoder().decode(File.self, from: data) else { return nil }
+        var servers: [String: URL] = [:]
+        for service in file.services where service.count == 2 {
+            // iOS refuses plain HTTP.
+            guard let url = service[1].first(where: { $0.hasPrefix("https://") }).flatMap(URL.init) else { continue }
+            for tld in service[0] { servers[tld.lowercased()] = url }
+        }
+        self.servers = servers
+    }
+
+    /// Nil where the registry has none listed, as .io and .de don't.
+    public func url(for domain: String) -> URL? {
+        let domain = hostName(domain)
+        // The longest suffix wins (RFC 9224 section 4).
+        let labels = domain.split(separator: ".")
+        for i in labels.indices.dropFirst() {
+            if let base = servers[labels[i...].joined(separator: ".")] {
+                return base.appendingPathComponent("domain").appendingPathComponent(domain)
+            }
+        }
+        return nil
+    }
+}
+
+private struct RDAP: Decodable {
+    struct Event: Decodable { let eventAction: String; let eventDate: String }
+    struct Server: Decodable { let ldhName: String? }
+    struct Entity: Decodable {
+        let roles: [String]?
+        let name: String?
+
+        enum Keys: String, CodingKey { case roles, vcardArray }
+
+        init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: Keys.self)
+            roles = try? c.decode([String].self, forKey: .roles)
+            // jCard (RFC 7095): ["vcard", [["fn", {}, "text", "Name"], …]]
+            var name: String?
+            if var card = try? c.nestedUnkeyedContainer(forKey: .vcardArray), (try? card.decode(String.self)) != nil,
+               var properties = try? card.nestedUnkeyedContainer() {
+                while !properties.isAtEnd, var p = try? properties.nestedUnkeyedContainer() {
+                    guard (try? p.decode(String.self)) == "fn", (try? p.nestedContainer(keyedBy: Keys.self)) != nil,
+                          (try? p.decode(String.self)) != nil, let value = try? p.decode(String.self), !value.isEmpty else { continue }
+                    name = value
+                    break
+                }
+            }
+            self.name = name
+        }
+    }
+    let objectClassName: String
+    let status: [String]?
+    let events: [Event]?
+    let entities: [Entity]?
+    let nameservers: [Server]?
+}
