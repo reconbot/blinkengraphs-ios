@@ -81,6 +81,8 @@ struct OutlineTests {
                   •: b.example
                 status: none
                 isWhois: false
+                contacts: none
+                registrarRecord: -
             """)
     }
 
@@ -94,4 +96,18 @@ struct OutlineTests {
         let text = Outline.text((0..<5000).map { "name\($0)" })
         #expect(text.hasSuffix("and 4900 more") && text.split(separator: "\n").count == 101)
     }
+}
+
+struct ContactTests {
+    @Test func aStrangersContactsHaveASize() throws {
+        let long = String(repeating: "x\u{202E}", count: 10_000)
+        let card: [Any] = ["vcard", [["fn", [String: Any](), "text", long], ["adr", [String: Any](), "text", Array(repeating: long, count: 100)], ["contact-uri", [String: Any](), "uri", "https://a.example/" + long]]]
+        let entities = (0..<10).map { ["roles": ["registrant"], "vcardArray": card, "handle": "\($0)"] as [String: Any] }
+        let all = Contact.read(rdap: try JSONSerialization.data(withJSONObject: ["entities": entities]))
+        #expect(all.count == 1 && all[0].form == nil)
+        #expect((all[0].name?.unicodeScalars.count ?? 0) <= 101 && (all[0].address?.unicodeScalars.count ?? 0) < 1000)
+    }
+
+    @Test(arguments: ["[]", "{\"entities\":{}}", "{\"entities\":[{\"roles\":[\"registrant\"],\"vcardArray\":[1,[[],[1,2,3,4],[\"adr\",1,2,3]]]}]}"])
+    func oddShapesHaveNone(_ json: String) { #expect(Contact.read(rdap: Data(json.utf8)).isEmpty) }
 }

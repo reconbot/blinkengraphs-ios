@@ -40,6 +40,8 @@ final class LookupStore {
     struct Domain: Equatable {
         var zone: Zone.Found
         var registration: RegistrationReading?
+        /// Who to reach about it; empty when none is public.
+        var contacts: Read<[Contact]>?
         var servers: [NameServerReading]?
         /// In the order shown; nil while asking.
         var records: [Row]?
@@ -245,6 +247,9 @@ final class LookupStore {
         let registration = Task {
             let r = await LookupSockets.registration(name)
             set { $0.registration = r }
+            guard case .found(let found) = r else { return }
+            let c = await LookupSockets.contacts(found)
+            set { $0.contacts = Read(c) }
         }
         let servers = Task {
             let names = Set(await ask(name, .ns).records.compactMap { if case .host(let h) = $0.value, $0.type == .ns, !h.isEmpty { h } else { nil } }).sorted().prefix(mostServers)
@@ -473,6 +478,10 @@ final class LookupStore {
         let spf = "v=spf1 ptr include:_spf.google.com include:servers.mcsv.net ~all"
         domain = Domain(
             zone: .zone("example.com"), registration: .found(registration),
+            contacts: .read(Contact.read(rdap: Data(#"""
+            {"entities":[{"roles":["registrant","administrative"],"vcardArray":["vcard",[["fn",{},"text","Example Shop, Inc."],["email",{},"text","domains@example.com"],
+             ["tel",{"type":"voice"},"uri","tel:+1.2025550100"],["adr",{"cc":"US"},"text",["","","1 Example Street","Springfield","NY","10001",""]]]]}]}
+            """#.utf8))),
             servers: [.init(host: "ns1.example.net", outcome: .answered(ms: 12, serial: 2_026_121_401)),
                       .init(host: "ns2.example.net", outcome: .answered(ms: 19, serial: 2_026_121_401)),
                       .init(host: "ns3.example.net", outcome: .silent)],

@@ -534,7 +534,7 @@ struct DomainView: View {
                         LookupHeadline(headline: d.headline(host: host, now: now))
                         WhoCard(domain: d, zone: zone)
                         BuiltWithCard(reading: d.page, host: host)
-                        registration(d.registration)
+                        registration(d.registration, d.contacts)
                         CertificateCard(reading: d.certificate, host: host, port: LookupStore.webPort(target), lenient: false, now: now)
                         servers(d)
                         spread(d.spread)
@@ -553,7 +553,7 @@ struct DomainView: View {
         }
     }
 
-    private func registration(_ reading: RegistrationReading?) -> some View {
+    private func registration(_ reading: RegistrationReading?, _ contacts: LookupStore.Read<[Contact]>?) -> some View {
         Card(title: "Registration", accent: palette.color("color.section.network")) {
             if case .found(let r)? = reading { Text(r.isWhois ? "whois" : "RDAP").font(.caption).foregroundStyle(palette.textWeak) }
         } content: {
@@ -569,9 +569,22 @@ struct DomainView: View {
                     if let d = r.expires { FactRow(name: "Expires", values: [day(d)]) }
                     if let d = r.registered { FactRow(name: "Registered", values: [day(d)]) }
                     if !r.status.isEmpty { FactRow(name: "Status", values: r.status) }
+                    switch contacts {
+                    case nil: FactRow(name: "Contacts", values: ["Looking up…"], copies: false)
+                    case .unanswered?: FactRow(name: "Contacts", values: ["The registrar didn't answer"], copies: false)
+                    case .read(let all)?:
+                        if all.isEmpty { FactRow(name: "Contacts", values: ["Not public"], copies: false) }
+                        ForEach(Array(all.enumerated()), id: \.offset) { _, c in contact(c) }
+                    }
                 }
             }
         }
+    }
+
+    @ViewBuilder private func contact(_ c: Contact) -> some View {
+        Text(c.roles.map(\.rawValue).joined(separator: ", ").localizedCapitalized).font(.caption).foregroundStyle(palette.textWeak).padding(.top, 4)
+        let facts: [(String, String?)] = [("Name", c.name), ("Company", c.organization), ("Email", c.email), ("Phone", c.phone), ("Address", c.address), ("Form", c.form)]
+        ForEach(facts.filter { $0.1 != nil }, id: \.0) { FactRow(name: $0.0, values: [$0.1 ?? ""]) }
     }
 
     private func servers(_ d: LookupStore.Domain) -> some View {

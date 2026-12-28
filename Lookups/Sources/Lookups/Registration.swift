@@ -1,7 +1,6 @@
 import Foundation
 
-/// Who registered a domain, and until when. The registrant's own details are left out: most are
-/// redacted, and the rest are a person's.
+/// Where a domain is registered, until when, and by whom as far as that is public.
 public struct Registration: Equatable, Sendable {
     public var registrar: String?
     public var registered: Date?
@@ -11,6 +10,10 @@ public struct Registration: Equatable, Sendable {
     public var status: [String] = []
     /// Told by whois, not RDAP.
     public var isWhois = false
+    /// Empty when none is public here; the registrar may have them.
+    public var contacts: [Contact] = []
+    /// The registrar's own record. The registries of .com and .net leave the contacts to it.
+    public var registrarRecord: URL?
 
     /// An RDAP domain object (RFC 9083).
     public init?(rdap data: Data) {
@@ -21,11 +24,14 @@ public struct Registration: Equatable, Sendable {
         expires = date("expiration")
         nameServers = (json.nameservers ?? []).compactMap(\.ldhName).map(hostName).sorted().prefix(mostServers).map { $0.printable(255) }
         status = (json.status ?? []).prefix(20).map(\.tidy)
+        contacts = Contact.read(rdap: data)
+        registrarRecord = json.links?.first { $0.rel == "related" && $0.type == "application/rdap+json" && $0.href?.lowercased().hasPrefix("https://") == true }?
+            .href.flatMap { URL(string: $0) }
     }
 
-    public init(registrar: String? = nil, registered: Date? = nil, expires: Date? = nil, nameServers: [String] = [], status: [String] = [], isWhois: Bool = false) {
+    public init(registrar: String? = nil, registered: Date? = nil, expires: Date? = nil, nameServers: [String] = [], status: [String] = [], isWhois: Bool = false, contacts: [Contact] = []) {
         self.registrar = registrar; self.registered = registered; self.expires = expires
-        self.nameServers = nameServers; self.status = status; self.isWhois = isWhois
+        self.nameServers = nameServers; self.status = status; self.isWhois = isWhois; self.contacts = contacts
     }
 
     static func date(_ text: String) -> Date? {
@@ -77,6 +83,7 @@ public struct RDAPServers: Sendable {
 struct RDAP: Decodable {
     struct Event: Decodable { let eventAction: String; let eventDate: String }
     struct Server: Decodable { let ldhName: String? }
+    struct Link: Decodable { let rel: String?; let type: String?; let href: String? }
     struct Entity: Decodable {
         let roles: [String]?
         let name: String?
@@ -108,6 +115,7 @@ struct RDAP: Decodable {
     let events: [Event]?
     let entities: [Entity]?
     let nameservers: [Server]?
+    let links: [Link]?
     // An address block's own (section 5.4).
     let name: String?
     let country: String?

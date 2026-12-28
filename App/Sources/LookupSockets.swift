@@ -222,6 +222,13 @@ enum LookupSockets {
         return .missing
     }
 
+    /// The registry's, or where it has none its registrar's; nil when that didn't answer.
+    static func contacts(_ registration: Registration) async -> [Contact]? {
+        guard registration.contacts.isEmpty, let url = registration.registrarRecord else { return registration.contacts }
+        guard let reply = await get(url), reply.status == 200 else { return nil }
+        return Registration(rdap: Data(reply.body))?.contacts
+    }
+
     /// By TLD. Which server a registry has rarely changes.
     @MainActor private static var whoisServers: [Substring: Whois.Server] = [:]
 
