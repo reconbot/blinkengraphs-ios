@@ -137,7 +137,6 @@ private struct RollingBand: View {
 }
 
 private struct OnTube: ViewModifier {
-    let on: Bool
     @Environment(\.tube) private var tube
     @Environment(\.trailPreview) private var preview
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -146,9 +145,9 @@ private struct OnTube: ViewModifier {
     @State private var late: Double?
 
     func body(content: Content) -> some View {
-        let trails = on && tube != nil && !reduceMotion && !ScreenshotRun.requested
+        let trails = tube != nil && !reduceMotion && !ScreenshotRun.requested
         content
-            .modifier(Bent(tube: on ? tube : nil, late: late ?? 0, trails: trails && late != nil, preview: preview))
+            .modifier(Bent(tube: tube, late: late ?? 0, trails: trails && late != nil, preview: preview))
             .onGeometryChange(for: Double?.self) { trails ? $0.frame(in: .global).minY : nil } action: { top in
                 if late == nil || top == nil { late = top } else { withAnimation(.smooth(duration: 0.22)) { late = top } }
             }
@@ -188,7 +187,7 @@ private struct Bent: ViewModifier, Animatable {
 
 extension View {
     /// Bends this view with the tube it is on. Not for a view that holds a text field, a system
-    /// picker or another UIKit view: SwiftUI may draw a placeholder in place of those
+    /// picker or another UIKit view: SwiftUI draws a placeholder in place of those, on a flat Theme too
     /// (https://developer.apple.com/documentation/swiftui/view/layereffect(_:maxsampleoffset:isenabled:)).
-    func onTube(_ on: Bool = true) -> some View { modifier(OnTube(on: on)) }
+    func onTube() -> some View { modifier(OnTube()) }
 }

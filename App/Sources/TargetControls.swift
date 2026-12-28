@@ -34,11 +34,12 @@ struct TargetField: View {
 
     var body: some View {
         HStack(spacing: 4) {
-            Group { if search == nil { shown } else { field } }
-                .frame(minHeight: 52)
-                .background(shape.fill(palette.card))
-                .overlay { shape.strokeBorder(search == nil ? palette.cardEdge : palette.accent, lineWidth: search == nil ? 1 : 2) }
-                .onTube(search == nil)
+            // The field is never on the tube: even switched off, the effect draws a "no entry" sign over it.
+            if search == nil {
+                boxed(shown, edge: palette.cardEdge, width: 1).onTube()
+            } else {
+                boxed(field, edge: palette.accent, width: 2)
+            }
             if search != nil {
                 Button("Cancel") { withAnimation(.smooth) { search = nil } }
                     .foregroundStyle(palette.color("color.section.network"))
@@ -47,6 +48,13 @@ struct TargetField: View {
                     .transition(.move(edge: .trailing).combined(with: .opacity))
             }
         }
+    }
+
+    private func boxed(_ content: some View, edge: Color, width: Double) -> some View {
+        content
+            .frame(minHeight: 52)
+            .background(shape.fill(palette.card))
+            .overlay { shape.strokeBorder(edge, lineWidth: width) }
     }
 
     private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: min(16, palette.cardRadius), style: .continuous) }
