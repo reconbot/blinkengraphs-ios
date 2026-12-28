@@ -34,9 +34,9 @@ An app installed this way expires after 7 days unless the tool refreshes it ([Al
 
 ## Apple TV
 
-<p align="center"><img src="https://raw.githubusercontent.com/reconbot/blinkengraphs-ios/ci-screenshots/main/tv-wifi-loss-dark.png" width="640" alt="Apple TV saying the Wi-Fi is dropping data, what to try, the path and 5 minutes of latency"></p>
+<p align="center"><img src="https://raw.githubusercontent.com/reconbot/blinkengraphs-ios/ci-screenshots/main/tv-wifi-loss-dark.png" width="640" alt="Apple TV saying the Wi-Fi is dropping data, what to try, the path and a minute of latency"></p>
 
-On Apple TV (tvOS 18 or later) the app answers one question: why isn't the internet working? It says whether the fault is your Wi-Fi, your provider or the site, how it can tell, and what to try, with the path and a graph of the last 5 minutes ([ADR 0036](docs/adr/0036-apple-tv-answers-why.md)). **Test speed** downloads from Cloudflare and uploads to it, for up to 8 seconds each, and says whether that is enough for video ([ADR 0037](docs/adr/0037-a-speed-test-when-asked.md)). It checks Cloudflare unless you set another target in Settings.
+On Apple TV (tvOS 18 or later) the app answers one question: why isn't the internet working? It says whether the fault is your Wi-Fi, your provider or the site, how it can tell, and what to try, with the path and a graph of the last minute ([ADR 0036](docs/adr/0036-apple-tv-answers-why.md)). **Test speed** downloads from Cloudflare and uploads to it, for up to 8 seconds each, and says whether that is enough for video ([ADR 0037](docs/adr/0037-a-speed-test-when-asked.md)). It checks Cloudflare unless you set another target in Settings.
 
 Scroll down for the details, the same ones the iPhone's Connection view has: the Verdict's steps, the target's checks, your provider and public addresses, and Hop Traces ([ADR 0042](docs/adr/0042-apple-tv-one-page-one-target.md)). Settings → Display → Keep the screen on holds off the screen saver. Apple TV has no Local Network Privacy, cellular, reports, Theme import or Wi-Fi name. There is no Apple TV download yet: build it from source below, choosing your Apple TV as the run destination.
 

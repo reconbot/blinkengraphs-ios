@@ -120,7 +120,7 @@ struct LatencyChart: View {
             }
         }
         .accessibilityElement()
-        .accessibilityLabel("Latency over the last \(Int(span / 60)) minutes")
+        .accessibilityLabel(span <= 60 ? "Latency over the last minute" : "Latency over the last \(Int(span / 60)) minutes")
     }
 
     private var lines: [ChartLine] { series.map(ChartLine.init) }

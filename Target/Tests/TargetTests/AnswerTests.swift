@@ -67,6 +67,8 @@ private func answer(_ target: String = "shop.example.com", router: Double? = 0, 
         #expect(answer(router: 1, internet: 1).headline == "Your Wi-Fi isn't working")
         #expect(answer(internet: 1).headline == "Your internet is down")
         #expect(answer(internet: 1).reason.hasPrefix("Your Wi-Fi is fine"))
+        // The live number ends its line, so its digits move no other words.
+        #expect(answer(internet: 0.3).reason.hasSuffix(" ms.\nThe loss starts past it."))
         #expect(answer(internet: 0.3).headline == "Your internet provider is losing data")
         #expect(answer(internet: 1, portal: true).headline == "This network wants you to sign in")
         #expect(answer(dns: 1).headline == "Apps can't find their servers")
