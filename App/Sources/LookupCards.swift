@@ -671,6 +671,68 @@ struct DomainView: View {
     }
 }
 
+/// Every server the SPF record lets send, by the record that names it.
+private struct SendersCard: View {
+    let senders: SPFSenders?
+    let domain: String
+    private static let step = 12
+    @State private var most = SendersCard.step
+    @Environment(\.palette) private var palette
+
+    var body: some View {
+        let addresses = senders?.addresses ?? []
+        Card(title: "Servers SPF allows", accent: palette.color("color.section.upload")) {
+            if !addresses.isEmpty {
+                Text("\(addresses.count)").font(.caption).monospacedDigit().foregroundStyle(palette.textWeak)
+                Copies(text: addresses.joined(separator: "\n").printable(.max, lines: .max)) {
+                    Text("Copy all").padding(.leading, 6).padding(.vertical, 8)
+                }
+                .font(.caption.weight(.semibold)).foregroundStyle(palette.text)
+                .padding(.vertical, -8)
+            }
+        } content: {
+            VStack(alignment: .leading, spacing: 10) {
+                if let senders {
+                    if senders.letsEveryoneSend {
+                        CheckRow(level: .warn, name: "Everyone may send", detail: "A record below ends in +all, so mail from any server passes SPF as \(domain)")
+                    }
+                    ForEach(Array(senders.sources.prefix(most).enumerated()), id: \.offset) { i, source in
+                        if i > 0 { Divider().overlay(palette.cardEdge) }
+                        row(source)
+                    }
+                    if senders.sources.count > most {
+                        Button("Show \(min(Self.step, senders.sources.count - most)) more") { most += Self.step }
+                            .font(.subheadline.weight(.semibold)).buttonStyle(.plain).foregroundStyle(palette.text)
+                    }
+                    if senders.isCut {
+                        Text("Too long to list whole").font(.caption).foregroundStyle(palette.textWeak)
+                    }
+                } else {
+                    Waiting()
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    private func row(_ source: SPFSenders.Source) -> some View {
+        let lines = source.lines
+        let about = [MailHost.sender(source.name), source.via.map { "Included by \($0)" }].compactMap { $0 }.joined(separator: ". ")
+        return VStack(alignment: .leading, spacing: 4) {
+            Copies(text: source.name.printable(300)) { Text(source.name.printable(300)) }
+                .font(.subheadline.weight(.medium)).foregroundStyle(palette.text)
+            if !about.isEmpty { Text(about.printable(400)).font(.caption).foregroundStyle(palette.textWeak) }
+            ForEach(Array(lines.prefix(mostRows).enumerated()), id: \.offset) { _, line in
+                let shown = line.printable(1500)
+                Copies(text: shown) { Text(shown).multilineTextAlignment(.leading) }
+                    .font(.caption.monospaced()).foregroundStyle(palette.textWeak)
+            }
+            More(count: lines.count)
+        }
+        .fixedSize(horizontal: false, vertical: true)
+    }
+}
+
 /// Every TXT record, whole, a row each. A tap copies one, and a button all of them.
 private struct TextsCard: View {
     let answer: DNSAnswer?
@@ -765,6 +827,7 @@ struct EmailView: View {
                     receiving(e)
                     encryption(e)
                     policy(e)
+                    if e.spf?.value?.record != nil { SendersCard(senders: e.senders, domain: e.domain) }
                     logo(e)
                 }
             }
@@ -921,7 +984,9 @@ struct EmailView: View {
                 case .neutral, nil: "Says nothing about others"
                 case .pass: "Lets anyone send"
                 }
-                let summary = "\(s.includes.isEmpty ? "" : "Includes \(s.includes.listed()). ")\(rest). \(s.lookups) of \(SPF.lookupLimit) lookups used."
+                let summary = "\(s.includes.isEmpty ? "" : "Includes \(s.includes.listed()). ")\(rest)."
+                    // Counting stops at the limit, and the problem says so.
+                    + (s.problems.contains(.tooManyLookups) ? "" : " \(s.lookups) of \(SPF.lookupLimit) lookups used.")
                 CheckRow(level: s.problems.isEmpty && s.rest != .pass ? .fine : .warn, name: "SPF",
                          detail: ([summary] + s.problems.map { $0.explained(domain) + "." }).joined(separator: "\n"))
                 raw(record)

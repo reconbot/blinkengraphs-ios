@@ -82,6 +82,9 @@ private enum Reader: CaseIterable {
             return .records([Record(name: name, type: type, ttl: 1, value: type == .txt || type == .spf ? .text(text) : .host(text))])
         }
         _ = await SPF.read("example.com", ask: ask)
+        let senders = await SPFSenders.read("example.com", record: lines[0], ask: ask)
+        expect(senders.sources.count, atMost: SPFSenders.nameLimit + 2)
+        for source in senders.sources { expect(source.lines.count, atMost: 5002) }
         expect(VerifiedServices.read(lines).count, atMost: VerifiedServices.known.count)
         let dmarc = await DMARC.read("mail.example.com", ask: ask)
         _ = BIMI.gap(dmarc)

@@ -380,6 +380,9 @@ public struct MailHost: Equatable, Sendable {
         senders = includes.compactMap { find($0, in: Self.senderNames) }.filter { !shown.contains($0) && seen.insert($0).inserted }
     }
 
+    /// The service whose SPF record has this name.
+    public static func sender(_ name: String) -> String? { find(name, in: senderNames) }
+
     private static let filters = [
         Known("Proofpoint", ".pphosted.com", ".ppe-hosted.com"),
         Known("Mimecast", ".mimecast.com", ".mimecast.co.za", ".mimecast-offshore.com"),
