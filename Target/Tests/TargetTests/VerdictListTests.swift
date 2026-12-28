@@ -59,7 +59,18 @@ private let unsteadyRouter: [Role: Double] = [.gateway: 0.12, .icmpIP4: 0.12, .i
     @Test func theProvidersLossMarksInternetWorks() {
         let row = list([.icmpIP4: 0.2, .icmpIP6: 0.3, .httpsIP4: 0.2, .httpsIP6: 0.25], shown: .network).rows.first { $0.check == "Internet works" }
         #expect(row?.mark == .fault(.crit))
-        #expect(row?.detail.hasPrefix("20% lost") == true)
+        #expect(row?.detail.hasPrefix("30% lost") == true)
+    }
+
+    @Test func internetWorksTellsTheLossItsHeadlineTells() {
+        let lost: [Role: Double] = [.icmpIP4: 0.06, .icmpIP6: 0.1, .httpsIP4: 0.31, .httpsIP6: 0.43]
+        for gateway in [0, 1.0] {
+            let row = list(lost.merging([.gateway: gateway]) { $1 }, shown: .network).rows.first { $0.check == "Internet works" }
+            #expect(row?.detail.hasPrefix("10% lost") == true)
+        }
+        // Held after the loss ended, the headline keeps its number, and so does the row.
+        let held = Finding(rule: .ispLoss, domain: .isp, severity: .warn, headline: "Your provider is losing 12% of packets")
+        #expect(list(findings: [held], shown: .network).rows.first { $0.check == "Internet works" }?.detail.hasPrefix("12% lost") == true)
     }
 
     @Test func lossTheRouterExplainsIsNotTheProviders() {

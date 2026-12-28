@@ -53,6 +53,9 @@ public struct VerdictList: Equatable, Sendable {
         }
 
         let internet = { (r: Role) in r.isInternet }
+        // While the provider's loss shows, the row tells the number its headline tells (spec rules/network-view.md).
+        let provider = findings.first { $0.rule == .ispLoss } ?? walk.first { $0.id == .isp && $0.outcome == .fired }?.finding
+        let internetLoss = provider?.headline.firstMatch(of: /\d+%/).map { String($0.output) } ?? best(internet)
         let dns = stats(.systemDNS)
         let ignoresPing = (stats(.gateway)?.loss ?? 0) >= 0.05 && !walk.contains { [.gateway, .lan].contains($0.id) && $0.outcome == .fired }
         let connected = !walk.contains { $0.id == .connection && $0.outcome == .fired }
@@ -65,7 +68,7 @@ public struct VerdictList: Equatable, Sendable {
                 missing: "This connection has no router to check."),
             row([.signIn], "No sign-in page", findings.contains { $0.rule == .captivePortal }
                 ? "The network answers web requests with its own page." : "A test page came back unchanged."),
-            row([.internet, .isp], "Internet works", "\(best(internet)) lost. A fault from 5% past your router. \(Self.about(references))"),
+            row([.internet, .isp], "Internet works", "\(internetLoss) lost. A fault from 5% past your router. \(Self.about(references))"),
             row([.families], "IPv4 and IPv6 both work",
                 "IPv4 \(best { $0.isInternet && $0.family == .ip4 }) lost, IPv6 \(best { $0.isInternet && $0.family == .ip6 }) lost. A fault from 50% on one.",
                 missing: "Only one of them has answered."),
