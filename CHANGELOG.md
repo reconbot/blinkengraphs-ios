@@ -1,5 +1,12 @@
 # Changelog
 
+## [5.7.0](https://github.com/reconbot/blinkengraphs-ios/compare/v5.6.0...v5.7.0) (2026-12-28)
+
+
+### Features
+
+* Hacker draws on a CRT ([#152](https://github.com/reconbot/blinkengraphs-ios/issues/152)) ([c7ea7a8](https://github.com/reconbot/blinkengraphs-ios/commit/c7ea7a84f4cb15a21d0e736ac481fceac619ad61))
+
 ## [5.6.0](https://github.com/reconbot/blinkengraphs-ios/compare/v5.5.1...v5.6.0) (2026-12-28)
 
 
