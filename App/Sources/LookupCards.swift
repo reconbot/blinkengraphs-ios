@@ -1,5 +1,6 @@
 #if os(iOS)
 import BlinkengraphsCore
+import CertificateNames
 import Lookups
 import SwiftUI
 import Target
@@ -540,6 +541,7 @@ struct DomainView: View {
                         if host != zone { records(d.own, title: "Records of \(host)") }
                         records(d.records, title: host == zone ? "Records" : "Records of \(zone)")
                         TextsCard(answer: d.texts)
+                        NamesCard(reading: d.names, now: now)
                     }
                 }
             }
@@ -789,6 +791,68 @@ private struct TextsCard: View {
             }
         }
         .font(.subheadline).foregroundStyle(palette.text)
+    }
+}
+
+/// Hostnames under the domain that public certificates name (spec rules/certificate-names.md).
+private struct NamesCard: View {
+    let reading: LookupStore.Read<CertificateNames>?
+    let now: Date
+    private static let step = 50
+    @State private var most = NamesCard.step
+    @Environment(\.palette) private var palette
+
+    var body: some View {
+        let names = reading?.value?.names ?? [], cut = reading?.value?.more == true
+        Card(title: "Certificate names", accent: palette.color("color.section.network")) {
+            if !names.isEmpty {
+                Text(cut ? "first \(names.count)" : "\(names.count)").font(.caption).monospacedDigit().foregroundStyle(palette.textWeak)
+                Copies(text: names.map(\.name).joined(separator: "\n")) {
+                    Text("Copy all").padding(.leading, 6).padding(.vertical, 8)
+                }
+                .font(.caption.weight(.semibold)).foregroundStyle(palette.text)
+                .padding(.vertical, -8)
+            }
+        } content: {
+            VStack(alignment: .leading, spacing: 10) {
+                switch reading {
+                case nil: Waiting()
+                case .unanswered?: Waiting(text: "The certificate index didn't answer. Pull down to try again.")
+                case .read?:
+                    if names.isEmpty { Waiting(text: "None were found.") }
+                    ForEach(Array(names.prefix(most).enumerated()), id: \.offset) { i, name in
+                        if i > 0 { Divider().overlay(palette.cardEdge) }
+                        row(name)
+                    }
+                    if names.count > most {
+                        Button("Show \(min(Self.step, names.count - most)) more") { most += Self.step }
+                            .font(.subheadline.weight(.semibold)).buttonStyle(.plain).foregroundStyle(palette.text)
+                    } else if cut {
+                        Text("There are more, which the app doesn't read.").font(.caption).foregroundStyle(palette.textWeak)
+                    }
+                    Text("From public certificates. The list isn't complete, and a name here may not be in use.")
+                        .font(.caption).foregroundStyle(palette.textWeak).fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    private func row(_ name: CertificateNames.Name) -> some View {
+        let shown = name.name.printable(300)
+        // The last day a certificate holds is counted whole.
+        let ended = Double(name.expires) + 1 < now.timeIntervalSince1970 / 86_400
+        let ends = day(Date(timeIntervalSince1970: Double(min(name.expires, 1_000_000)) * 86_400))
+        let issuer = (name.organization.isEmpty ? name.issuer : name.organization).printable(100)
+        return Copies(text: shown) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(shown).font(.subheadline.weight(.medium)).foregroundStyle(palette.text)
+                Text([issuer, "\(ended ? "expired" : "expires") \(ends)"].filter { !$0.isEmpty }.joined(separator: ", ")).font(.caption).foregroundStyle(palette.textWeak)
+            }
+            .fixedSize(horizontal: false, vertical: true)
+        }
+        .font(.subheadline).foregroundStyle(palette.text)
+        .accessibilityElement(children: .combine)
     }
 }
 

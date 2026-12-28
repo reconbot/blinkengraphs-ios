@@ -1,4 +1,5 @@
 #if os(iOS)
+import CertificateNames
 import Foundation
 import Lookups
 import Observation
@@ -50,6 +51,8 @@ final class LookupStore {
         /// What public resolvers say; empty when the name servers didn't.
         var spread: [Spread]?
         var backers = Backers()
+        /// Hostnames that public certificates name; nil while asking.
+        var names: Read<CertificateNames>?
         /// What its front page says it was made with.
         var page: PageReading?
 
@@ -259,6 +262,10 @@ final class LookupStore {
             let found = await WebHost(chain: forward.chain, headers: headers, owner: network)
             set { $0.backers.web = found }
         }
+        let names = Task {
+            let n = await CertificateIndex.names(under: name)
+            set { $0.names = Read(n) }
+        }
         let page = Task {
             let p = await LookupSockets.page(host, port: port)
             set { $0.page = p }
@@ -283,7 +290,7 @@ final class LookupStore {
             let host = await MailHost(servers: s.map(\.host), zone: domain, spf: texts.texts.first { $0.lowercased().hasPrefix("v=spf1 ") }, autodiscover: leads)
             set { $0.backers.route = settled; $0.backers.mail = host }
         }
-        for t in [registration, servers, records, texts, certificate, own, dnssec, web, page, mail] { await t.value }
+        for t in [registration, servers, records, texts, certificate, own, dnssec, names, web, page, mail] { await t.value }
     }
 
     func loadEmail(_ host: String, again: Bool = false) async {
@@ -441,6 +448,10 @@ final class LookupStore {
             web: WebHost(chain: ["shop.example.com", "shops.myshopify.com"], headers: ["cf-ray": "a704db1bf93d0aa9-IAD"], owner: nil),
             route: .servers([]),
             mail: MailHost(servers: ["mxa-00000001.gslb.pphosted.com"], zone: "example.com", spf: spf, autodiscover: nil))
+        let today = Int(now.timeIntervalSince1970 / 86_400)
+        domain?.names = .read(CertificateNames(names: [("example.com", -30, 90), ("*.example.com", -12, 90), ("mail.example.com", -200, 199), ("shop.example.com", -30, 90), ("staging.shop.example.com", -95, 90), ("vpn.example.com", -8, 6)].map { name, created, lasts in
+            .init(name: name, organization: "Example Trust Services", issuer: "Example CA R1", created: today + created, expires: today + created + lasts)
+        }, more: false))
         domain?.page = .read(BuiltWith(html: Data(#"""
         <meta name="generator" content="WordPress 7.1.5"><meta name="generator" content="WooCommerce 11.4.0">
         <script src="/wp-content/plugins/contact-form-7/includes/js/index.js"></script><script src="/wp-includes/js/jquery/jquery-3.7.1.min.js"></script>

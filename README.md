@@ -93,6 +93,7 @@ Besides your target, the app contacts only these hosts. The Diagnostics and Publ
 | `data.iana.org`, and the registries it names for the domain and the address | iPhone and iPad: registration details, and who runs the target's address, over RDAP |
 | `data.iana.org`, and the registry it names for the number | Your provider's name, over RDAP, when its AS number isn't one the app knows |
 | The target's web server, and where it redirects to | Domain view: a request for the front page's headers and one for the page, to tell who hosts the site and what it was made with |
+| `d37sbxc5x7y74r.cloudfront.net` (this project's, on Amazon CloudFront) | Domain view: parts of the certificate index, to list the hostnames under the domain. The domain isn't sent |
 | `mta-sts.` and the domain | Email view: its mail encryption policy, where it publishes one |
 | The web servers a domain's BIMI record names, and the revocation lists of the certificate's issuer | Email view: the brand logo and its certificate, where the domain publishes them |
 | The domain's name servers and mail servers, and Microsoft's or Google's sending server where the domain uses their mail | Domain and Email views: DNS queries, and a mail connection that ends before a password or message |

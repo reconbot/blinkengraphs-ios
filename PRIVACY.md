@@ -6,7 +6,7 @@ This policy covers the blinkengraphs app for iPhone, iPad and Apple TV, made by 
 
 ## In short
 
-blinkengraphs has no account, no ads, no analytics and no tracking. The developer runs no server that the app sends data to. Your measurements stay on your device unless you share them. The checks that measure your connection do contact outside servers, and those servers see your IP address. TestFlight versions also send crash and usage data through Apple, described below.
+blinkengraphs has no account, no ads, no analytics and no tracking. The developer runs one server, on Amazon CloudFront, which only hands out files; the app sends it none of your data. Your measurements stay on your device unless you share them. The checks that measure your connection do contact outside servers, and those servers see your IP address. TestFlight versions also send crash and usage data through Apple, described below.
 
 ## What the app sends
 
@@ -32,6 +32,7 @@ When you open Domain or Email, the app looks up the domain of the host you typed
 - The domain's own name servers get DNS queries, as do those of the mail services its SPF record names.
 - The domain's mail servers, and the server its people send mail through, get a connection that ends before any password or message. For a domain that uses Microsoft's or Google's mail, that server is Microsoft's or Google's.
 - The host's web server gets a connection that ends once it has shown its certificate, and a request for its front page's headers, to tell who hosts it. When you open Domain it also gets a request for the front page itself, to tell what the site was made with. If the site sends the app on to another address, that address gets the request too. The page's scripts don't run, and nothing else it refers to is loaded.
+- The developer's server (d37sbxc5x7y74r.cloudfront.net, on Amazon CloudFront) is asked, when you open Domain, for parts of an index of public certificates, to list the hostnames under the domain. The app doesn't send it the domain, but which parts it asks for tells roughly where in the alphabet the domain is. Like any server it sees your IP address. The developer keeps no log of requests. Amazon's firewall in front of it lets the developer see a sample of the last three hours' requests with their IP addresses, to stop abuse. Amazon handles the requests under its own policy: https://aws.amazon.com/privacy/
 - If the domain publishes a mail encryption policy, the policy file is fetched from mta-sts. followed by the domain.
 - If the domain publishes a brand logo for its mail (BIMI), the logo and its certificate are fetched from where the domain says they are, and the list of revoked certificates from the company that issued it.
 - If none of the mail servers answers, a Cloudflare mail server (route1.mx.cloudflare.net) is tried, to tell whether your network blocks mail.

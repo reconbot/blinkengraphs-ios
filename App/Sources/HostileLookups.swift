@@ -1,4 +1,5 @@
 #if os(iOS)
+import CertificateNames
 import Foundation
 import Lookups
 import Target
@@ -93,6 +94,9 @@ extension Hostile {
         let network: NetworkOwner? = if case .found(let o) = found { o } else { nil }
         domain.backers = .init(addresses: [host], owner: found, web: WebHost(chain: servers, headers: ["server": texts[1], "x-powered-by": texts[2]], owner: network),
                                route: .servers(mail), mail: MailHost(servers: mail.map(\.host), zone: host, spf: spf, autodiscover: servers.last))
+        domain.names = .read(CertificateNames(names: (0..<5000).map { i in
+            .init(name: i % 3 == 0 ? host : "\(i)." + String(repeating: "xn--", count: 12) + ".example.com", organization: texts[i % texts.count], issuer: texts[(i + 1) % texts.count], created: 65_535, expires: .max)
+        }, more: true))
         let tags = texts.map { "<meta name=\"generator\" content=\"\($0)\">" }.joined()
         let plugins = (0..<3000).map { "<script src=\"/wp-content/plugins/\($0)-\(texts[$0 % 3].prefix(200))/a.js?ver=\($0)\"></script>" }.joined()
         domain.page = .read(BuiltWith(html: Data((tags + plugins).utf8), headers: ["x-powered-by": texts[2], "server": texts[1]], cookies: texts, host: host), host: String(hosts(records(.cname, 2)).last ?? host))
