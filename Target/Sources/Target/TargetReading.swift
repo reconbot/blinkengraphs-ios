@@ -56,7 +56,22 @@ public struct TargetReading: Equatable, Sendable {
         if !down.isEmpty {
             return finding(.warn, "\(target.name) stopped answering \(down.map(\.0.label).joined(separator: ", "))")
         }
+        if let family = losingFamily {
+            let (bad, good) = family == .ip6 ? ("IPv6", "IPv4") : ("IPv4", "IPv6")
+            return finding(.warn, "\(bad) to \(target.name) is losing \(Self.percent(worst.1)); \(good) is fine")
+        }
         return finding(.warn, "\(target.name) is losing \(Self.percent(worst.1)) of \(worst.0.label)")
+    }
+
+    /// The one IP version that loses while the other is fine. Only ping and web run over both, so a
+    /// loss in any other check doesn't compare them.
+    private var losingFamily: Probe.Family? {
+        let losing = rows.filter { ($0.stats?.loss ?? 0) >= 0.05 }
+        guard let family = losing.first?.item.probe.family,
+              losing.allSatisfy({ [.ping, .web].contains($0.item.check) && $0.item.probe.family == family }),
+              rows.contains(where: { [.ping, .web].contains($0.item.check) && $0.stats != nil && $0.item.probe.family != family })
+        else { return nil }
+        return family
     }
 
     private static func percent(_ loss: Double) -> String { "\(Int((loss * 100).rounded()))%" }
