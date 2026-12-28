@@ -221,14 +221,15 @@ struct SpeedCard: View {
                         }
                     } else {
                         #if os(tvOS)
-                        // The room a result takes, so nothing moves when one arrives.
+                        // Drawn as a result is, so nothing moves when one arrives.
                         figures(down: "—", up: "—", palette.textWeak)
                         #endif
                         note("Not tested. It uses up to \(SpeedTest.megabytes) MB.")
                     }
                 }
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
+            // Apple TV's card fills its column, so it ends level with the graph whatever it says.
+            .frame(maxWidth: .infinity, maxHeight: Platform.isTV ? .infinity : nil, alignment: .topLeading)
             .accessibilityElement(children: .combine)
             #if os(iOS)
             button

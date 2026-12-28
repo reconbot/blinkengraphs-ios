@@ -24,7 +24,7 @@ struct VerdictHeadline: View {
             Button { withAnimation(.smooth) { expanded.toggle() } } label: {
                 HStack(alignment: .top, spacing: 12) {
                     VStack(alignment: .leading, spacing: 3) {
-                        Text(dashboard.verdictTitle)
+                        SteadyText(dashboard.verdictTitle)
                             .font(.system(.title2, design: palette.design, weight: .bold))
                             // Paused, Checking and Waiting judge nothing, so they take no severity color.
                             .foregroundStyle(dashboard.severity == nil ? palette.text : tint)
@@ -66,6 +66,22 @@ struct VerdictHeadline: View {
 }
 
 #endif
+
+/// Text whose live numbers don't change how many lines it takes. "9 ms" becoming "12 ms" wrapped a
+/// sentence that just fit, and everything below it jumped; this holds the room three digits need.
+struct SteadyText: View {
+    private let text: String
+
+    init(_ text: String) { self.text = text }
+
+    var body: some View {
+        ZStack(alignment: .topLeading) {
+            Text(text.replacing(#/\b\d+/#) { String(repeating: "0", count: max(3, $0.output.count)) }).hidden()
+            Text(text)
+        }
+        .monospacedDigit()
+    }
+}
 
 /// Everything the Verdict asked, what came of it, and the numbers it read (`VerdictList`).
 struct VerdictSteps: View {
