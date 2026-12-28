@@ -115,12 +115,11 @@ struct Themed<Content: View>: View {
         let set: Theme.ColorSet = scheme == .dark ? .dark : .light
         let theme = ThemeStore.shared.catalog.theme(set == .light ? light : dark)
         let onBlack = Platform.isTV && set == .dark && theme.id == Theme.builtIn
-        let tube = theme.id == "hacker" && set == .dark
-        let palette = Palette(tokens: theme.colors(set), style: theme.style, onBlack: onBlack, bloom: tube ? Tube.bloom : 1)
+        let palette = Palette(tokens: theme.colors(set), style: theme.style, onBlack: onBlack, bloom: Tube.bloom(theme.style.crt))
         content
-            .environment(\.palette, palette)
             .fontDesign(theme.style.monospace ? .monospaced : nil)
             .textRenderer(GlowingText(radius: palette.textGlow))
-            .modifier(CRTScreen(on: tube))
+            .modifier(CRTScreen(strength: theme.style.crt))
+            .environment(\.palette, palette)
     }
 }

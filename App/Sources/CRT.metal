@@ -24,7 +24,8 @@ static float2 bend(float2 screenPoint, float2 screen, float2 curve) {
 // What lies over the picture: scanlines, a dimmer edge, and black past the glass's round corners.
 // Drawn once and kept, since nothing here moves.
 [[stitchable]] half4 crtGlass(float2 position, half4 color, float2 screen, float2 curve,
-                              float pitch, float corner, float scanline, float vignette) {
+                              float pitch, float corner, float scanline, float vignette,
+                              half4 lit) {
     float2 at = bend(position, screen, curve);
     float2 p = position / screen * 2 - 1;
     float light = 1 - scanline * (0.5 + 0.5 * cos(2 * M_PI_F * at.y / pitch));
@@ -32,6 +33,6 @@ static float2 bend(float2 screenPoint, float2 screen, float2 curve) {
     float2 past = max(abs(at - screen / 2) - (screen / 2 - corner), float2(0));
     float glass = saturate(corner - length(past) + 0.5);
     // The phosphor's own faint light, so the glass shows against the black past it.
-    half3 phosphor = half3(0.010, 0.030, 0.014) * half(glass);
+    half3 phosphor = lit.rgb * 0.03h * half(glass);
     return half4(phosphor, half(1 - light * glass));
 }
