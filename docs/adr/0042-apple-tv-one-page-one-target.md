@@ -9,6 +9,7 @@ Details was the iPhone app from before [ADR 0035](0035-one-target-on-iphone.md):
 - **A live number never moves the page.** "9 ms" becoming "12 ms" wrapped a sentence onto a second line, and the graph below it jumped. A sentence with a live number ends its line, and `SteadyText` holds the room three digits need, on iPhone too.
 - **Less on the first screen.** The Path has no graphs of its own, and "Your internet is working" suggests nothing to try.
 - **The Speed card is a button.** It is on the first screen before any test, since the owner found the empty card the best invitation to run one.
+- **The graph and the Speed card end level**, at the bottom of the first screen, whatever the Speed card says. The owner asked for it.
 - **Settings is a gear at the top right.** Apple's guidelines give Settings no fixed place on tvOS, but name a settings icon as something [a tab bar](https://developer.apple.com/design/human-interface-guidelines/tab-bars) at the top can hold. This app has no tabs, so the gear stands alone where the bar would end.
 - **No Probes of one's own, and no History on disk**, as on iPhone. The first launch of this version deletes what earlier ones kept.
 - **The built-in dark Theme is drawn on black.** Its near-black surfaces, right on a phone's screen, glowed bright blue on the owner's TV. The other Themes keep their colors, since they were picked for them.
