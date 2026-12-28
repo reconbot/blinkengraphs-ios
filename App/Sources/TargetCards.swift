@@ -32,7 +32,7 @@ struct VerdictHeadline: View {
                         Text(dashboard.verdictNote).font(.subheadline).foregroundStyle(palette.text)
                             .fixedSize(horizontal: false, vertical: true)
                         ForEach(Array(rest.enumerated()), id: \.offset) { _, f in
-                            Label(PlainVerdict.headline(f), systemImage: icon(f.severity))
+                            Label(f.headline, systemImage: icon(f.severity))
                                 .font(.subheadline).foregroundStyle(palette.severity(f.severity))
                                 .padding(.top, 4)
                         }
@@ -221,19 +221,21 @@ struct PathColumn: View {
         let family = lead?.item.probe.family
         let trace = plan.traces.first { $0.family == family && dashboard.hops[$0] != nil }
             ?? plan.traces.first { dashboard.hops[$0]?.isEmpty == false }
-        let hops = trace.flatMap { dashboard.hops[$0] }?.answering
+        let hops = trace.flatMap { dashboard.hops[$0] }
         // The spec's own line, for its choice of ISP hop and its colors.
         // It blames the way there for the target's loss, so with the network fine it is told of none.
         var stats = lead?.stats ?? ProbeStats(loss: 0, rttMs: nil, baselineMs: nil, jitterMs: nil)
         if dashboard.targetShown != .network { stats.loss = 0 }
-        let line = PathLine(gateway: gateway, target: stats, label: plan.target.name, hops: hops)
+        let line = PathLine(gateway: gateway, target: stats, label: plan.target.name, hops: hops, local: plan.target.isLocal)
         var out = [Stop(id: .device, name: Platform.deviceName, detail: [dashboard.wifiName, auto ? dashboard.path.addresses.first : nil].compactMap { $0 }.joined(separator: " · "),
                         value: dashboard.connectionName ?? "Offline", color: palette.severity(up ? .ok : .crit))]
         let address = auto ? dashboard.path.gateway : dashboard.adapters[plan.options.via]?.gateway
         let router = address.map { dashboard.hopNames[$0] ?? $0 } ?? ""
         if plan.target != .router, let gateway, let entry = gatewayEntry {
-            out.append(Stop(id: .router, name: "Router", detail: router, value: figure(gateway.rttMs),
-                            loss: gateway.loss, color: palette.severity(PathLine.severity(gateway.loss)), graph: recent(entry.probe, gateway.loss)))
+            // It has no loss where it only ignores ping.
+            let stop = line.stops.first { $0.kind == .gateway }
+            out.append(Stop(id: .router, name: "Router", detail: router, value: stop?.loss == nil && gateway.rttMs == nil ? "ignores ping" : figure(gateway.rttMs),
+                            loss: stop?.loss, color: palette.severity(stop?.severity ?? .ok), graph: recent(entry.probe, stop?.loss ?? 0)))
         // Cellular has none; before the path is known, or with none, it may.
         } else if plan.target != .router, address != nil || dashboard.path.interfaceName == nil {
             out.append(Stop(id: .router, name: "Router", detail: router, value: up ? "waiting" : "—", color: palette.textWeak))

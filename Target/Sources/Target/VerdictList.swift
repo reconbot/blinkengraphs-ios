@@ -54,12 +54,14 @@ public struct VerdictList: Equatable, Sendable {
 
         let internet = { (r: Role) in r.isInternet }
         let dns = stats(.systemDNS)
+        let ignoresPing = (stats(.gateway)?.loss ?? 0) >= 0.05 && !walk.contains { [.gateway, .lan].contains($0.id) && $0.outcome == .fired }
         let connected = !walk.contains { $0.id == .connection && $0.outcome == .fired }
         let running = walk.first { ($0.id == .measuring || $0.id == .evidence) && $0.outcome == .fired }
         rows = [
             row([.connection], "Connected", connected ? connection.map { "\($0)." } ?? "" : "No network."),
             running.map { _ in Row(check: "Taking measurements", mark: .waiting, detail: "No results yet.") },
-            row([.gateway, .lan], "Router answers", "\(best { $0 == .gateway }) lost. A fault from 5%.",
+            row([.gateway, .lan], "Router answers", ignoresPing ? "It ignores ping, but traffic through it arrives."
+                    : "\(best { $0 == .gateway }) lost. A fault from 5%.",
                 missing: "This connection has no router to check."),
             row([.signIn], "No sign-in page", findings.contains { $0.rule == .captivePortal }
                 ? "The network answers web requests with its own page." : "A test page came back unchanged."),

@@ -24,6 +24,9 @@ private func list(_ lost: [Role: Double] = [:], without: Set<Role> = [], state: 
                        reading: reading, shown: shown, references: ["Cloudflare", "Google"], timing: timing, stats: { members[$0] })
 }
 
+/// Pings through the router are lost as its own are, or it would only be ignoring ping.
+private let unsteadyRouter: [Role: Double] = [.gateway: 0.12, .icmpIP4: 0.12, .icmpIP6: 0.12]
+
 @Suite struct VerdictListTests {
     @Test func eachQuestionIsAskedOnce() {
         #expect(list().rows.map(\.check) == ["Connected", "Router answers", "No sign-in page", "Internet works", "IPv4 and IPv6 both work",
@@ -38,13 +41,19 @@ private func list(_ lost: [Role: Double] = [:], without: Set<Role> = [], state: 
     }
 
     @Test func bothRouterRulesMarkTheOneRow() {
-        let unsteady = list([.gateway: 0.12]).rows.first { $0.check == "Router answers" }
+        let unsteady = list(unsteadyRouter).rows.first { $0.check == "Router answers" }
         #expect(unsteady?.mark == .fault(.warn))
         #expect(unsteady?.detail.hasPrefix("12% lost.") == true)
         let all: [Role: Double] = [.gateway: 1, .icmpIP4: 1, .icmpIP6: 1, .httpsIP4: 1, .httpsIP6: 1]
         let down = list(all, shown: .network)
         #expect(down.rows.first { $0.check == "Router answers" }?.mark == .fault(.crit))
         #expect(down.rows.first { $0.check == "Internet works" }?.mark == .skipped)
+    }
+
+    @Test func aRouterThatIgnoresPingIsNoFault() {
+        let row = list([.gateway: 1]).rows.first { $0.check == "Router answers" }
+        #expect(row?.mark == .passed)
+        #expect(row?.detail == "It ignores ping, but traffic through it arrives.")
     }
 
     @Test func theProvidersLossMarksInternetWorks() {
@@ -67,7 +76,7 @@ private func list(_ lost: [Role: Double] = [:], without: Set<Role> = [], state: 
     }
 
     @Test func aFaultThatJustBeganIsPending() {
-        #expect(list([.gateway: 0.12], findings: [.allClear]).rows.first { $0.check == "Router answers" }?.mark == .pending)
+        #expect(list(unsteadyRouter, findings: [.allClear]).rows.first { $0.check == "Router answers" }?.mark == .pending)
     }
 
     @Test func beforeResultsItSaysSoOnce() {
