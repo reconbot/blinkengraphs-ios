@@ -36,3 +36,19 @@ static float2 bend(float2 screenPoint, float2 screen, float2 curve) {
     half3 phosphor = lit.rgb * 0.03h * half(glass);
     return half4(phosphor, half(1 - light * glass));
 }
+
+// Stray bright lines, bent with the picture. `lines` holds three numbers for each: how far down the
+// screen it is (0 to 1), its half-height in points, and its strength.
+[[stitchable]] half4 crtStray(float2 position, half4 color, float2 screen, float2 curve, half4 lit,
+                              device const float *lines, int count) {
+    float2 at = bend(position, screen, curve);
+    float light = 0;
+    for (int i = 0; i + 2 < count; i += 3) {
+        float d = (at.y - lines[i] * screen.y) / lines[i + 1];
+        light = max(light, lines[i + 2] * exp(-d * d));
+    }
+    // Uneven along its length, as noise on the signal is.
+    float grain = fract(sin(floor(at.x / 6) * 12.9898) * 43758.5453);
+    half alpha = half(light * (0.55 + 0.45 * grain));
+    return half4(lit.rgb * alpha, alpha);
+}

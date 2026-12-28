@@ -173,7 +173,7 @@ struct SettingsView: View {
             HStack(spacing: 6) {
                 Swatches(palette: Palette(tokens: chosen.colors(set), style: chosen.style))
                 Picker(title, selection: choice) {
-                    ForEach(catalog.offered(set)) { Text($0.name).tag($0.id) }
+                    ForEach(catalog.offered(set, drawsCRT: true)) { Text($0.name).tag($0.id) }
                 }
                 .labelsHidden()
             }
@@ -236,7 +236,7 @@ private struct ThemeList: View {
 
     var body: some View {
         let catalog = ThemeStore.shared.catalog
-        List(catalog.offered(set)) { theme in
+        List(catalog.offered(set, drawsCRT: true)) { theme in
             Button {
                 choice = theme.id
                 dismiss()
