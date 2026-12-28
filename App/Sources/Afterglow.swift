@@ -16,7 +16,7 @@ struct Afterglow<Value: Equatable, Content: View>: View {
         content(value)
             .overlay(alignment: alignment) {
                 if let tube, let old {
-                    Fading(from: 0.6 * tube.strength) { content(old) }.id(change)
+                    Fading(from: 0.75 * tube.strength) { content(old) }.id(change)
                 }
             }
             .onChange(of: value) { before, _ in
@@ -37,8 +37,8 @@ private struct Fading<Content: View>: View {
             .allowsHitTesting(false)
             .accessibilityHidden(true)
             .onAppear {
-                // Most of it goes at once, so the new number reads, and the rest trails off.
-                withAnimation(.timingCurve(0.1, 0.6, 0.3, 1, duration: 1.5)) { faded = true }
+                // Fast, then slow, as light leaves a phosphor.
+                withAnimation(.timingCurve(0.2, 0.55, 0.4, 1, duration: 1.75)) { faded = true }
             }
     }
 }

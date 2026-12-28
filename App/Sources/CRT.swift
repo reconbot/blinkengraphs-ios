@@ -29,7 +29,7 @@ struct Tube: Equatable, Sendable {
     var burn: Double { Self.fullBurn * strength }
     var band: Double { Self.fullBand * strength }
     /// How much of a graph line's light is gone by its oldest end.
-    var fade: Double { 0.7 * strength }
+    var fade: Double { 0.93 * strength }
     var vignette: Double { Self.fullVignette * strength }
 
     /// How much wider the Theme's glow spreads. In the shader, a bloom of a few samples showed as ghost

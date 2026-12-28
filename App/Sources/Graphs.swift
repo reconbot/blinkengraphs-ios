@@ -363,8 +363,11 @@ private struct ChartFrame: Sendable {
                 }
                 let stroke = StrokeStyle(lineWidth: lineWidth, lineCap: .round, lineJoin: .round, dash: dash)
                 let ink = fade > 0 ? GraphicsContext.Shading.linearGradient(
-                    Gradient(colors: [line.color.opacity(1 - fade), line.color]),
-                    startPoint: CGPoint(x: plot.minX, y: 0), endPoint: CGPoint(x: plot.midX, y: 0)) : .color(line.color)
+                    // The middle stop sags the ramp: evenly spread, the fade barely shows.
+                    Gradient(stops: [.init(color: line.color.opacity(1 - fade), location: 0),
+                                     .init(color: line.color.opacity(1 - 0.72 * fade), location: 0.5),
+                                     .init(color: line.color, location: 1)]),
+                    startPoint: CGPoint(x: plot.minX, y: 0), endPoint: CGPoint(x: plot.maxX, y: 0)) : .color(line.color)
                 if fill > 0, let first = run.first, let last = run.last {
                     var area = path
                     area.addLine(to: CGPoint(x: x(last.t), y: plot.maxY))
