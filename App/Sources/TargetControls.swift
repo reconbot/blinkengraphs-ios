@@ -38,6 +38,7 @@ struct TargetField: View {
                 .frame(minHeight: 52)
                 .background(shape.fill(palette.card))
                 .overlay { shape.strokeBorder(search == nil ? palette.cardEdge : palette.accent, lineWidth: search == nil ? 1 : 2) }
+                .onTube(search == nil)
             if search != nil {
                 Button("Cancel") { withAnimation(.smooth) { search = nil } }
                     .foregroundStyle(palette.color("color.section.network"))

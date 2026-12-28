@@ -117,5 +117,6 @@ struct Themed<Content: View>: View {
             .environment(\.palette, Palette(tokens: theme.colors(set), style: theme.style, onBlack: onBlack))
             .fontDesign(theme.style.monospace ? .monospaced : nil)
             .textRenderer(GlowingText(radius: theme.style.textGlow * Platform.textScale))
+            .modifier(CRTScreen(on: theme.id == "hacker" && set == .dark))
     }
 }
