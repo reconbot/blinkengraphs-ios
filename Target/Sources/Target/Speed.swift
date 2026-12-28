@@ -68,7 +68,6 @@ extension Answer {
         guard speed.isSlow else {
             let up = speed.upload.map { " and uploads at \(Speed.text($0))" } ?? ""
             a.reason = "\(reason)\nIt downloads at \(speed.text)\(up)."
-            a.advice = adviceOnceFast
             return a
         }
         a.severity = .warn

@@ -12,8 +12,6 @@ public struct Answer: Equatable, Sendable {
     public var reason: String
     /// Nil where there is nothing the person can do.
     public var advice: String?
-    /// What to try once a speed test has passed.
-    var adviceOnceFast: String?
     /// A second fault that fixing the first won't cure.
     public var also: String?
 
@@ -189,9 +187,7 @@ private struct Words {
 
     /// Nothing to try: the speed test is a button beside it.
     func fine(_ stats: ProbeStats?) -> Answer {
-        var a = Answer(.ok, target.isLocal ? "\(target.name) is working" : "Your internet is working",
-                       stats?.rttMs.map { "\(subject) answers in \(RTT.display($0)) ms." } ?? "\(subject) answers.")
-        if target != .cloudflare { a.adviceOnceFast = "If \(target.name) still has trouble, close its app and open it again." }
-        return a
+        Answer(.ok, target.isLocal ? "\(target.name) is working" : "Your internet is working",
+               stats?.rttMs.map { "\(subject) answers in \(RTT.display($0)) ms." } ?? "\(subject) answers.")
     }
 }
