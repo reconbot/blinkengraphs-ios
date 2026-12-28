@@ -287,7 +287,7 @@ struct SpeedCard: View {
     private func half(_ name: String, _ symbol: String, _ value: String, _ color: Color) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             Label(name, systemImage: symbol).font(.caption).foregroundStyle(palette.textWeak)
-            figure(value, color).lineLimit(1).minimumScaleFactor(0.7)
+            figure(value, color).lineLimit(1).minimumScaleFactor(0.7).glowingToFit()
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }

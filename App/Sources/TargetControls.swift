@@ -56,7 +56,7 @@ struct TargetField: View {
                 if target.isPreset { PresetIcon(target: target) }
                 Text(target.isPreset ? target.name : target.text)
                     .font(.system(.title3, design: palette.design, weight: .semibold)).foregroundStyle(palette.text)
-                    .lineLimit(1).truncationMode(.middle)
+                    .lineLimit(1).truncationMode(.middle).glowingToFit()
                 Spacer(minLength: 8)
                 Image(systemName: "chevron.down").font(.body.weight(.semibold)).foregroundStyle(palette.textWeak)
             }
@@ -167,7 +167,7 @@ struct TargetPicker: View {
             Button { use(read) } label: {
                 HStack(spacing: 10) {
                     Image(systemName: "arrow.right.circle.fill").foregroundStyle(palette.color("color.section.network"))
-                    Text("Check \(read.isPreset ? read.name : read.text)").foregroundStyle(palette.text).lineLimit(1).truncationMode(.middle)
+                    Text("Check \(read.isPreset ? read.name : read.text)").foregroundStyle(palette.text).lineLimit(1).truncationMode(.middle).glowingToFit()
                     Spacer(minLength: 0)
                 }
                 .frame(minHeight: 44)
@@ -186,7 +186,7 @@ struct TargetPicker: View {
                 Text(target.name).font(.subheadline.weight(.semibold)).foregroundStyle(palette.text)
                 Text(target == .router ? "this network" : target.host).font(.caption2).monospacedDigit().foregroundStyle(palette.textWeak)
             }
-            .lineLimit(1).minimumScaleFactor(0.8)
+            .lineLimit(1).minimumScaleFactor(0.8).glowingToFit()
             .padding(.horizontal, 4)
             .frame(maxWidth: .infinity, minHeight: 84)
             .background(shape(min(12, palette.cardRadius)).fill(palette.color("color.section.network").opacity(0.14)))
@@ -201,7 +201,7 @@ struct TargetPicker: View {
             Button { use(target) } label: {
                 HStack(spacing: 10) {
                     Image(systemName: "clock").font(.footnote).foregroundStyle(palette.textWeak)
-                    Text(target.text).foregroundStyle(palette.text).lineLimit(1).truncationMode(.middle)
+                    Text(target.text).foregroundStyle(palette.text).lineLimit(1).truncationMode(.middle).glowingToFit()
                     Spacer(minLength: 0)
                 }
                 .frame(minHeight: 46)
@@ -238,7 +238,7 @@ struct AdvancedPanel: View {
                 HStack(spacing: 8) {
                     Text("Advanced").foregroundStyle(palette.color("color.section.network"))
                     Spacer(minLength: 8)
-                    if !open { Text(summary).font(.footnote).foregroundStyle(palette.textWeak).lineLimit(1).minimumScaleFactor(0.8) }
+                    if !open { Text(summary).font(.footnote).foregroundStyle(palette.textWeak).lineLimit(1).minimumScaleFactor(0.8).glowingToFit() }
                     Image(systemName: "chevron.down").font(.footnote.weight(.bold))
                         .foregroundStyle(palette.color("color.section.network"))
                         .rotationEffect(.degrees(open ? 180 : 0))

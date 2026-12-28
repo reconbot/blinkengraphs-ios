@@ -112,7 +112,7 @@ struct LatencyChart: View {
         // The area under a line is filled only when it is the one line shown: several fills hide each other.
         let frame = ChartFrame(lines: lines, paused: paused, loss: worstLoss, markers: markers, yMax: yMax, span: shown ?? span,
                                grid: palette.cardEdge, weak: palette.textWeak, lossColor: palette.loss,
-                               lineWidth: palette.lineWidth, dash: palette.dash("latency"), glow: palette.style.glow,
+                               lineWidth: palette.lineWidth, dash: palette.dash("latency"), glow: palette.glow,
                                fill: series.count == 1 ? palette.style.fillOpacity : 0)
         Group {
             if shown == nil { MovingChart(frame: frame, now: now, animate: animate) } else {
@@ -368,13 +368,7 @@ private struct ChartFrame: Sendable {
                         Gradient(colors: [line.color.opacity(fill), line.color.opacity(0)]),
                         startPoint: CGPoint(x: 0, y: plot.minY), endPoint: CGPoint(x: 0, y: plot.maxY)))
                 }
-                if glow > 0 {
-                    // A halo in the line's own color.
-                    var halo = clipped
-                    halo.addFilter(.blur(radius: glow))
-                    halo.stroke(path, with: .color(line.color), style: stroke)
-                }
-                clipped.stroke(path, with: .color(line.color), style: stroke)
+                clipped.glowing(glow) { $0.stroke(path, with: .color(line.color), style: stroke) }
             }
         }
     }
@@ -437,7 +431,7 @@ struct Sparkline: View {
         let highest = line.runs.joined().map { $0.v }.max() ?? 1
         MovingChart(frame: ChartFrame(lines: [line], yMax: GraphScale.niceCeiling(max(highest, 1) * 1.1), span: series.span,
                                       grid: palette.cardEdge, weak: palette.textWeak, lossColor: palette.loss,
-                                      lineWidth: palette.style.lineWidth, dash: palette.dash("latency"),
+                                      lineWidth: palette.style.lineWidth, dash: palette.dash("latency"), glow: palette.glow,
                                       // The Theme's fill, fading to nothing at the floor; 0 draws none.
                                       fill: min(1, palette.style.fillOpacity * 2), part: .small),
                     now: series.now, animate: animate)
@@ -468,7 +462,7 @@ struct HopTraceCard: View {
         let window = SpecResources.defaults.hopTrace.hopWindow
         let shown = reading ?? preview.map { HopReading(ttl: 0, age: $0) }
         Card(title: "Hop Trace", accent: palette.color("color.section.network")) {
-            Text(title).font(.caption).foregroundStyle(palette.textWeak).lineLimit(1).truncationMode(.middle)
+            Text(title).font(.caption).foregroundStyle(palette.textWeak).lineLimit(1).truncationMode(.middle).glowingToFit()
         } content: {
             if let missing {
                 Text("\(missing) isn't connected.").font(.footnote).foregroundStyle(palette.textWeak)
@@ -521,9 +515,9 @@ struct HopTraceCard: View {
         return VStack(alignment: .leading, spacing: 2) {
             Text(name ?? row.addr ?? "no reply")
                 .foregroundStyle(row.addr == nil ? palette.textWeak : palette.text)
-                .lineLimit(1).truncationMode(.middle)
+                .lineLimit(1).truncationMode(.middle).glowingToFit()
             if name != nil, let addr = row.addr {
-                Text(addr).font(.caption2).foregroundStyle(palette.textWeak).lineLimit(1).truncationMode(.middle)
+                Text(addr).font(.caption2).foregroundStyle(palette.textWeak).lineLimit(1).truncationMode(.middle).glowingToFit()
             }
             if row.addr != nil {
                 HopLatencyGraph(
@@ -559,7 +553,7 @@ struct HopLatencyGraph: View {
     @Environment(\.palette) private var palette
 
     var body: some View {
-        let style = palette.style, weak = palette.textWeak
+        let style = palette.style, weak = palette.textWeak, glow = palette.glow
         let rtts = rtts, motion = motion, window = window, color = color, age = age, filled = filled, scale = Platform.textScale
         // Half a pixel a frame at one sweep a second, on the widest phone.
         EasedScale(top: top) { top in
@@ -567,7 +561,7 @@ struct HopLatencyGraph: View {
                 let lag = motion?.lag(at: max(context.date.timeIntervalSince1970, motion?.since ?? 0)) ?? 0
                 Canvas { @Sendable ctx, size in
                     Self.draw(&ctx, size: size, rtts: rtts, lag: lag, top: top, window: window, color: color, weak: weak,
-                              lineWidth: min(style.lineWidth, 1.5) * scale, fill: filled ? style.fillOpacity : 0, age: age, scale: scale)
+                              lineWidth: min(style.lineWidth, 1.5) * scale, fill: filled ? style.fillOpacity : 0, glow: glow, age: age, scale: scale)
                 }
             }
         }
@@ -576,7 +570,7 @@ struct HopLatencyGraph: View {
     }
 
     private nonisolated static func draw(_ ctx: inout GraphicsContext, size: CGSize, rtts: [Double?], lag: Double, top: Double,
-                                         window: Int, color: Color, weak: Color, lineWidth width: CGFloat, fill: Double,
+                                         window: Int, color: Color, weak: Color, lineWidth width: CGFloat, fill: Double, glow: Double,
                                          age: Int?, scale: CGFloat) {
         ctx.clip(to: Path(CGRect(origin: .zero, size: size)))
         // Half a line in from each edge, so a peak and the newest dot aren't cut.
@@ -600,7 +594,9 @@ struct HopLatencyGraph: View {
             area.addLine(to: CGPoint(x: points[0].x, y: size.height))
             area.closeSubpath()
             if fill > 0 { ctx.fill(area, with: .color(color.opacity(fill))) }
-            ctx.stroke(line, with: .color(color), style: StrokeStyle(lineWidth: width, lineJoin: .round))
+            ctx.glowing(glow) {
+                $0.stroke(line, with: .color(color), style: StrokeStyle(lineWidth: width, lineJoin: .round))
+            }
         }
         if let age, age < rtts.count {
             let sweep = rtts.count - 1 - age

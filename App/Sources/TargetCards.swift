@@ -45,7 +45,7 @@ struct VerdictHeadline: View {
                         .padding(.top, 8)
                 }
                 .padding(.leading, 16)
-                .overlay(alignment: .leading) { RoundedRectangle(cornerRadius: 2).fill(tint).frame(width: 4) }
+                .overlay(alignment: .leading) { RoundedRectangle(cornerRadius: 2).fill(tint).frame(width: 4).glowing(tint, palette.glow) }
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -168,6 +168,7 @@ struct PathColumn: View {
                         .background(alignment: .topLeading) {
                             VStack(spacing: 3) {
                                 Circle().fill(stop.color).frame(width: 18 * Platform.textScale, height: 18 * Platform.textScale)
+                                    .glowing(stop.color, palette.glow)
                                 if i < stops.count - 1 {
                                     Capsule().fill(stops[i + 1].color).frame(width: 3 * Platform.textScale).padding(.bottom, -1)
                                 }
@@ -185,7 +186,7 @@ struct PathColumn: View {
                 Text(stop.name).font(.body.weight(.semibold)).foregroundStyle(palette.text)
                 Text(stop.detail.isEmpty ? " " : stop.detail).font(.caption).foregroundStyle(palette.textWeak)
             }
-            .lineLimit(1).truncationMode(.middle)
+            .lineLimit(1).truncationMode(.middle).glowingToFit()
             Spacer(minLength: 0)
             #if os(iOS)
             // Apple TV has one graph of them beside this.
@@ -203,7 +204,7 @@ struct PathColumn: View {
                 Text(stop.loss.map { "\(percent($0)) loss" } ?? " ").font(.caption)
                     .foregroundStyle(stop.loss ?? 0 > 0 ? palette.loss : palette.textWeak)
             }
-            .lineLimit(1).minimumScaleFactor(0.8)
+            .lineLimit(1).minimumScaleFactor(0.8).glowingToFit()
             .monospacedDigit()
             .frame(minWidth: 78 * Platform.textScale, alignment: .trailing)
         }
@@ -341,7 +342,7 @@ struct ChecksCard: View {
                 // Not the DNS server this device uses: the target, asked as if it were one.
                 if row.item.check == .dns { Text("asked at \(row.item.probe.host)").font(.caption).foregroundStyle(palette.textWeak) }
             }
-            .lineLimit(1).truncationMode(.middle)
+            .lineLimit(1).truncationMode(.middle).glowingToFit()
             Spacer(minLength: 0)
             if let line {
                 Sparkline(series: line.last(60), animate: dashboard.live)
@@ -364,7 +365,7 @@ struct ChecksCard: View {
             }
             .font(.subheadline)
             .monospacedDigit()
-            .lineLimit(1)
+            .lineLimit(1).glowingToFit()
             .frame(minWidth: 78 * Platform.textScale, alignment: .trailing)
         }
         .frame(minHeight: 36)
@@ -381,7 +382,7 @@ struct AddressCard: View {
 
     var body: some View {
         Card(title: "Public Address", accent: palette.color("color.section.upload")) {
-            Text(dashboard.connectionKind).font(.caption).foregroundStyle(palette.textWeak).lineLimit(1).truncationMode(.middle)
+            Text(dashboard.connectionKind).font(.caption).foregroundStyle(palette.textWeak).lineLimit(1).truncationMode(.middle).glowingToFit()
         } content: {
             VStack(alignment: .leading, spacing: 10) {
                 if let provider = dashboard.provider {
