@@ -14,7 +14,7 @@ The owner asked for CI to build less. Screenshots were nearly three quarters of 
   - **`main`'s** are a workflow artifact, kept 30 days.
   - **A release** carries them all in `blinkengraphs-<version>-screenshots.zip`, from its nearest rendered ancestor. Its notes show none.
   - **The README's** are the files in `docs/screenshots/`. `readme-screenshots.yml` puts `main`'s newest on the release pull request, so they change with each release. The spec's README shows some of them too.
-- **`docs`, `ci` and `test` commits publish no `main-latest`**, since the app they build is the one already published.
+- **`docs`, `ci` and `test` commits publish no prerelease**, since the app they build is the one already published.
 - **Artifacts last 3 days between release jobs and 7 days elsewhere.**
 
 The cost: a layout regression nobody labelled for shows on `main`, before the release rather than before the merge.

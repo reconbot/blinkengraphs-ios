@@ -36,7 +36,7 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  # Refuses anything but a published release: a branch, a commit, a bare tag, the rolling main-latest.
+  # Refuses anything but a published release: a branch, a commit, a bare tag, a draft, a prerelease.
   release:
     if: github.event_name != 'pull_request' && vars.APPLE_TEAM_ID != ''
     runs-on: ubuntu-latest

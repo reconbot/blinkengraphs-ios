@@ -1,6 +1,6 @@
 name: release
-# As blinkengraphs-win (its ADR 0005): release-please cuts tagged releases, and every push to main
-# rebuilds a rolling main-latest prerelease. ADR 0011.
+# As blinkengraphs-win (its ADR 0005): release-please cuts tagged releases, and every other push
+# to main publishes a prerelease of the next version. ADR 0011.
 on:
   push:
     branches: [main]
@@ -42,7 +42,7 @@ jobs:
 
   build:
     needs: release-please
-    # A docs, ci or test commit ships the same app, so main-latest stays as it is (docs/adr/0028).
+    # A docs, ci or test commit ships the same app, so it publishes no prerelease (docs/adr/0028).
     if: >-
       ${{ !cancelled() && (github.event_name == 'workflow_dispatch' || needs.release-please.outputs.created == 'true'
       || !(startsWith(github.event.head_commit.message, 'docs') || startsWith(github.event.head_commit.message, 'ci')
@@ -96,7 +96,7 @@ jobs:
   publish:
     needs: [release-please, build, screenshots]
     if: ${{ !cancelled() && needs.build.result == 'success' }}
-    # A release and a merge can finish together, and both change main-latest.
+    # A release and a merge can finish together, and both change the prereleases.
     concurrency:
       group: publish
       queue: max
@@ -113,32 +113,43 @@ jobs:
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4
         with:
           subject-path: dist/*.ipa
-      - name: Rolling main-latest prerelease
-        if: github.event_name == 'push'
+      # Each prerelease gets a tag of its own: an immutable release's files can't be replaced.
+      - name: Publish the prerelease, keep the newest five
+        if: github.event_name == 'push' && needs.release-please.outputs.created != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          # A release can finish before the merge it follows; main-latest only moves forward.
-          status=$(gh api "repos/$GITHUB_REPOSITORY/compare/main-latest...$GITHUB_SHA" --jq .status) || status=
-          if [ "$status" = behind ]; then
-            echo "main-latest is already newer than $GITHUB_SHA."
-            exit 0
-          fi
-          git tag -f main-latest "$GITHUB_SHA"
-          git push -f origin refs/tags/main-latest
-          gh release view main-latest >/dev/null 2>&1 || gh release create main-latest --prerelease \
-            --title "main (rolling)" --notes "Latest build of main: an unsigned IPA to sideload (AltStore, Sideloadly) or build from source. Verify with: gh attestation verify <ipa> -R ${{ github.repository }}"
-          gh release edit main-latest --target "$GITHUB_SHA"
-          gh release upload main-latest dist/*.ipa --clobber
-      - if: needs.release-please.outputs.created == 'true' || inputs.tag
+          # The version release-please has pending, or else the next patch after the last release.
+          version=$(gh api "repos/$GITHUB_REPOSITORY/pulls?state=open&per_page=100" \
+            --jq '.[] | select(.head.ref == "release-please--branches--main") | .title' \
+            | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -1 || true)
+          [ -n "$version" ] || version=$(gh api "repos/$GITHUB_REPOSITORY/contents/.release-please-manifest.json?ref=$GITHUB_SHA" \
+            --jq '.content | @base64d | fromjson | .["."] // "0.0.0"' | awk -F. '{print $1"."$2"."$3+1}')
+          tag="v$version-prerelease.$GITHUB_RUN_NUMBER"
+          gh release create "$tag" dist/*.ipa --prerelease --target "$GITHUB_SHA" --title "$tag" \
+            --notes "Main at ${GITHUB_SHA::7}: an unsigned IPA to sideload (AltStore, Sideloadly) or build from source. Verify with: gh attestation verify <ipa> -R $GITHUB_REPOSITORY"
+          gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" \
+            --jq '[.[] | select(.prerelease and (.tag_name | test("-prerelease\\.")))] | sort_by(.created_at) | reverse | .[5:] | .[].tag_name' \
+            | while read -r old; do gh release delete "$old" --cleanup-tag -y; done
+          # The single rolling prerelease these replace.
+          gh release delete main-latest --cleanup-tag -y 2>/dev/null || true
+      # release-please leaves a release as a draft, its tag already made: an immutable release takes
+      # no files once published. A manual run with the tag finishes a draft the same way.
+      - name: Attach the files, then publish the release
+        if: needs.release-please.outputs.created == 'true' || inputs.tag
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ inputs.tag || needs.release-please.outputs.tag }}
-        run: gh release upload "$TAG" dist/* --clobber
+        run: |
+          gh release upload "$TAG" dist/* --clobber
+          if [ "$(gh release view "$TAG" --json isDraft --jq .isDraft)" = true ]; then
+            gh release edit "$TAG" --draft=false
+          fi
 
+  # After publish: testflight.yml refuses a draft.
   testflight:
-    needs: release-please
-    if: needs.release-please.outputs.created == 'true'
+    needs: [release-please, publish]
+    if: ${{ !cancelled() && needs.publish.result == 'success' && needs.release-please.outputs.created == 'true' }}
     permissions:
       contents: read
       pull-requests: read
