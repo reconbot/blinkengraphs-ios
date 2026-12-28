@@ -1,5 +1,12 @@
 # Changelog
 
+## [5.10.0](https://github.com/reconbot/blinkengraphs-ios/compare/v5.9.0...v5.10.0) (2026-12-28)
+
+
+### Features
+
+* a domain's hostnames from public certificates ([#163](https://github.com/reconbot/blinkengraphs-ios/issues/163)) ([50deb16](https://github.com/reconbot/blinkengraphs-ios/commit/50deb1602fb096b91e910cb66a0ece5ce9f729b9))
+
 ## [5.9.0](https://github.com/reconbot/blinkengraphs-ios/compare/v5.8.0...v5.9.0) (2026-12-28)
 
 
