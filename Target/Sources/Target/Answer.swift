@@ -172,6 +172,7 @@ private struct Words {
     }
 
     func target(_ f: Finding) -> Answer {
+        if let note = PlainVerdict.oneVersionNote(f, target) { return Answer(f.severity, f.headline, note) }
         if target.isLocal {
             return Answer(f.severity, f.headline, "\(local) is fine, so the problem is at \(target.name).", try: "Restart it, or check its cable.")
         }

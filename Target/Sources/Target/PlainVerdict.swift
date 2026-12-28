@@ -31,6 +31,14 @@ public enum PlainVerdict {
         }
     }
 
+    /// Under the headline of a target losing on one IP version alone: nothing here tells whether the
+    /// loss is at the target or on the way, so neither is blamed. Nil for any other Finding.
+    public static func oneVersionNote(_ f: Finding, _ target: PingTarget) -> String? {
+        let versions = [("IPv6", "IPv4"), ("IPv4", "IPv6")]
+        guard f.rule == .remoteLoss, let (bad, good) = versions.first(where: { f.headline.hasSuffix("; \($0.1) is fine") }) else { return nil }
+        return "\(good) works, so you may not notice. The loss could be at \(target.name) or in your \(target.isLocal ? "network" : "provider")'s \(bad)."
+    }
+
     private static func percent(in text: String) -> String? {
         text.range(of: #"(?<=losing )\d+%"#, options: .regularExpression).map { String(text[$0]) }
     }
