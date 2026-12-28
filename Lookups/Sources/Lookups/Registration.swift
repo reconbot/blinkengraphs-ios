@@ -9,6 +9,8 @@ public struct Registration: Equatable, Sendable {
     public var nameServers: [String] = []
     /// In RDAP's words, such as `client transfer prohibited`.
     public var status: [String] = []
+    /// Told by whois, not RDAP.
+    public var isWhois = false
 
     /// An RDAP domain object (RFC 9083).
     public init?(rdap data: Data) {
@@ -21,9 +23,9 @@ public struct Registration: Equatable, Sendable {
         status = (json.status ?? []).prefix(20).map(\.tidy)
     }
 
-    public init(registrar: String? = nil, registered: Date? = nil, expires: Date? = nil, nameServers: [String] = [], status: [String] = []) {
+    public init(registrar: String? = nil, registered: Date? = nil, expires: Date? = nil, nameServers: [String] = [], status: [String] = [], isWhois: Bool = false) {
         self.registrar = registrar; self.registered = registered; self.expires = expires
-        self.nameServers = nameServers; self.status = status
+        self.nameServers = nameServers; self.status = status; self.isWhois = isWhois
     }
 
     static func date(_ text: String) -> Date? {
@@ -58,7 +60,7 @@ public struct RDAPServers: Sendable {
         }
     }
 
-    /// Nil where the registry has none listed, as .io and .de don't.
+    /// Nil where the registry has none listed, as .edu, .io and .de don't: those are asked by `Whois`.
     public func url(for domain: String) -> URL? {
         let domain = hostName(domain)
         // The longest suffix wins (RFC 9224 section 4).

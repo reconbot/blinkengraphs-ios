@@ -2,7 +2,7 @@
 import json, os, struct, sys
 root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 o, T = sys.argv[1] + '/', root + '/Lookups/Tests/LookupsTests/'
-order=['dns','record','certificate','revocation','pem','logo','service','domain','address','registries','smtp','policy','records','page','web']
+order=['dns','record','certificate','revocation','pem','logo','service','domain','address','registries','smtp','policy','records','page','web','whois']
 def w(kind,name,b): open(o+kind+'-'+name,'wb').write(bytes([order.index(kind)])+b)
 import base64,re
 for f in os.listdir(T+'BIMI'):
@@ -30,3 +30,4 @@ w('records','a',b'v=spf1 include:_spf.example.com a:%{d}.x.example mx/24//64 ip4
 w('page','a',b'x-powered-by: Next.js\n<!doctype html><html lang="en" data-astro-cid-x><head><meta name="generator" content="WordPress 6.5"><link rel=stylesheet href="https://cdn.example/_next/static/a.css?ver=1.2"><script src="/wp-content/plugins/woocommerce/a.js"></script><script>window.__NUXT__={}</script></head><body class="a b"><!-- built with x --></body></html>')
 w('web','length',b'\xffHTTP/1.1 200 OK\r\nContent-Length: 5\r\nSet-Cookie: a=b; Path=/\r\n\r\nhello')
 w('web','chunked',b'\x03HTTP/1.1 100 Continue\r\n\r\nHTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n5;x=y\r\nhello\r\nA\r\n0123456789\r\n0\r\nA: b\r\n\r\n')
+for i,s in enumerate([b'Domain Name: EXAMPLE.EDU\r\n\r\nName Servers:\r\n\tNS1.EXAMPLE.COM\r\n\r\nDomain record activated:    23-May-1985\r\nDomain expires: 31-Jul-2027\r\n',b'Registrar:\n  Name: Example\nStatus: clientHold https://icann.org/epp#clientHold\ncreated: 2004. 02. 01.\n[Expires on]  2027/05/31\nwhois: whois.example\n']): w('whois',str(i),s)

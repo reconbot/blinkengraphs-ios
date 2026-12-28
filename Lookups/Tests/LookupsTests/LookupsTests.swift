@@ -271,7 +271,7 @@ private func table(_ txt: [String: [String]] = [:], mx: [String: [(UInt16, Strin
         #expect(title(registration(days: 12), up).title == "The registration ends in 12 days")
         #expect(title(registration(days: -3), up).level == .bad)
         // A silent server is shown, not warned of.
-        #expect(title(.noRDAP, up + [.init(host: "b", outcome: .silent)]) == Headline(.fine, "The domain is working", "1 of 2 name servers answered"))
+        #expect(title(.notOffered, up + [.init(host: "b", outcome: .silent)]) == Headline(.fine, "The domain is working", "1 of 2 name servers answered"))
         #expect(title(.found(Registration(nameServers: ["other.test"])), up).title == "The registry lists other name servers")
         #expect(title(.found(Registration(nameServers: ["NS.test."])), up).level == .fine)
     }
@@ -466,7 +466,7 @@ private func table(_ txt: [String: [String]] = [:], mx: [String: [(UInt16, Strin
 
     @Test func headlines() {
         func line(_ c: Certificate) -> Headline {
-            .domain("a.test", registration: .noRDAP, servers: [], certificate: .found(c, ms: 1), dnssec: .signed, host: "www.a.test", now: now)
+            .domain("a.test", registration: .notOffered, servers: [], certificate: .found(c, ms: 1), dnssec: .signed, host: "www.a.test", now: now)
         }
         #expect(line(made(-100, -3)) == Headline(.bad, "The web certificate has expired", "It ran out 3 days ago, so browsers refuse www.a.test"))
         #expect(line(made(-85, 5)).title == "The web certificate ends in 5 days")
@@ -597,6 +597,6 @@ private func table(_ txt: [String: [String]] = [:], mx: [String: [(UInt16, Strin
         #expect(await DNSSEC.read("a.test") { _, q in Self.reply(q, [], flags: 2) } == .unanswered)
         #expect(await DNSSEC.read("a.test") { _, _ in nil } == .unanswered)
         #expect(await DNSSEC.read("a.test") { server, q in server == "8.8.8.8" ? Self.reply(q, [], flags: 0x0020) : nil } == .signed)
-        #expect(Headline.domain("a.test", registration: .noRDAP, servers: [], certificate: .none, dnssec: .broken, host: "a.test", now: Date()).title == "DNSSEC is broken")
+        #expect(Headline.domain("a.test", registration: .notOffered, servers: [], certificate: .none, dnssec: .broken, host: "a.test", now: Date()).title == "DNSSEC is broken")
     }
 }
