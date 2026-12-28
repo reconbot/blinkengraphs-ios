@@ -3,6 +3,9 @@ name: Network diagnostics
 # Manual: which Probes can reach the internet from a hosted macOS runner?
 on: workflow_dispatch
 
+permissions:
+  contents: read
+
 jobs:
   probe:
     runs-on: xcode-27
