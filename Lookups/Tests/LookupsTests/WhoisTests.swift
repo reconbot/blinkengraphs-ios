@@ -50,7 +50,8 @@ import Testing
         >>> Last update of WHOIS database: 2026-12-28T03:07:06Z <<<
         """)
         #expect(r == Registration(registrar: "Example Registrar, Inc.", registered: Registration.date("2002-10-01"), expires: day,
-                                  nameServers: ["ns1.example.net"], status: ["client transfer prohibited", "ok"], isWhois: true))
+                                  nameServers: ["ns1.example.net"], status: ["client transfer prohibited", "ok"], isWhois: true,
+                                  contacts: [Contact(roles: [.registrant], address: "CA")]))
     }
 
     /// A contact's or a registrar's own dates and status aren't the domain's.

@@ -27,7 +27,7 @@ When you check a host of your own on iPhone and iPad, IANA (data.iana.org) is as
 When you open Domain or Email, the app looks up the domain of the host you typed:
 
 - Your DNS resolver gets lookups of the domain's records, and of the names its SPF record lists.
-- IANA (data.iana.org) is asked for the list of domain registries, and the domain's registry for its registration. Where that registry offers no RDAP, the current standard for this, the app uses whois, the older one: IANA (whois.iana.org) is asked which server the registry has, by the ending of the domain only, such as .edu, and that server is asked about the domain. Whois is not encrypted, so the networks on the way can see the domain asked about.
+- IANA (data.iana.org) is asked for the list of domain registries, and the domain's registry for its registration. If the registry leaves the domain's contacts to the company that sold the domain, that registrar is asked for them. The app shows the contacts they publish, which can be a person's, and does not save them. Where that registry offers no RDAP, the current standard for this, the app uses whois, the older one: IANA (whois.iana.org) is asked which server the registry has, by the ending of the domain only, such as .edu, and that server is asked about the domain. Whois is not encrypted, so the networks on the way can see the domain asked about.
 - Cloudflare (1.1.1.1) and Google (8.8.8.8) get lookups of the host and its domain, to compare with what the domain's own name servers say.
 - The domain's own name servers get DNS queries, as do those of the mail services its SPF record names.
 - The domain's mail servers, and the server its people send mail through, get a connection that ends before any password or message. For a domain that uses Microsoft's or Google's mail, that server is Microsoft's or Google's.
@@ -51,14 +51,14 @@ Cloudflare handles what it receives under its own policies: https://www.cloudfla
 
 - Your settings, including the Themes and SIM names you add.
 - The host you check and up to eight recent ones, until you remove them or reset the app in Settings.
-- Results are held in memory only and are gone when the app closes.
+- Results, and the latest requests and replies behind them, are held in memory only and are gone when the app closes.
 - The last five crash and hang reports from iOS for the version you have, on iPhone and iPad.
 
 The app shows your public IP address and does not save it. On iPhone and iPad it can show your Wi-Fi network's name. iOS allows that only with your permission for precise location, which the app asks for when you tap "Show the network's name"; it does not read your location, and the name is not saved, sent or put in a report. It does not ask for your contacts, photos, camera or microphone. If you back up your device, the backup may include the app's data.
 
 ## What you choose to share
 
-Debug in Settings on iPhone and iPad shares a report only when you tap it. A report can include the host you check, your public IP address, the names and addresses of routers near you, and the saved crash and hang reports; "Hide addresses and names" masks the public addresses and hides the router names, but still names the host you check. Whoever you send one to receives what is in it. The developer uses reports sent to them only to fix and improve the app. GitHub issues are public, so read a report before you post it.
+Debug in Settings on iPhone and iPad shares a report only when you tap it. A report can include the host you check, your public IP address, the names and addresses of routers near you, and the saved crash and hang reports. On iPhone and iPad it also includes what each tab shows of that host, and the requests the app sent about it with the start of each reply. A reply can repeat your IP address, and a registry's can name the person who registered the domain. "Hide addresses and names" masks the public addresses, hides the router names and leaves the replies out, but still names the host you check and what the tabs show of it. Whoever you send one to receives what is in it. The developer uses reports sent to them only to fix and improve the app. GitHub issues are public, so read a report before you post it.
 
 ## Data from Apple
 

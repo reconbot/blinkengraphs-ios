@@ -40,7 +40,10 @@ public enum Whois {
         let lines = lines(reply)
         for line in lines { reader.take(line) }
         if !reader.status.isDisjoint(with: ["available", "free", "no object found"]) { return .missing }
-        if let found = reader.registration { return .found(found) }
+        if var found = reader.registration {
+            found.contacts = Contact.read(whois: reply)
+            return .found(found)
+        }
         let plain = reply.lowercased()
         return absent.contains(where: plain.contains) ? .missing : .withheld
     }

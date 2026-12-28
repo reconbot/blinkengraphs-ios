@@ -28,10 +28,14 @@ enum LookupSockets {
         /// Counts callbacks, so the last one can be told.
         var heard = 0
 
-        init(_ type: RecordType) { self.type = type }
+        let sent: LookupLog.Sent?
 
-        func finish(_ answer: DNSAnswer) {
+        init(_ type: RecordType, _ sent: LookupLog.Sent?) { self.type = type; self.sent = sent }
+
+        /// `why`: what the system said of a failure.
+        func finish(_ answer: DNSAnswer, _ why: String? = nil) {
             guard let continuation else { return }
+            sent?.reply(why ?? answer.logged)
             self.continuation = nil
             if let ref { DNSServiceRefDeallocate(ref) }
             ref = nil
@@ -40,9 +44,11 @@ enum LookupSockets {
         }
 
         static func run(_ name: String, _ type: RecordType) async -> DNSAnswer {
-            await withCheckedContinuation { continuation in
+            // Here, since the queue below doesn't inherit the log's scope.
+            let sent = LookupLog.send("\("\(type)".uppercased()) \(name), system resolver")
+            return await withCheckedContinuation { continuation in
                 queue.async {
-                    let query = Query(type)
+                    let query = Query(type, sent)
                     query.continuation = continuation
                     let context = Unmanaged.passRetained(query).toOpaque()
                     // ReturnIntermediates: the aliases on the way, and a callback for "there is none".
@@ -52,7 +58,7 @@ enum LookupSockets {
                         UInt16(kDNSServiceClass_IN), { _, flags, _, error, name, type, _, length, data, ttl, context in
                             let query = Unmanaged<Query>.fromOpaque(context!).takeUnretainedValue()
                             if [kDNSServiceErr_NoSuchRecord, kDNSServiceErr_NoSuchName].contains(Int(error)) { return query.finish(.none) }
-                            guard Int(error) == kDNSServiceErr_NoError else { return query.finish(.failed) }
+                            guard Int(error) == kDNSServiceErr_NoError else { return query.finish(.failed, "Failed: dnssd error \(error)") }
                             // Without Add, a cached record is being withdrawn.
                             if flags & DNSServiceFlags(kDNSServiceFlagsAdd) != 0, let name, let data {
                                 let bytes = [UInt8](UnsafeRawBufferPointer(start: data, count: Int(length)))
@@ -70,10 +76,10 @@ enum LookupSockets {
                         }, context)
                     guard Int(error) == kDNSServiceErr_NoError, let ref = query.ref else {
                         query.ref = nil
-                        return query.finish(.failed)
+                        return query.finish(.failed, "Failed: dnssd error \(error)")
                     }
                     DNSServiceSetDispatchQueue(ref, queue)
-                    queue.asyncAfter(deadline: .now() + 5) { query.finish(.failed) }
+                    queue.asyncAfter(deadline: .now() + 5) { query.finish(.failed, "No answer in 5 s, \(query.records.count) records so far") }
                 }
             }
         }
@@ -81,7 +87,10 @@ enum LookupSockets {
 
     /// The name an address gives itself.
     static func reverse(_ address: String) async -> String? {
-        await Task.detached { Sockets.reverseDNS(address) }.value
+        let sent = LookupLog.send("PTR \(address), system resolver")
+        let name = await Task.detached { Sockets.reverseDNS(address) }.value
+        sent?.reply(name ?? "No name")
+        return name
     }
 
     // MARK: A domain's own name servers
@@ -95,7 +104,10 @@ enum LookupSockets {
             let id = UInt16.random(in: .min ... .max)
             guard let query = DNSReply.query(id: id, name: zone, type: .soa) else { break }
             let start = ContinuousClock.now
-            if let bytes = await datagram(query, to: host), let reply = DNSReply(bytes, id: id) {
+            let sent = LookupLog.send("SOA \(zone), asked of \(host) over UDP")
+            let bytes = await datagram(query, to: host), reply = bytes.flatMap { DNSReply($0, id: id) }
+            sent?.reply(reply?.logged ?? (bytes == nil ? "No answer" : "Not a DNS reply"))
+            if let reply {
                 return NameServerReading(host: host, outcome: NameServerReading.outcome(reply, zone: zone, ms: ms(since: start)))
             }
         }
@@ -106,7 +118,10 @@ enum LookupSockets {
     static let exchange: Exchange = { host, question in
         let id = UInt16.random(in: .min ... .max)
         guard let query = DNSReply.query(id: id, question) else { return nil }
-        return await stream(query, to: host).flatMap { DNSReply($0, id: id) }
+        let sent = LookupLog.send("\("\(question.type)".uppercased()) \(question.name), asked of \(host) over TCP")
+        let bytes = await stream(query, to: host), reply = bytes.flatMap { DNSReply($0, id: id) }
+        sent?.reply(reply?.logged ?? (bytes == nil ? "No answer" : "Not a DNS reply"))
+        return reply
     }
 
     /// One TCP exchange on port 53, each message led by its length (RFC 1035 section 4.2.2).
@@ -160,10 +175,13 @@ enum LookupSockets {
 
     // MARK: Registries
 
+    /// One lost connection must not read as a registry without an answer.
     private static func get(_ url: URL) async -> WebReply? {
-        guard let reply = try? await Web.get(url, redirects: 5).reply, !reply.isCut else { return nil }
+        guard let reply = try? await Web.get(url, redirects: 5, tries: tries).reply, !reply.isCut else { return nil }
         return reply
     }
+
+    private static let tries = 3
 
     @MainActor private static var servers: RDAPServers?
     /// By IANA's file name, `ipv4` or `ipv6`.
@@ -204,13 +222,20 @@ enum LookupSockets {
         return .missing
     }
 
+    /// The registry's, or where it has none its registrar's; nil when that didn't answer.
+    static func contacts(_ registration: Registration) async -> [Contact]? {
+        guard registration.contacts.isEmpty, let url = registration.registrarRecord else { return registration.contacts }
+        guard let reply = await get(url), reply.status == 200 else { return nil }
+        return Registration(rdap: Data(reply.body))?.contacts
+    }
+
     /// By TLD. Which server a registry has rarely changes.
     @MainActor private static var whoisServers: [Substring: Whois.Server] = [:]
 
     /// The registry's whois server, where it has no RDAP. IANA is asked about the TLD alone, never the domain.
     @MainActor private static func whois(_ labels: [Substring]) async -> RegistrationReading {
         guard let tld = labels.last else { return .missing }
-        if whoisServers[tld] == nil, let reply = await whois(String(tld), at: Whois.root) {
+        if whoisServers[tld] == nil, let reply = await patientWhois(String(tld), at: Whois.root) {
             let server = Whois.server(reply)
             if server != .unanswered { whoisServers[tld] = server }
         }
@@ -223,7 +248,7 @@ enum LookupSockets {
         var labels = labels
         while labels.count >= 2 {
             let name = labels.joined(separator: ".")
-            guard let reply = await whois(name, at: server) else { return .unanswered }
+            guard let reply = await patientWhois(name, at: server) else { return .unanswered }
             let reading = Whois.read(reply, for: name)
             guard reading == .missing else { return reading }
             labels.removeFirst()
@@ -231,13 +256,19 @@ enum LookupSockets {
         return .missing
     }
 
+    private static func patientWhois(_ name: String, at server: String) async -> String? {
+        if let reply = await whois(name, at: server) { return reply }
+        return await whois(name, at: server)
+    }
+
     /// One question over TCP; the server closes the connection after its answer (RFC 3912).
     static func whois(_ name: String, at server: String) async -> String? {
         guard let query = Whois.query(name, at: server), let port = NWEndpoint.Port(rawValue: Whois.port) else { return nil }
+        let sent = LookupLog.send("whois \(server): \(String(decoding: query, as: UTF8.self))")
         let connection = NWConnection(host: NWEndpoint.Host(server), port: port, using: .tcp)
         let queue = DispatchQueue(label: "blinkengraphs.whois")
         defer { connection.cancel() }
-        return await withCheckedContinuation { continuation in
+        let reply: String? = await withCheckedContinuation { continuation in
             let once = Once<String?> { continuation.resume(returning: $0) }
             // Touched on the queue alone.
             nonisolated(unsafe) var received = Data()
@@ -261,6 +292,8 @@ enum LookupSockets {
             // For all of it, since a server may send a byte at a time.
             queue.asyncAfter(deadline: .now() + 8) { finish() }
         }
+        sent?.reply(reply ?? "No answer")
+        return reply
     }
 
     // MARK: Web certificate
@@ -272,7 +305,8 @@ enum LookupSockets {
         let start = ContinuousClock.now
         let queue = DispatchQueue(label: "blinkengraphs.certificate")
         let tls = NWProtocolTLS.Options()
-        return await withCheckedContinuation { continuation in
+        let sent = LookupLog.send("TLS certificate of \(host):\(port)")
+        let reading: CertificateReading = await withCheckedContinuation { continuation in
             let once = Once<CertificateReading> { continuation.resume(returning: $0) }
             sec_protocol_options_set_verify_block(tls.securityProtocolOptions, { handshake, _, decide in
                 // As sent. Asking the trust object for its chain would evaluate it, online and unbounded.
@@ -305,6 +339,8 @@ enum LookupSockets {
                 connection.cancel()
             }
         }
+        sent?.reply(Outline.text(reading))
+        return reading
     }
 
     /// `fetching`: whether missing certificates may be looked for online.
@@ -336,7 +372,7 @@ enum LookupSockets {
     /// don't run and nothing it refers to is loaded.
     static func page(_ host: String, port: UInt16) async -> PageReading {
         guard let url = URL(string: "https://\(host):\(port)/") else { return .unanswered }
-        guard let page = try? await Web.get(url, redirects: 10) else { return .unanswered }
+        guard let page = try? await Web.get(url, redirects: 10, tries: tries) else { return .unanswered }
         let reply = page.reply
         guard reply.status == 200 else { return .refused(reply.status) }
         guard reply.headers["content-type"]?.lowercased().contains("html") == true else { return .notHTML }
@@ -354,7 +390,7 @@ enum LookupSockets {
         guard let url = URL(string: url) else { return .failed(.unreachable) }
         do {
             // RFC 8461 section 3.3 suggests this limit, and has senders follow no redirect.
-            let reply = try await Web.get(url, limit: 65_536).reply
+            let reply = try await Web.get(url, limit: 65_536, tries: tries).reply
             guard reply.status == 200 else { return .failed(.status(reply.status)) }
             return reply.isCut ? .failed(.invalid) : .text(String(decoding: reply.body, as: UTF8.self))
         } catch {
@@ -369,7 +405,7 @@ enum LookupSockets {
     @Sendable private static func file(_ url: String) async -> BIMI.Tools.File {
         guard let url = URL(string: url) else { return .failed(.invalid) }
         do {
-            let reply = try await Web.get(url, redirects: 5).reply
+            let reply = try await Web.get(url, redirects: 5, tries: tries).reply
             guard reply.status == 200 else { return .failed(.status(reply.status)) }
             return reply.isCut ? .failed(.invalid) : .data(Data(reply.body))
         } catch {
@@ -501,13 +537,18 @@ private final class SMTPConversation {
     private let task: URLSessionStreamTask
     private let ends = ContinuousClock.now + limit
     private var unread = Data()
+    private let sent: LookupLog.Sent?
+    /// Both sides, for the debug report.
+    private var said: [String] = []
 
     init(_ session: URLSession, host: String, port: Int) {
+        sent = LookupLog.send("SMTP \(host):\(port)")
         task = session.streamTask(withHostName: host, port: port)
         task.resume()
     }
 
     func send(_ line: String) async throws {
+        said.append("> \(line)")
         try await step { [task] timeout, done in
             task.write(Data("\(line)\r\n".utf8), timeout: timeout) { done($0.map(Result.failure) ?? .success(())) }
         }
@@ -522,6 +563,7 @@ private final class SMTPConversation {
     func reply() async throws -> SMTPReply {
         while unread.count < 16_384 {
             if let reply = SMTPReply(String(decoding: unread, as: UTF8.self)) {
+                said.append(String(decoding: unread, as: UTF8.self))
                 unread = Data()
                 return reply
             }
@@ -539,21 +581,27 @@ private final class SMTPConversation {
     func secure() {
         // Anything sent before TLS began isn't to be trusted after it (RFC 3207 section 4.2).
         unread = Data()
+        said.append("(TLS starts)")
         task.startSecureConnection()
     }
 
-    func close() { task.cancel() }
+    func close() {
+        if !unread.isEmpty { said.append(String(decoding: unread, as: UTF8.self)) }
+        sent?.reply(said.isEmpty ? "Nothing said" : said.joined(separator: "\n"))
+        task.cancel()
+    }
 
     /// One read or write. The task can call its handler twice, which crashes the `async` forms of
     /// these methods (a 5.2.0 crash report), and its own timeout is backed by one here.
     private func step<T: Sendable>(_ start: (TimeInterval, @escaping @Sendable (Result<T, any Error>) -> Void) -> Void) async throws -> T {
         let left = (ends - .now) / .seconds(1)
-        guard left > 0 else { throw URLError(.timedOut) }
-        return try await withCheckedThrowingContinuation { continuation in
-            let once = Once<Result<T, any Error>> { continuation.resume(with: $0) }
+        let result: Result<T, any Error> = left <= 0 ? .failure(URLError(.timedOut)) : await withCheckedContinuation { continuation in
+            let once = Once<Result<T, any Error>> { continuation.resume(returning: $0) }
             start(left) { once.resume($0) }
             DispatchQueue.global().asyncAfter(deadline: .now() + left) { once.resume(.failure(URLError(.timedOut))) }
         }
+        if case .failure(let error) = result { said.append("Failed: \(error.localizedDescription) (\((error as NSError).code))") }
+        return try result.get()
     }
 }
 #endif

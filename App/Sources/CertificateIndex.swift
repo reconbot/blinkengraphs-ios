@@ -1,6 +1,7 @@
 #if os(iOS)
 import CertificateNames
 import Foundation
+import Lookups
 
 /// Reads the spec's certificate index files (ADR 0049).
 enum CertificateIndex {
@@ -21,6 +22,18 @@ enum CertificateIndex {
     }
 
     @Sendable private static func read(_ path: String, _ range: Range<Int>?) async throws -> Data {
+        let sent = LookupLog.send("GET \(server.absoluteString)\(path)" + (range.map { " bytes \($0.lowerBound)-\($0.upperBound - 1)" } ?? ""))
+        do {
+            let data = try await fetch(path, range)
+            sent?.reply("\(data.count) bytes")
+            return data
+        } catch {
+            sent?.reply("Failed: \(error.localizedDescription) (\((error as NSError).code))")
+            throw error
+        }
+    }
+
+    private static func fetch(_ path: String, _ range: Range<Int>?) async throws -> Data {
         guard let url = URL(string: path, relativeTo: server), url.host() == server.host(), url.scheme == "https" else { throw URLError(.badURL) }
         var request = URLRequest(url: url)
         if let range { request.setValue("bytes=\(range.lowerBound)-\(range.upperBound - 1)", forHTTPHeaderField: "Range") }

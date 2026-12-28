@@ -353,6 +353,14 @@ private struct Box: @unchecked Sendable { let j: [String: J] }
             }
         }
         try await file("registration-rdap") { c in try Registration(rdap: data(c["rdap"]!)).map(shown) }
+        func contacts(_ all: [Contact]) -> [J] {
+            all.map { ["roles": $0.roles.map(\.rawValue), "name": or($0.name), "organization": or($0.organization), "email": or($0.email), "phone": or($0.phone), "address": or($0.address), "form": or($0.form)] }
+        }
+        try await file("registration-contacts", [
+            ("rdap", { c in try contacts(Registration(rdap: data(c["rdap"]!))!.contacts) }),
+            ("registrar", { c in try or(Registration(rdap: data(c["rdap"]!))!.registrarRecord?.absoluteString) }),
+            ("whois", { c in if case .found(let r) = Whois.read(c["reply"] as! String, for: "example.io") { contacts(r.contacts) } else { "not found" } }),
+        ])
         try await file("registration-whois", [("cases", { c in
             switch Whois.read(c["reply"] as! String, for: c["domain"] as! String) {
             case .found(let r): shown(r).merging(["reading": "found"]) { $1 }

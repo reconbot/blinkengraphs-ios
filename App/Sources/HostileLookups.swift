@@ -76,11 +76,12 @@ extension Hostile {
             "objectClassName": "domain", "status": texts + texts + texts,
             "nameservers": (0..<1000).map { ["ldhName": "\($0)." + texts[$0 % texts.count]] },
             "events": [["eventAction": "expiration", "eventDate": "9999-12-31"], ["eventAction": "registration", "eventDate": "1901-01-01"]],
-            "entities": [["roles": ["registrar"], "vcardArray": card(texts[6] + texts[2])]],
+            "entities": [["roles": ["registrar"], "vcardArray": card(texts[6] + texts[2])]] + (0..<200).map { ["roles": ["registrant"], "vcardArray": card("\($0) " + texts[$0 % texts.count])] },
         ]))
         let rows = [RecordType.a, .aaaa, .mx, .caa, .soa].map { LookupStore.Domain.Row(type: $0, answer: records($0, 3000)) }
         var domain = LookupStore.Domain(
             zone: .zone(host), registration: registration.map(RegistrationReading.found) ?? .unanswered,
+            contacts: .read(registration?.contacts ?? []),
             servers: servers.enumerated().map { i, h in
                 NameServerReading(host: h, outcome: i % 3 == 0 ? .silent : .answered(ms: 999_999, serial: .max))
             },

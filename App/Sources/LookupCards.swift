@@ -531,10 +531,10 @@ struct DomainView: View {
                 case .missing?: Waiting(text: "\(host) isn't in any domain that DNS knows.")
                 case .zone(let zone)?:
                     if let d = store.domain {
-                        LookupHeadline(headline: headline(d, zone: zone, host: host))
+                        LookupHeadline(headline: d.headline(host: host, now: now))
                         WhoCard(domain: d, zone: zone)
                         BuiltWithCard(reading: d.page, host: host)
-                        registration(d.registration)
+                        registration(d.registration, d.contacts)
                         CertificateCard(reading: d.certificate, host: host, port: LookupStore.webPort(target), lenient: false, now: now)
                         servers(d)
                         spread(d.spread)
@@ -553,12 +553,7 @@ struct DomainView: View {
         }
     }
 
-    private func headline(_ d: LookupStore.Domain, zone: String, host: String) -> Headline? {
-        guard let registration = d.registration, let servers = d.servers, let certificate = d.certificate, let dnssec = d.dnssec else { return nil }
-        return .domain(zone, registration: registration, servers: servers, certificate: certificate, dnssec: dnssec, host: host, now: now)
-    }
-
-    private func registration(_ reading: RegistrationReading?) -> some View {
+    private func registration(_ reading: RegistrationReading?, _ contacts: LookupStore.Read<[Contact]>?) -> some View {
         Card(title: "Registration", accent: palette.color("color.section.network")) {
             if case .found(let r)? = reading { Text(r.isWhois ? "whois" : "RDAP").font(.caption).foregroundStyle(palette.textWeak) }
         } content: {
@@ -574,9 +569,22 @@ struct DomainView: View {
                     if let d = r.expires { FactRow(name: "Expires", values: [day(d)]) }
                     if let d = r.registered { FactRow(name: "Registered", values: [day(d)]) }
                     if !r.status.isEmpty { FactRow(name: "Status", values: r.status) }
+                    switch contacts {
+                    case nil: FactRow(name: "Contacts", values: ["Looking up…"], copies: false)
+                    case .unanswered?: FactRow(name: "Contacts", values: ["The registrar didn't answer"], copies: false)
+                    case .read(let all)?:
+                        if all.isEmpty { FactRow(name: "Contacts", values: ["Not public"], copies: false) }
+                        ForEach(Array(all.enumerated()), id: \.offset) { _, c in contact(c) }
+                    }
                 }
             }
         }
+    }
+
+    @ViewBuilder private func contact(_ c: Contact) -> some View {
+        Text(c.roles.map(\.rawValue).joined(separator: ", ").localizedCapitalized).font(.caption).foregroundStyle(palette.textWeak).padding(.top, 4)
+        let facts: [(String, String?)] = [("Name", c.name), ("Company", c.organization), ("Email", c.email), ("Phone", c.phone), ("Address", c.address), ("Form", c.form)]
+        ForEach(facts.filter { $0.1 != nil }, id: \.0) { FactRow(name: $0.0, values: [$0.1 ?? ""]) }
     }
 
     private func servers(_ d: LookupStore.Domain) -> some View {
@@ -887,7 +895,7 @@ struct EmailView: View {
     var body: some View {
         if let host = LookupStore.name(target) {
             VStack(alignment: .leading, spacing: 14) {
-                LookupHeadline(headline: headline)
+                LookupHeadline(headline: store.email?.headline)
                 if let e = store.email {
                     sending(e)
                     receiving(e)
@@ -926,11 +934,6 @@ struct EmailView: View {
             CheckRow(level: .unknown, name: target.host, detail: mail?.blocked == true
                 ? "Couldn't be tested: this network blocks port 25, as most home and cellular networks do" : "No mail server answers here")
         }
-    }
-
-    private var headline: Headline? {
-        guard let e = store.email, let route = e.route, e.receiving != nil, let sending = e.sending, let spf = e.spf, let dmarc = e.dmarc, let policy = e.policy, let bimi = e.bimi else { return nil }
-        return .email(e.domain, route: route, reach: e.reach, sending: sending, spf: spf.value, dmarc: dmarc, policy: policy, bimi: bimi)
     }
 
     private func sending(_ e: LookupStore.Email) -> some View {

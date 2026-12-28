@@ -282,7 +282,7 @@ struct DebugSection: View {
 
     var body: some View {
         Section {
-            ShareLink(item: DebugReport(text: dashboard.report(redact: redact)), preview: SharePreview("blinkengraphs report")) {
+            ShareLink(item: DebugReport(dashboard: dashboard, redact: redact), preview: SharePreview("blinkengraphs report")) {
                 Label("Share debug report", systemImage: "square.and.arrow.up")
             }
             Toggle("Hide addresses and names", isOn: $redact)
@@ -295,17 +295,18 @@ struct DebugSection: View {
 
     private var contents: String {
         let n = CrashReports.saved.count
-        return "It holds what the app measured" + (n == 0 ? "." : " and \(n) crash or hang report\(n == 1 ? "" : "s").")
+        return "It holds what the app measured, what each tab shows, and every lookup's request\(redact ? "" : " and reply")" + (n == 0 ? "." : " and \(n) crash or hang report\(n == 1 ? "" : "s").")
     }
 }
 
-/// Written to a file only when shared.
+/// Written, and to a file, only when shared: with every reply in it, it can run to megabytes.
 struct DebugReport: Transferable {
-    let text: String
+    let dashboard: Dashboard
+    let redact: Bool
 
     static var transferRepresentation: some TransferRepresentation {
         FileRepresentation(exportedContentType: .plainText) { report in
-            var whole = report.text
+            var whole = await MainActor.run { report.dashboard.report(redact: report.redact) + report.dashboard.lookupReport(redact: report.redact) }
             for url in CrashReports.saved {
                 whole += "\n\n== \(url.lastPathComponent)\n" + ((try? String(contentsOf: url, encoding: .utf8)) ?? "unreadable")
             }

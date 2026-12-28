@@ -160,6 +160,10 @@ private struct Words {
         case .ipv4Broken:
             return Answer(.crit, "Your internet is half down", "\(routerFine)Only addresses of the newer kind, IPv6, answer, and many apps need the older kind.",
                           try: "Restart the modem and the router. If that doesn't help, tell \(provider ?? "your provider") that IPv4 is down.")
+        case .ispLoss where f.domain == .internet:
+            return Answer(f.severity, "Data is getting lost on the way to the internet",
+                          "Your router doesn't answer this \(device), so the app can't tell whether the loss is at home or at your provider.",
+                          try: "Restart the modem and the router. If that doesn't help, try an Ethernet cable: if the loss stops, it was the Wi-Fi.")
         case .ispLoss:
             return Answer(f.severity, "\(provider ?? "Your internet provider") is losing data", routerFine.isEmpty ? "Data sent past your router gets lost." : "\(routerFine)The loss starts past it.",
                           try: "Restart the modem. If that doesn't help, call \(provider ?? "your provider").")

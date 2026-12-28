@@ -40,6 +40,8 @@ final class LookupStore {
     struct Domain: Equatable {
         var zone: Zone.Found
         var registration: RegistrationReading?
+        /// Who to reach about it; empty when none is public.
+        var contacts: Read<[Contact]>?
         var servers: [NameServerReading]?
         /// In the order shown; nil while asking.
         var records: [Row]?
@@ -68,6 +70,12 @@ final class LookupStore {
         }
 
         struct Row: Equatable { var type: RecordType; var answer: DNSAnswer }
+
+        /// Nil until all it speaks of is in. `host` is the name typed.
+        func headline(host: String, now: Date) -> Headline? {
+            guard case .zone(let name) = zone, let registration, let servers, let certificate, let dnssec else { return nil }
+            return .domain(name, registration: registration, servers: servers, certificate: certificate, dnssec: dnssec, host: host, now: now)
+        }
     }
 
     struct Email: Equatable {
@@ -86,6 +94,11 @@ final class LookupStore {
         var policy: MTASTS.Reading?
         var reports: TLSReports?
         var bimi: BIMI.Reading?
+
+        var headline: Headline? {
+            guard let route, receiving != nil, let sending, let spf, let dmarc, let policy, let bimi else { return nil }
+            return .email(domain, route: route, reach: reach, sending: sending, spf: spf.value, dmarc: dmarc, policy: policy, bimi: bimi)
+        }
 
         struct Receiving: Equatable { var server: MailRoute.Server; var reading: MailServerReading }
     }
@@ -131,6 +144,10 @@ final class LookupStore {
     }
 
     func loadAddress(_ host: String, again: Bool = false) async {
+        await LookupLog.$scope.withValue(.init("Connection", host)) { await lookUpAddress(host, again: again) }
+    }
+
+    private func lookUpAddress(_ host: String, again: Bool) async {
         guard again || hosts.address != host else { return }
         hosts.address = host
         address = nil
@@ -161,6 +178,10 @@ final class LookupStore {
     }
 
     func loadPlace(_ target: PingTarget, again: Bool = false) async {
+        await LookupLog.$scope.withValue(.init("Domain", target.host)) { await lookUpPlace(target, again: again) }
+    }
+
+    private func lookUpPlace(_ target: PingTarget, again: Bool) async {
         let key = target.text
         guard again || hosts.place != key else { return }
         hosts.place = key
@@ -189,6 +210,10 @@ final class LookupStore {
     }
 
     func loadMail(_ target: PingTarget, again: Bool = false) async {
+        await LookupLog.$scope.withValue(.init("Email", target.host)) { await lookUpMail(target, again: again) }
+    }
+
+    private func lookUpMail(_ target: PingTarget, again: Bool) async {
         guard again || hosts.mail != target.host else { return }
         hosts.mail = target.host
         mail = nil
@@ -201,6 +226,10 @@ final class LookupStore {
     }
 
     func loadDomain(_ host: String, port: UInt16, again: Bool = false) async {
+        await LookupLog.$scope.withValue(.init("Domain", host)) { await lookUpDomain(host, port: port, again: again) }
+    }
+
+    private func lookUpDomain(_ host: String, port: UInt16, again: Bool) async {
         let key = "\(host):\(port)"
         guard again || hosts.domain != key else { return }
         hosts.domain = key
@@ -218,6 +247,9 @@ final class LookupStore {
         let registration = Task {
             let r = await LookupSockets.registration(name)
             set { $0.registration = r }
+            guard case .found(let found) = r else { return }
+            let c = await LookupSockets.contacts(found)
+            set { $0.contacts = Read(c) }
         }
         let servers = Task {
             let names = Set(await ask(name, .ns).records.compactMap { if case .host(let h) = $0.value, $0.type == .ns, !h.isEmpty { h } else { nil } }).sorted().prefix(mostServers)
@@ -294,6 +326,10 @@ final class LookupStore {
     }
 
     func loadEmail(_ host: String, again: Bool = false) async {
+        await LookupLog.$scope.withValue(.init("Email", host)) { await lookUpEmail(host, again: again) }
+    }
+
+    private func lookUpEmail(_ host: String, again: Bool) async {
         guard again || hosts.email != host else { return }
         hosts.email = host
         email = nil
@@ -367,7 +403,9 @@ final class LookupStore {
     /// Looks for a DKIM key under a selector the person typed.
     func find(selector: String) async {
         guard DKIMKey.isSelector(selector), let name = email?.domain else { return }
-        let found = await DKIMKey.find(name, selectors: [selector], nonsense: Self.nonsense(), ask: LookupSockets.ask)
+        let found = await LookupLog.$scope.withValue(.init("Email", hosts.email ?? name)) {
+            await DKIMKey.find(name, selectors: [selector], nonsense: Self.nonsense(), ask: LookupSockets.ask)
+        }
         guard var e = email, e.domain == name, let found else { return }
         var keys = e.keys?.value ?? []
         if let key = found.first {
@@ -389,6 +427,22 @@ final class LookupStore {
             for await (i, r) in group { out[i] = r }
             return out.compactMap { $0 }
         }
+    }
+
+    /// What each view shows of `target`, field by field, for the debug report. Every wording on screen follows from these.
+    func outline(_ target: PingTarget, now: Date) -> [(view: String, text: String)] {
+        let host = target.host
+        func text(_ headline: Headline?, _ value: Any) -> String {
+            (headline.map { "  \"\($0.title.printable(300)). \($0.note.printable(600, lines: 1))\"\n" } ?? "") + Outline.text(value)
+        }
+        var out: [(view: String, text: String)] = []
+        if let address, hosts.address == host { out.append(("Connection", text(nil, address))) }
+        if let domain, hosts.domain == "\(host):\(Self.webPort(target))" { out.append(("Domain", text(domain.headline(host: host, now: now), domain))) }
+        if let place, hosts.place == target.text { out.append(("Domain", text(nil, place))) }
+        if let email, hosts.email == host { out.append(("Email", text(email.headline, email))) }
+        if let mail, hosts.mail == host { out.append(("Email", text(nil, mail))) }
+        if let sweep = ServiceStore.shared.sweep(of: target) { out.append(("Services", text(sweep.headline(target.name), sweep))) }
+        return out
     }
 
     /// Screenshots only.
@@ -424,6 +478,10 @@ final class LookupStore {
         let spf = "v=spf1 ptr include:_spf.google.com include:servers.mcsv.net ~all"
         domain = Domain(
             zone: .zone("example.com"), registration: .found(registration),
+            contacts: .read(Contact.read(rdap: Data(#"""
+            {"entities":[{"roles":["registrant","administrative"],"vcardArray":["vcard",[["fn",{},"text","Example Shop, Inc."],["email",{},"text","domains@example.com"],
+             ["tel",{"type":"voice"},"uri","tel:+1.2025550100"],["adr",{"cc":"US"},"text",["","","1 Example Street","Springfield","NY","10001",""]]]]}]}
+            """#.utf8))),
             servers: [.init(host: "ns1.example.net", outcome: .answered(ms: 12, serial: 2_026_121_401)),
                       .init(host: "ns2.example.net", outcome: .answered(ms: 19, serial: 2_026_121_401)),
                       .init(host: "ns3.example.net", outcome: .silent)],

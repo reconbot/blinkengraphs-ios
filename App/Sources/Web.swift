@@ -22,17 +22,39 @@ enum Web {
     /// No file read here comes near it.
     static let limit = 1 << 20
 
-    /// The body of anything but a 200 is left unread. `plain`: whether `http` will do.
-    static func get(_ url: URL, head: Bool = false, limit: Int = limit, redirects: Int = 0, plain: Bool = false, within: Duration = .seconds(15)) async throws(Fault) -> Page {
+    /// The body of anything but a 200 is left unread. `plain`: whether `http` will do. `tries`: how often an address
+    /// is asked while it gives no answer, all of it `within` the same time.
+    static func get(_ url: URL, head: Bool = false, limit: Int = limit, redirects: Int = 0, plain: Bool = false, within: Duration = .seconds(15), tries: Int = 1) async throws(Fault) -> Page {
         let ends = ContinuousClock.now + within
         var url = url
         for hop in 0...redirects {
-            let reply = try await Exchange(url, head: head, limit: limit, plain: plain).run(within: ends - .now)
+            let reply = try await ask(url, head: head, limit: limit, plain: plain, ends: ends, tries: tries)
             guard hop < redirects, [301, 302, 303, 307, 308].contains(reply.status), let next = reply.headers["location"].flatMap({ URL(string: $0, relativeTo: url) })
             else { return Page(reply: reply, url: url) }
             url = next.absoluteURL
         }
         throw .unreachable
+    }
+
+    private static func ask(_ url: URL, head: Bool, limit: Int, plain: Bool, ends: ContinuousClock.Instant, tries: Int) async throws(Fault) -> WebReply {
+        var tried = 1
+        while true {
+            // An address that can't be asked throws here, and isn't tried again.
+            let exchange = try Exchange(url, head: head, limit: limit, plain: plain)
+            let sent = LookupLog.send("\(head ? "HEAD" : "GET") \(url.absoluteString)" + (tries > 1 ? " (try \(tried) of \(tries))" : ""))
+            let result = await exchange.run(within: ends - .now)
+            switch result {
+            case .success(let reply):
+                sent?.reply(reply.logged)
+                return reply
+            case .failure(let failure):
+                sent?.reply("Failed: \(failure.why)")
+                let pause = Duration.milliseconds(500 * tried)
+                guard failure.fault == .unreachable, tried < tries, ends - .now > pause + .seconds(1), !Task.isCancelled else { throw failure.fault }
+                try? await Task.sleep(for: pause)
+                tried += 1
+            }
+        }
     }
 
     /// Up to `limit`, so a small file can't fill the memory.
@@ -56,13 +78,20 @@ enum Web {
     }
 }
 
+private struct Failure: Error {
+    let fault: Web.Fault
+    /// For the debug report.
+    let why: String
+}
+
 /// One connection and one request. Every callback runs on `queue`.
 private final class Exchange: @unchecked Sendable {
     private let queue = DispatchQueue(label: "blinkengraphs.web")
     private let connection: NWConnection
     private let request: Data
     private var reply: WebReply
-    private var continuation: CheckedContinuation<Result<WebReply, Web.Fault>, Never>?
+    private var continuation: CheckedContinuation<Result<WebReply, Failure>, Never>?
+    private var connected = false
 
     init(_ url: URL, head: Bool, limit: Int, plain: Bool) throws(Web.Fault) {
         let secure = url.scheme?.lowercased() == "https"
@@ -90,30 +119,38 @@ private final class Exchange: @unchecked Sendable {
         reply = WebReply(limit: limit, bodiless: head)
     }
 
-    func run(within: Duration) async throws(Web.Fault) -> WebReply {
-        try await withCheckedContinuation { continuation in
+    func run(within: Duration) async -> Result<WebReply, Failure> {
+        await withCheckedContinuation { continuation in
             queue.async { [self] in
                 self.continuation = continuation
                 connection.stateUpdateHandler = { [self] state in
                     switch state {
                     case .ready:
+                        connected = true
                         connection.send(content: request, completion: .contentProcessed { _ in })
                         receive()
-                    case .waiting(let error), .failed(let error): finish(.failure(Self.fault(error)))
+                    case .waiting(let error), .failed(let error): finish(.failure(Failure(fault: Self.fault(error), why: "\(error), \(progress)")))
                     default: break
                     }
                 }
                 connection.start(queue: queue)
-                queue.asyncAfter(deadline: .now() + max(0, within / .seconds(1))) { [self] in finish(.failure(.unreachable)) }
+                queue.asyncAfter(deadline: .now() + max(0, within / .seconds(1))) { [self] in late() }
                 // A server that is there says something sooner.
-                queue.asyncAfter(deadline: .now() + 8) { [self] in if !reply.hasHeaders { finish(.failure(.unreachable)) } }
+                queue.asyncAfter(deadline: .now() + 8) { [self] in if !reply.hasHeaders { late() } }
             }
-        }.get()
+        }
     }
+
+    private var progress: String {
+        !connected ? "while connecting" : !reply.hasHeaders ? "connected, but no HTTP headers yet" : "after HTTP \(reply.status) and \(reply.body.count) bytes"
+    }
+
+    private func late() { finish(.failure(Failure(fault: .unreachable, why: "out of time, \(progress)"))) }
 
     private func receive() {
         connection.receive(minimumIncompleteLength: 1, maximumLength: 65_536) { [self] data, _, ended, error in
             guard continuation != nil else { return }
+            let lost = error.map { "\($0)" }
             do {
                 if let data { try reply.append(data) }
                 if reply.isComplete || reply.hasHeaders && reply.status != 200 { return finish(.success(reply)) }
@@ -121,12 +158,12 @@ private final class Exchange: @unchecked Sendable {
                     try reply.close()
                     return finish(.success(reply))
                 }
-            } catch { return finish(.failure(.unreachable)) }
+            } catch { return finish(.failure(Failure(fault: .unreachable, why: "\(lost ?? "not a whole HTTP reply"), \(progress)"))) }
             receive()
         }
     }
 
-    private func finish(_ result: Result<WebReply, Web.Fault>) {
+    private func finish(_ result: Result<WebReply, Failure>) {
         guard let continuation else { return }
         self.continuation = nil
         connection.stateUpdateHandler = nil
