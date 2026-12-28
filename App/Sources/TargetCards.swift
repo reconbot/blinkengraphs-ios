@@ -299,14 +299,15 @@ struct TargetLatencyCard: View {
     let series: [Series]
     /// Seconds across the screen; the rest of the 15 minutes is a scroll back.
     static let shown = 60.0
+    @State private var earlier = false
     @Environment(\.palette) private var palette
 
     var body: some View {
         Card(title: "Latency", accent: dashboard.severity.map(palette.severity) ?? palette.color("color.section.latency")) {
-            Text("last minute").font(.caption).foregroundStyle(palette.textWeak)
+            Text(earlier ? "a minute, earlier" : "last minute").font(.caption).foregroundStyle(palette.textWeak)
         } content: {
             LatencyChart(series: series, now: dashboard.now, span: Double(GraphRange.fifteenMinutes.span ?? 900),
-                         animate: dashboard.live, markers: Series.routeChanges(dashboard), shown: Self.shown)
+                         animate: dashboard.live, markers: Series.routeChanges(dashboard), shown: Self.shown, earlier: $earlier)
                 .frame(height: 190)
                 .overlay {
                     if series.isEmpty {

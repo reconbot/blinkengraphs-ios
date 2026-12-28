@@ -106,6 +106,8 @@ struct LatencyChart: View {
     var markers: [RouteMarker] = []
     /// Seconds that fit the width, the rest a scroll back; nil fits all of `span`.
     var shown: Double?
+    /// Set while it is scrolled back, off the newest reading.
+    var earlier: Binding<Bool> = .constant(false)
     @Environment(\.palette) private var palette
     @Environment(\.tube) private var tube
 
@@ -117,7 +119,7 @@ struct LatencyChart: View {
                                fill: series.count == 1 ? palette.style.fillOpacity : 0)
         Group {
             if shown == nil { MovingChart(frame: frame, now: now, animate: animate) } else {
-                ScrolledChart(frame: frame, now: now, span: span, animate: animate)
+                ScrolledChart(frame: frame, now: now, span: span, animate: animate, earlier: earlier)
             }
         }
         .accessibilityElement()
@@ -164,6 +166,7 @@ private struct ScrolledChart: View {
     /// Seconds to scroll through; `frame` shows its own.
     let span: Double
     let animate: Bool
+    @Binding var earlier: Bool
     @State private var back = 0.0
     @Environment(\.chartAnchorPreview) private var preview
 
@@ -190,6 +193,8 @@ private struct ScrolledChart: View {
                     g.containerSize.width > 0 ? (g.contentSize.width - g.containerSize.width - g.contentOffset.x) / g.containerSize.width : 0
                 } action: { _, screens in
                     back = screens * shown
+                    // Only on a change: writing it redraws the card. A second allows for rounding at rest.
+                    if earlier != (back > 1) { earlier = back > 1 }
                 }
             }
         }
