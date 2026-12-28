@@ -26,22 +26,24 @@ final class ServiceStore {
         self.target = target
         sweep = ServiceSweep(total: ports.count)
         isRunning = true
-        task = Task {
-            await withTaskGroup(of: (UInt16, PortReading).self) { group in
-                var rest = ports[...]
-                func next() {
-                    guard !Task.isCancelled, let port = rest.popFirst() else { return }
-                    group.addTask { (port.port, await ServiceSockets.read(port, host: address)) }
+        LookupLog.$scope.withValue(.init("Services", target.host)) {
+            task = Task {
+                await withTaskGroup(of: (UInt16, PortReading).self) { group in
+                    var rest = ports[...]
+                    func next() {
+                        guard !Task.isCancelled, let port = rest.popFirst() else { return }
+                        group.addTask { (port.port, await ServiceSockets.read(port, host: address)) }
+                    }
+                    for _ in 0..<Self.atOnce { next() }
+                    for await (port, reading) in group {
+                        // Another sweep may have taken over.
+                        guard !Task.isCancelled else { continue }
+                        sweep?.set(port, reading)
+                        next()
+                    }
                 }
-                for _ in 0..<Self.atOnce { next() }
-                for await (port, reading) in group {
-                    // Another sweep may have taken over.
-                    guard !Task.isCancelled else { continue }
-                    sweep?.set(port, reading)
-                    next()
-                }
+                if !Task.isCancelled { isRunning = false }
             }
-            if !Task.isCancelled { isRunning = false }
         }
     }
 

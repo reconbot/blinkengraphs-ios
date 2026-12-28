@@ -57,7 +57,10 @@ private final class Exchange: @unchecked Sendable {
     /// Counts reads, so an old deadline can tell it was overtaken.
     private var heard = 0
 
+    private let sent: LookupLog.Sent?
+
     init(_ host: String, _ port: ServicePort, tls: Bool, send: [UInt8]?, wait: Bool) {
+        sent = LookupLog.send("\(tls ? "TLS" : "TCP") \(host):\(port.port)" + (send.map { "\n" + String(decoding: $0, as: UTF8.self) } ?? ""))
         self.send = send
         self.wait = wait
         let parameters: NWParameters
@@ -129,6 +132,11 @@ private final class Exchange: @unchecked Sendable {
         self.continuation = nil
         connection.stateUpdateHandler = nil
         connection.cancel()
+        if case .heard(let bytes) = outcome {
+            sent?.reply(bytes.isEmpty ? "Connected" : "Connected, \(bytes.count) bytes\n" + String(decoding: bytes, as: UTF8.self))
+        } else {
+            sent?.reply("\(outcome)")
+        }
         continuation.resume(returning: outcome)
     }
 }

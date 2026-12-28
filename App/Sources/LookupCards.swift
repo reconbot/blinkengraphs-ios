@@ -531,7 +531,7 @@ struct DomainView: View {
                 case .missing?: Waiting(text: "\(host) isn't in any domain that DNS knows.")
                 case .zone(let zone)?:
                     if let d = store.domain {
-                        LookupHeadline(headline: headline(d, zone: zone, host: host))
+                        LookupHeadline(headline: d.headline(host: host, now: now))
                         WhoCard(domain: d, zone: zone)
                         BuiltWithCard(reading: d.page, host: host)
                         registration(d.registration)
@@ -551,11 +551,6 @@ struct DomainView: View {
         } else {
             NoDomain(target: target)
         }
-    }
-
-    private func headline(_ d: LookupStore.Domain, zone: String, host: String) -> Headline? {
-        guard let registration = d.registration, let servers = d.servers, let certificate = d.certificate, let dnssec = d.dnssec else { return nil }
-        return .domain(zone, registration: registration, servers: servers, certificate: certificate, dnssec: dnssec, host: host, now: now)
     }
 
     private func registration(_ reading: RegistrationReading?) -> some View {
@@ -886,7 +881,7 @@ struct EmailView: View {
     var body: some View {
         if let host = LookupStore.name(target) {
             VStack(alignment: .leading, spacing: 14) {
-                LookupHeadline(headline: headline)
+                LookupHeadline(headline: store.email?.headline)
                 if let e = store.email {
                     sending(e)
                     receiving(e)
@@ -925,11 +920,6 @@ struct EmailView: View {
             CheckRow(level: .unknown, name: target.host, detail: mail?.blocked == true
                 ? "Couldn't be tested: this network blocks port 25, as most home and cellular networks do" : "No mail server answers here")
         }
-    }
-
-    private var headline: Headline? {
-        guard let e = store.email, let route = e.route, e.receiving != nil, let sending = e.sending, let spf = e.spf, let dmarc = e.dmarc, let policy = e.policy, let bimi = e.bimi else { return nil }
-        return .email(e.domain, route: route, reach: e.reach, sending: sending, spf: spf.value, dmarc: dmarc, policy: policy, bimi: bimi)
     }
 
     private func sending(_ e: LookupStore.Email) -> some View {

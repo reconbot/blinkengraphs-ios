@@ -1,4 +1,5 @@
 import BlinkengraphsCore
+import Lookups
 import SwiftUI
 import Target
 import UIKit
@@ -152,6 +153,24 @@ extension Dashboard {
             verdict: findings, connection: path.facts.map { ($0.label, $0.value) }, probes: schedule.map(\.probe),
             stats: stats, notSent: notSent, hops: hops, names: hopNames, targets: layout.addresses
         ), redact: redact)
+    }
+
+    /// What the views show of the target, and every request made for them with its reply. Redacted leaves the replies
+    /// out: a server may greet the person by address, in any form.
+    @MainActor
+    func lookupReport(redact: Bool) -> String {
+        guard let target = plan?.target else { return "" }
+        var out = ["", "What the tabs show  (- is absent or not known yet)"]
+        let views = LookupStore.shared.outline(target, now: .now)
+        if views.isEmpty { out.append("  none was opened") }
+        for (view, text) in views { out += ["", view, text] }
+        out += ["", "Speed test", Outline.text(SpeedTest.shared.state)]
+        out += ["", "Requests and replies, oldest first" + (redact ? ", replies left out" : "")]
+        out.append(LookupLog.shared.text(host: target.host, replies: !redact))
+        let text = out.joined(separator: "\n") + "\n"
+        guard redact else { return text }
+        let red = Redactor(targets: [target.host])
+        return Set(publicAddress.values.flatMap { [$0.address, $0.dns, $0.https].compactMap { $0 } }).reduce(text) { $0.replacingOccurrences(of: $1, with: red.address($1)) }
     }
 }
 #endif
