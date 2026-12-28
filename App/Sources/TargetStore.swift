@@ -99,7 +99,7 @@ extension Dashboard {
     /// The Verdict's words, with the target's part in them.
     var verdictTitle: String {
         guard targetShown == .waiting, let reading else {
-            return findings.min { $0.severity < $1.severity }.map(PlainVerdict.headline) ?? "Taking measurements"
+            return findings.min { $0.severity < $1.severity }.map(\.headline) ?? "Taking measurements"
         }
         let unresolved = !reading.rows.isEmpty && reading.rows.allSatisfy { $0.state == .notSent(.unresolved) }
         return unresolved ? "No address found for \(reading.target.name)" : "No answer from \(reading.target.name) yet"

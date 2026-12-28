@@ -7,33 +7,13 @@ private func finding(_ rule: Rule, _ domain: FaultDomain, _ headline: String) ->
 }
 
 @Suite struct PlainVerdictTests {
-    private let reference = finding(.remoteLoss, .remote, "icmp://1.1.1.1 losing 5%, icmp://[2606:4700:4700::1111] fine: problem is on their side")
-    private let isp = finding(.ispLoss, .isp, "Gateway OK, https://[2606:4700:4700::1111]/ losing 28%: ISP problem")
+    private let reference = finding(.remoteLoss, .remote, "1.1.1.1 is losing 5% of packets")
+    private let isp = finding(.ispLoss, .isp, "Your provider is losing 28% of packets")
 
     @Test func aReferencesOwnLossIsNoNews() {
         #expect(PlainVerdict.relevant([reference]) == [.allClear])
         #expect(PlainVerdict.relevant([isp, reference]) == [isp])
         #expect(PlainVerdict.relevant([.allClear]) == [.allClear])
-    }
-
-    @Test func headlinesNameNoAddress() {
-        #expect(PlainVerdict.headline(isp) == "Your provider is losing 28% of packets")
-        #expect(PlainVerdict.headline(finding(.ispLoss, .vpn, "icmp://1.1.1.1 losing 9% through VPN: VPN or its exit problem"))
-            == "Your VPN is losing 9% of packets")
-        #expect(PlainVerdict.headline(finding(.lanUnstable, .lan, "Local network unstable: gateway losing 12%"))
-            == "Losing 12% of packets on the way to your router")
-        #expect(PlainVerdict.headline(finding(.dns, .dns, "Your DNS server is slow (310 ms); dns://1.1.1.1 answers fine"))
-            == "Your DNS server is slow (310 ms)")
-    }
-
-    @Test func beforeAResultItIsTakingMeasurements() {
-        #expect(PlainVerdict.headline(finding(.checking, .checking, "Checking the network")) == "Taking measurements")
-        #expect(PlainVerdict.headline(finding(.resuming, .paused, "Resuming measurements")) == "Taking measurements")
-    }
-
-    @Test func theTargetsOwnFaultKeepsItsWords() {
-        #expect(PlainVerdict.headline(finding(.remoteLoss, .remote, "shop.example.com is losing 10% of Ping")) == "shop.example.com is losing 10% of Ping")
-        #expect(PlainVerdict.headline(.allClear) == Finding.allClear.headline)
     }
 }
 
@@ -70,18 +50,5 @@ private func finding(_ rule: Rule, _ domain: FaultDomain, _ headline: String) ->
         let f = AddressField(PublicAddressReading(state: .differ, dns: "198.51.100.23", https: "203.0.113.7"), supported: true)
         #expect(f.text == "203.0.113.7")
         #expect(f.note == "DNS lookups leave from 198.51.100.23.")
-    }
-}
-
-@Suite struct AnsweringHopsTests {
-    private func hop(_ ttl: Int, _ addr: String?, _ loss: Double) -> HopRow {
-        HopRow(ttl: ttl, addr: addr, sent: 25, loss: loss, lastMs: nil, bestMs: nil, avgMs: nil, p95Ms: nil, worstMs: nil)
-    }
-
-    @Test func aSilentRouterIsNotTheProvider() {
-        let hops = [hop(1, "192.168.1.1", 0), hop(2, "198.51.100.1", 0), hop(3, nil, 1), hop(4, "198.51.100.9", 0.04), hop(5, "203.0.113.80", 0.04)]
-        #expect(PathLine.ispHop(hops.answering, targetLosing: true)?.ttl == 4)
-        // The last row stays last, answered or not.
-        #expect([hop(1, "192.168.1.1", 0), hop(2, "198.51.100.1", 0), hop(3, nil, 1)].answering.map(\.ttl) == [1, 2, 3])
     }
 }

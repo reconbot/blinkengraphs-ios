@@ -1,8 +1,7 @@
 import BlinkengraphsCore
 import Foundation
 
-/// The network's Findings as the person looking at one target reads them (ADR 0035). The rules
-/// are the spec's; only what is worth saying, and the words, are chosen here.
+/// The network's Findings as the person looking at one target reads them (spec rules/target.md).
 public enum PlainVerdict {
     /// Without one that says only that a reference is losing: the target has its own checks, and
     /// nobody asked about that host.
@@ -12,35 +11,12 @@ public enum PlainVerdict {
         return rest.isEmpty ? [.allClear] : rest
     }
 
-    /// The headline without addresses, URLs or the hosts Diagnostics measures.
-    public static func headline(_ f: Finding) -> String {
-        let vpn = f.domain == .vpn
-        let lost = percent(in: f.headline).map { "\($0) of packets" } ?? "packets"
-        switch f.rule {
-        case .resuming, .checking: return "Taking measurements"
-        case .gatewayUnreachable: return "Your router isn't answering"
-        case .lanUnstable: return "Losing \(lost) on the way to your router"
-        case .captivePortal: return "This network wants you to sign in"
-        case .ipv6Broken: return vpn ? "Your VPN doesn't carry IPv6; IPv4 works" : "IPv6 is broken here; IPv4 works"
-        case .ipv4Broken: return vpn ? "Your VPN doesn't carry IPv4; IPv6 works" : "IPv4 is broken here; IPv6 works"
-        case .internetUnreachable: return vpn ? "No internet through your VPN" : "No internet from your provider"
-        case .icmpFiltered: return vpn ? "Your VPN blocks ping; the web works" : "This network blocks ping; the web works"
-        case .ispLoss: return "Your \(vpn ? "VPN" : "provider") is losing \(lost)"
-        case .dns: return f.headline.components(separatedBy: ";")[0]
-        default: return f.headline
-        }
-    }
-
     /// Under the headline of a target losing on one IP version alone: nothing here tells whether the
     /// loss is at the target or on the way, so neither is blamed. Nil for any other Finding.
     public static func oneVersionNote(_ f: Finding, _ target: PingTarget) -> String? {
         let versions = [("IPv6", "IPv4"), ("IPv4", "IPv6")]
         guard f.rule == .remoteLoss, let (bad, good) = versions.first(where: { f.headline.hasSuffix("; \($0.1) is fine") }) else { return nil }
         return "\(good) works, so you may not notice. The loss could be at \(target.name) or in your \(target.isLocal ? "network" : "provider")'s \(bad)."
-    }
-
-    private static func percent(in text: String) -> String? {
-        text.range(of: #"(?<=losing )\d+%"#, options: .regularExpression).map { String(text[$0]) }
     }
 }
 
@@ -75,11 +51,4 @@ public struct AddressField: Equatable, Sendable {
     }
 
     private init(_ text: String, note: String? = nil) { self.text = text; self.note = note }
-}
-
-extension Array where Element == HopRow {
-    /// The table without the hops between that never answered, for choosing the provider's: a
-    /// silent router reads 100% lost, and it isn't where the loss starts. The last row stays, since
-    /// the rule leaves it out by place (spec rules/path.md).
-    public var answering: [HopRow] { dropLast().filter { $0.addr != nil } + suffix(1) }
 }

@@ -4,7 +4,7 @@ Native Swift/SwiftUI. Scope is in `README.md`: network diagnosis only, no system
 
 The spec repo, reconbot/blinkengraphs, is the authority, except where iOS departs for its normal use (spec ADR 0002; the departures are ADR 0014). Pin a tagged version, and run its vectors in CI:
 - `CONTEXT.md`: vocabulary. Use its terms in code and UI.
-- `rules/`: Probe, Probe Group, Verdict (network half), Probe stats, Hop Trace, History, Graph aggregate, Defaults.
+- `rules/`: Probe, Probe Group, Verdict (network half), Probe stats, Hop Trace, History, Graph aggregate, Defaults, and what the phone and TV apps share: Chosen Target, Network View, plain words, speed test, lookups.
 - `vectors/`: conformance tests. An implementation conforms when every vector passes, except those an ADR skips by name.
 - `defaults.json`: Diagnostics, Probe Groups, intervals, timeouts, history lengths, Themes. `defaults.override.json` here merges over it (`rules/defaults.md`); each override needs an ADR.
 - `tokens/`, `fixtures/`: the blinkengraphs Theme and `tokens/themes/`, thresholds; data for previews and screenshots.
