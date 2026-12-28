@@ -1,5 +1,19 @@
 # Changelog
 
+## [5.11.0](https://github.com/reconbot/blinkengraphs-ios/compare/v5.10.0...v5.11.0) (2026-12-28)
+
+
+### Features
+
+* a certificate name without its certificate says when it was seen ([#169](https://github.com/reconbot/blinkengraphs-ios/issues/169)) ([6a11dd4](https://github.com/reconbot/blinkengraphs-ios/commit/6a11dd4d58534ba6449eb8d936b2c4b286ae9cbb))
+* CRT scanlines show one by one, and a soft band of light rolls down ([#164](https://github.com/reconbot/blinkengraphs-ios/issues/164)) ([1222abc](https://github.com/reconbot/blinkengraphs-ios/commit/1222abca1474616350d786aaace8931f7eb79db2))
+* old light fades on a CRT, and Hacker no longer glows ([#166](https://github.com/reconbot/blinkengraphs-ios/issues/166)) ([12a0788](https://github.com/reconbot/blinkengraphs-ios/commit/12a0788026f32b5830c7c216288939bbb0d604f0))
+
+
+### Bug Fixes
+
+* the target box shows what you type again ([#170](https://github.com/reconbot/blinkengraphs-ios/issues/170)) ([2fcdc56](https://github.com/reconbot/blinkengraphs-ios/commit/2fcdc562fb02085c654a719ee52f4be50efd1310))
+
 ## [5.10.0](https://github.com/reconbot/blinkengraphs-ios/compare/v5.9.0...v5.10.0) (2026-12-28)
 
 
