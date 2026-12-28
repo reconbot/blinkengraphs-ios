@@ -1,5 +1,21 @@
 # Changelog
 
+## [5.6.0](https://github.com/reconbot/blinkengraphs-ios/compare/v5.5.1...v5.6.0) (2026-12-28)
+
+
+### Features
+
+* Domain reads registrations from whois where there is no RDAP ([#149](https://github.com/reconbot/blinkengraphs-ios/issues/149)) ([08dfc4b](https://github.com/reconbot/blinkengraphs-ios/commit/08dfc4bbbdcfa4ea5f04feb729ac36443e8f6c76))
+* Email lists every server the SPF record allows ([#147](https://github.com/reconbot/blinkengraphs-ios/issues/147)) ([3d34eab](https://github.com/reconbot/blinkengraphs-ios/commit/3d34eab70b2d739b7c02afcdd2a651bea1b7b5c1))
+* Hacker's text, dots and graph lines glow ([#150](https://github.com/reconbot/blinkengraphs-ios/issues/150)) ([154934f](https://github.com/reconbot/blinkengraphs-ios/commit/154934f29b33f64aadfe397a5e5f95530b56308b))
+* the Domain view names the services in TXT records, and a tap copies values ([#145](https://github.com/reconbot/blinkengraphs-ios/issues/145)) ([40c7b9e](https://github.com/reconbot/blinkengraphs-ios/commit/40c7b9ee264328db8f398de6fb7f33d2e2f9c747))
+
+
+### Bug Fixes
+
+* a target losing on one IP version says which, and that the other is fine ([#151](https://github.com/reconbot/blinkengraphs-ios/issues/151)) ([d23b329](https://github.com/reconbot/blinkengraphs-ios/commit/d23b3292fc9a3b86ecacdb41648e8c31a0b081ff))
+* Apple TV's answer holds still as the latency changes, over a one-minute graph ([#148](https://github.com/reconbot/blinkengraphs-ios/issues/148)) ([158b8f2](https://github.com/reconbot/blinkengraphs-ios/commit/158b8f27bff0495ee6a4d158dc6c8bd0d6760148))
+
 ## [5.5.1](https://github.com/reconbot/blinkengraphs-ios/compare/v5.5.0...v5.5.1) (2026-12-27)
 
 
