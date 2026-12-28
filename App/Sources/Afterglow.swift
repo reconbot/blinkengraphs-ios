@@ -16,7 +16,7 @@ struct Afterglow<Value: Equatable, Content: View>: View {
         content(value)
             .overlay(alignment: alignment) {
                 if let tube, let old {
-                    Fading(from: 0.75 * tube.strength) { content(old) }.id(change)
+                    Fading(from: 0.65 * tube.strength) { content(old) }.id(change)
                 }
             }
             .onChange(of: value) { before, _ in

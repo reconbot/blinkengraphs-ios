@@ -29,7 +29,11 @@ struct Tube: Equatable, Sendable {
     var burn: Double { Self.fullBurn * strength }
     var band: Double { Self.fullBand * strength }
     /// How much of a graph line's light is gone by its oldest end.
-    var fade: Double { 0.93 * strength }
+    var fade: Double { 0.85 * strength }
+    /// How bright the trail a scrolled mark leaves is, where it starts.
+    var trail: Double { 0.3 * strength }
+    /// The longest trail, in points: past it, the shader's samples stand apart and show as copies.
+    static let longestTrail = 44.0
     var vignette: Double { Self.fullVignette * strength }
 
     /// How much wider the Theme's glow spreads. In the shader, a bloom of a few samples showed as ghost
@@ -39,13 +43,15 @@ struct Tube: Equatable, Sendable {
     /// How far from a pixel the tube reads: the bend at the screen's edge, and the fringe.
     var reach: CGSize {
         CGSize(width: screen.width / 2 * curve.width + fringe + 1,
-               height: screen.height / 2 * curve.height + 1)
+               height: screen.height / 2 * curve.height + 1 + Self.longestTrail)
     }
 }
 
 extension EnvironmentValues {
     /// The tube everything is drawn on; nil for a flat Theme.
     @Entry var tube: Tube?
+    /// For screenshots, which can't catch a scroll: every view on the tube has just moved up this far.
+    @Entry var trailPreview: Double?
 }
 
 /// Lays the glass over a whole window and tells the views under it which tube they are on.
@@ -133,16 +139,49 @@ private struct RollingBand: View {
 private struct OnTube: ViewModifier {
     let on: Bool
     @Environment(\.tube) private var tube
+    @Environment(\.trailPreview) private var preview
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// Where the view's top was a moment ago. It follows the real one late, and the trail is the distance
+    /// between them, so it grows with speed and closes when the scroll stops.
+    @State private var late: Double?
 
     func body(content: Content) -> some View {
-        content.visualEffect { [tube, on] content, proxy in
-            let origin = proxy.frame(in: .global).origin
-            let tube = tube ?? Tube(screen: CGSize(width: 1, height: 1))
-            return content.layerEffect(
-                ShaderLibrary.crtTube(
-                    .float2(origin), .float2(tube.screen), .float2(tube.curve), .float(tube.fringe),
-                    .float(Tube.pitch), .float(tube.burn)),
-                maxSampleOffset: tube.reach, isEnabled: on && tube.screen.width > 1)
+        let trails = on && tube != nil && !reduceMotion && !ScreenshotRun.requested
+        content
+            .modifier(Bent(tube: on ? tube : nil, late: late ?? 0, trails: trails && late != nil, preview: preview))
+            .onGeometryChange(for: Double?.self) { trails ? $0.frame(in: .global).minY : nil } action: { top in
+                if late == nil || top == nil { late = top } else { withAnimation(.smooth(duration: 0.22)) { late = top } }
+            }
+    }
+}
+
+/// Animatable, so SwiftUI redraws the trail on each frame until it closes, and not after.
+private struct Bent: ViewModifier, Animatable {
+    let tube: Tube?
+    var late: Double
+    let trails: Bool
+    let preview: Double?
+
+    nonisolated var animatableData: Double {
+        get { late }
+        set { late = newValue }
+    }
+
+    func body(content: Content) -> some View {
+        // Only `late` moves by this animation; the bend must stay with the view.
+        content.transaction { $0.animation = nil } body: { view in
+            view.visualEffect { [tube, late, trails, preview] content, proxy in
+                let origin = proxy.frame(in: .global).origin
+                let on = tube.map { $0.screen.width > 1 } ?? false
+                let tube = tube ?? Tube(screen: CGSize(width: 1, height: 1))
+                let trail = preview ?? (trails ? late - origin.y : 0)
+                return content.layerEffect(
+                    ShaderLibrary.crtTube(
+                        .float2(origin), .float2(tube.screen), .float2(tube.curve), .float(tube.fringe),
+                        .float(Tube.pitch), .float(tube.burn),
+                        .float(min(Tube.longestTrail, max(-Tube.longestTrail, trail))), .float(tube.trail)),
+                    maxSampleOffset: tube.reach, isEnabled: on)
+            }
         }
     }
 }

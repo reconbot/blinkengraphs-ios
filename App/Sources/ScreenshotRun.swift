@@ -57,6 +57,8 @@ final class ScreenshotRun {
         var resumed: Double?
         /// A speed test finished two minutes ago, at this many Mbps.
         var mbps: Double?
+        /// On a CRT, the page has just scrolled up this many points.
+        var trail: Double?
         /// Drawn a screenful at a time, up to this many: `name-0`, `name-1` and so on.
         var pages: Int?
     }
@@ -155,6 +157,7 @@ final class ScreenshotRun {
                                     ("windows-95", false, .wifi), ("gruvbox", false, .ispLoss)] {
             out.append(Shot(name: "theme-\(theme)", demo: demo, dark: dark, bottom: false, theme: theme))
         }
+        out.append(Shot(name: "theme-crt-scrolling", demo: .wifi, dark: true, bottom: false, theme: "crt", trail: 30))
         out.append(Shot(name: "paused-synthwave-84", demo: .wifi, dark: true, bottom: false, theme: "synthwave-84", resumed: 20))
         out.append(Shot(name: "paused-light", demo: .wifi, dark: false, bottom: false, resumed: 20))
         #if os(iOS)
@@ -279,6 +282,10 @@ struct ShotView: View {
     let run: ScreenshotRun
 
     var body: some View {
+        screen.environment(\.trailPreview, run.current?.trail)
+    }
+
+    @ViewBuilder private var screen: some View {
         switch run.current?.screen ?? .dashboard {
         #if os(iOS)
         case .dashboard: DashboardView(dashboard: run.dashboard, anchorBottom: run.current?.bottom ?? false)

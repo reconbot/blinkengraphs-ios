@@ -19,9 +19,11 @@ static float beam(float y, float pitch) {
 }
 
 // The view at `origin` on the screen, bent, with its red and blue pulled apart. `burn` is how far a
-// bright mark goes toward white along the middle of a scanline.
+// bright mark goes toward white along the middle of a scanline. The view was `trail` points lower a moment
+// ago, and its marks still glow over the way they came, at `glow` of their light and less further back.
 [[stitchable]] half4 crtTube(float2 position, SwiftUI::Layer layer, float2 origin, float2 screen,
-                             float2 curve, float fringe, float pitch, float burn) {
+                             float2 curve, float fringe, float pitch, float burn,
+                             float trail, float glow) {
     float2 onScreen = bend(position + origin, screen, curve);
     float2 at = onScreen - origin;
     half4 color = layer.sample(at);
@@ -30,6 +32,18 @@ static float beam(float y, float pitch) {
     // Squared, so dim marks and the cards' own color stay as they are.
     half bright = max(color.r, max(color.g, color.b));
     color.rgb += half(burn * beam(onScreen.y, pitch)) * bright * bright * max(color.a - color.rgb, 0.0h);
+    if (abs(trail) > 0.5) {
+        const int samples = 16;
+        half3 left = 0;
+        for (int i = 1; i <= samples; i++) {
+            float back = float(i) / samples;
+            half3 was = layer.sample(at - float2(0, trail * back)).rgb;
+            // Only bright marks leave one: a card's own color would smear its edge.
+            left = max(left, was * max(was.r, max(was.g, was.b)) * half(glow * exp(-2.2 * back)));
+        }
+        color.rgb = max(color.rgb, left);
+        color.a = max(color.a, max(color.r, max(color.g, color.b)));
+    }
     return color;
 }
 
