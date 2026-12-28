@@ -107,12 +107,13 @@ struct LatencyChart: View {
     /// Seconds that fit the width, the rest a scroll back; nil fits all of `span`.
     var shown: Double?
     @Environment(\.palette) private var palette
+    @Environment(\.tube) private var tube
 
     var body: some View {
         // The area under a line is filled only when it is the one line shown: several fills hide each other.
         let frame = ChartFrame(lines: lines, paused: paused, loss: worstLoss, markers: markers, yMax: yMax, span: shown ?? span,
                                grid: palette.cardEdge, weak: palette.textWeak, lossColor: palette.loss,
-                               lineWidth: palette.lineWidth, dash: palette.dash("latency"), glow: palette.glow,
+                               lineWidth: palette.lineWidth, dash: palette.dash("latency"), glow: palette.glow, fade: tube?.fade ?? 0,
                                fill: series.count == 1 ? palette.style.fillOpacity : 0)
         Group {
             if shown == nil { MovingChart(frame: frame, now: now, animate: animate) } else {
@@ -271,6 +272,8 @@ private struct ChartFrame: Sendable {
     var lineWidth: CGFloat
     var dash: [CGFloat]
     var glow = 0.0
+    /// How much of a line's light is gone by the left edge: on a tube, older marks have faded.
+    var fade = 0.0
     var fill: Double
     /// How many seconds before the clock its right edge is.
     var back = 0.0
@@ -359,6 +362,12 @@ private struct ChartFrame: Sendable {
                     if i == 0 { path.move(to: pt) } else { path.addLine(to: pt) }
                 }
                 let stroke = StrokeStyle(lineWidth: lineWidth, lineCap: .round, lineJoin: .round, dash: dash)
+                let ink = fade > 0 ? GraphicsContext.Shading.linearGradient(
+                    // The middle stop sags the ramp: evenly spread, the fade barely shows.
+                    Gradient(stops: [.init(color: line.color.opacity(1 - fade), location: 0),
+                                     .init(color: line.color.opacity(1 - 0.72 * fade), location: 0.5),
+                                     .init(color: line.color, location: 1)]),
+                    startPoint: CGPoint(x: plot.minX, y: 0), endPoint: CGPoint(x: plot.maxX, y: 0)) : .color(line.color)
                 if fill > 0, let first = run.first, let last = run.last {
                     var area = path
                     area.addLine(to: CGPoint(x: x(last.t), y: plot.maxY))
@@ -368,7 +377,7 @@ private struct ChartFrame: Sendable {
                         Gradient(colors: [line.color.opacity(fill), line.color.opacity(0)]),
                         startPoint: CGPoint(x: 0, y: plot.minY), endPoint: CGPoint(x: 0, y: plot.maxY)))
                 }
-                clipped.glowing(glow) { $0.stroke(path, with: .color(line.color), style: stroke) }
+                clipped.glowing(glow) { $0.stroke(path, with: ink, style: stroke) }
             }
         }
     }
@@ -425,13 +434,14 @@ struct Sparkline: View {
     let series: Series
     let animate: Bool
     @Environment(\.palette) private var palette
+    @Environment(\.tube) private var tube
 
     var body: some View {
         let line = ChartLine(series)
         let highest = line.runs.joined().map { $0.v }.max() ?? 1
         MovingChart(frame: ChartFrame(lines: [line], yMax: GraphScale.niceCeiling(max(highest, 1) * 1.1), span: series.span,
                                       grid: palette.cardEdge, weak: palette.textWeak, lossColor: palette.loss,
-                                      lineWidth: palette.style.lineWidth, dash: palette.dash("latency"), glow: palette.glow,
+                                      lineWidth: palette.style.lineWidth, dash: palette.dash("latency"), glow: palette.glow, fade: tube?.fade ?? 0,
                                       // The Theme's fill, fading to nothing at the floor; 0 draws none.
                                       fill: min(1, palette.style.fillOpacity * 2), part: .small),
                     now: series.now, animate: animate)

@@ -9,3 +9,4 @@ The owner wants the hostnames under a domain that public certificates name, each
 - **Asked when Domain is opened**, for the domain and not the typed name. That is up to four requests for each of up to three files, about 100 KB for most domains and more for the largest.
 - **The card says what the list isn't:** complete, or proof that a name is in use.
 - **50 names at a time**, with a button for the next, for the reason TXT records have one. A domain with more than the app reads says so.
+- **A name without its certificate** says "seen" and the day, since nothing is known of its expiry.
