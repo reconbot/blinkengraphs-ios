@@ -10,19 +10,24 @@ struct Tube: Equatable, Sendable {
 
     #if os(tvOS)
     private static let fullCurve = CGSize(width: 0.05, height: 0.075)
-    private static let fullFringe = 1.5, fullCorner = 70.0, fullScanline = 0.22, fullVignette = 0.35
-    static let pitch = 4.0
+    private static let fullFringe = 1.5, fullCorner = 70.0, fullVignette = 0.35
+    static let pitch = 5.0
     #else
     // The shader moves the picture, not where a tap lands, so a phone bows only a few points.
     private static let fullCurve = CGSize(width: 0.012, height: 0.02)
-    private static let fullFringe = 0.5, fullCorner = 40.0, fullScanline = 0.18, fullVignette = 0.3
-    static let pitch = 2.0
+    private static let fullFringe = 0.5, fullCorner = 40.0, fullVignette = 0.3
+    // Finer, and a phone's pixels are too small to show the lines as lines; coarser, and they cut captions.
+    static let pitch = 3.0
     #endif
+    private static let fullGap = 0.42, fullBurn = 0.35, fullBand = 0.13
 
     var curve: CGSize { CGSize(width: Self.fullCurve.width * strength, height: Self.fullCurve.height * strength) }
     var fringe: Double { Self.fullFringe * strength }
     var corner: Double { Self.fullCorner * strength }
-    var scanline: Double { Self.fullScanline * strength }
+    /// How much of the light the gap between two scanlines takes.
+    var gap: Double { Self.fullGap * strength }
+    var burn: Double { Self.fullBurn * strength }
+    var band: Double { Self.fullBand * strength }
     var vignette: Double { Self.fullVignette * strength }
 
     /// How much wider the Theme's glow spreads. In the shader, a bloom of a few samples showed as ghost
@@ -59,11 +64,11 @@ struct CRTScreen: ViewModifier {
             }
             .overlay {
                 if let tube {
-                    StrayLines(tube: tube)
+                    RollingBand(tube: tube)
                     Rectangle()
                         .colorEffect(ShaderLibrary.crtGlass(
                             .float2(tube.screen), .float2(tube.curve), .float(Tube.pitch), .float(tube.corner),
-                            .float(tube.scanline), .float(tube.vignette), .color(palette.text)))
+                            .float(tube.gap), .float(tube.vignette), .color(palette.text)))
                         .ignoresSafeArea()
                         .allowsHitTesting(false)
                         .accessibilityHidden(true)
@@ -72,54 +77,53 @@ struct CRTScreen: ViewModifier {
     }
 }
 
-/// Bright lines that flicker across the picture at random moments. A view of its own, under the glass, so
-/// that a flicker redraws only itself, and nothing is drawn between flickers.
-private struct StrayLines: View {
+/// A soft band of light that rolls down the picture at random moments, as on a screen filmed out of step
+/// with it. A view of its own, under the glass, so that a pass redraws only itself, and nothing is drawn
+/// between passes.
+private struct RollingBand: View {
     let tube: Tube
     @Environment(\.palette) private var palette
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var lines: [Line] = []
+    @State private var start: Date?
 
-    private struct Line {
-        /// How far down the screen, 0 to 1.
-        var y = Double.random(in: 0.04...0.96)
-        /// Half its height, in points.
-        var height = Double.random(in: 0.6...2.2) * Double(Platform.textScale)
-        var light = Double.random(in: 0.25...0.6)
-    }
+    /// The band's length, as a share of the screen's height.
+    private static let tail = 0.16
+    /// Seconds for one pass.
+    private static let pass = 5.0
 
     var body: some View {
         ZStack {
-            if !lines.isEmpty {
-                Rectangle()
-                    .colorEffect(ShaderLibrary.crtStray(
-                        .float2(tube.screen), .float2(tube.curve), .color(palette.text),
-                        .floatArray(lines.flatMap { [Float($0.y), Float($0.height), Float($0.light * tube.strength)] })))
-                    .ignoresSafeArea()
-                    .allowsHitTesting(false)
-                    .accessibilityHidden(true)
+            if ScreenshotRun.requested {
+                band(head: 0.35)
+            } else if let start {
+                // 30 frames a second: it moves a few points in each, and has no edge sharp enough to judder.
+                TimelineView(.animation(minimumInterval: 1 / 30)) { context in
+                    band(head: context.date.timeIntervalSince(start) / Self.pass * (1 + 2 * Self.tail))
+                }
             }
         }
         .task(id: reduceMotion) {
-            lines = []
-            if ScreenshotRun.requested {
-                lines = [Line(y: 0.3, height: Double(Platform.textScale), light: 0.5), Line(y: 0.72, height: 2 * Double(Platform.textScale), light: 0.35)]
-                return
-            }
-            if !reduceMotion { await flicker() }
+            start = nil
+            if !reduceMotion && !ScreenshotRun.requested { await roll() }
         }
     }
 
-    private func flicker() async {
+    private func band(head: Double) -> some View {
+        Rectangle()
+            .colorEffect(ShaderLibrary.crtBand(
+                .float2(tube.screen), .float2(tube.curve), .color(palette.text),
+                .float(head), .float(Self.tail), .float(tube.band)))
+            .ignoresSafeArea()
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+    }
+
+    private func roll() async {
         while !Task.isCancelled {
-            try? await Task.sleep(for: .seconds(.random(in: 1.5...7)))
-            lines = (0..<Int.random(in: 1...3)).map { _ in Line() }
-            for _ in 0..<Int.random(in: 1...4) {
-                try? await Task.sleep(for: .milliseconds(.random(in: 40...90)))
-                lines = lines.map { Line(y: $0.y + .random(in: 0...0.006), height: $0.height) }
-            }
-            try? await Task.sleep(for: .milliseconds(50))
-            lines = []
+            try? await Task.sleep(for: .seconds(.random(in: 3...12)))
+            start = .now
+            try? await Task.sleep(for: .seconds(Self.pass))
+            start = nil
         }
     }
 }
@@ -134,7 +138,8 @@ private struct OnTube: ViewModifier {
             let tube = tube ?? Tube(screen: CGSize(width: 1, height: 1))
             return content.layerEffect(
                 ShaderLibrary.crtTube(
-                    .float2(origin), .float2(tube.screen), .float2(tube.curve), .float(tube.fringe)),
+                    .float2(origin), .float2(tube.screen), .float2(tube.curve), .float(tube.fringe),
+                    .float(Tube.pitch), .float(tube.burn)),
                 maxSampleOffset: tube.reach, isEnabled: on && tube.screen.width > 1)
         }
     }
