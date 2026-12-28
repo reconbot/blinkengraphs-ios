@@ -1,5 +1,19 @@
 # Changelog
 
+## [5.12.0](https://github.com/reconbot/blinkengraphs-ios/compare/v5.11.0...v5.12.0) (2026-12-28)
+
+
+### Features
+
+* a domain's public contacts are shown ([a4499b3](https://github.com/reconbot/blinkengraphs-ios/commit/a4499b3369a43ea3fa1f53ce9754ea0e5e896f29))
+* provider loss is counted in pings, and blamed on nobody while the router is unseen ([a4499b3](https://github.com/reconbot/blinkengraphs-ios/commit/a4499b3369a43ea3fa1f53ce9754ea0e5e896f29))
+* the debug report holds every lookup, and a lost one is tried again ([#168](https://github.com/reconbot/blinkengraphs-ios/issues/168)) ([a4499b3](https://github.com/reconbot/blinkengraphs-ios/commit/a4499b3369a43ea3fa1f53ce9754ea0e5e896f29))
+
+
+### Bug Fixes
+
+* the "Internet works" step tells the loss its headline tells ([#173](https://github.com/reconbot/blinkengraphs-ios/issues/173)) ([e2c043b](https://github.com/reconbot/blinkengraphs-ios/commit/e2c043be16c92b560e3788bf8361240b4735c21d))
+
 ## [5.11.0](https://github.com/reconbot/blinkengraphs-ios/compare/v5.10.0...v5.11.0) (2026-12-28)
 
 
