@@ -86,6 +86,23 @@ import Testing
         #expect(austria == Registration(registrar: "Example", registered: Registration.date("2000-12-04"), nameServers: ["ns1.example.net"], isWhois: true))
     }
 
+    /// Slovakia and Ukraine name the registrar by a handle, and spell it out in a block of its own.
+    @Test func aHandleGivesWayToTheName() throws {
+        let r = try found("Domain:       example.sk\nCreated:      2027-02-01\nAuthorised Registrar: EXAM-0001\n\nRegistrar:    EXAM-0001\nName:         Example Registrar\nOrganization: Example Holding\nCreated:      2018-06-27")
+        #expect(r == Registration(registrar: "Example Registrar", registered: day, isWhois: true))
+    }
+
+    /// Russia's block for the domain has a `person` in it.
+    @Test func aPersonAmongTheDomainsFieldsDoesNotEndThem() throws {
+        let r = try found("domain:        EXAMPLE.RU\nperson:        Private Person\nregistrar:     EXAMPLE-RU\ncreated:       2027-02-01T21:00:00Z")
+        #expect(r == Registration(registrar: "EXAMPLE-RU", registered: day, isWhois: true))
+    }
+
+    @Test func datesInSentences() throws {
+        let r = try found("Domain Name: example.mo\nRecord created on 2027-02-01 22:59:12.55172\nRecord expires on 2027-02-01\n\nDomain name servers:\n--------------------\nns1.example.net")
+        #expect(r == Registration(registered: day, expires: day, nameServers: ["ns1.example.net"], isWhois: true))
+    }
+
     @Test func otherLayouts() throws {
         let japan = try found("[ JPRS database provides information on network administration. ]\n[Domain Name]    EXAMPLE.JP\np. [Name Server]    ns1.example.net\n[Expires on]     2027/02/01")
         #expect(japan == Registration(expires: day, nameServers: ["ns1.example.net"], isWhois: true))
@@ -106,7 +123,7 @@ import Testing
     func notDates(_ text: String) { #expect(Whois.date(text) == nil) }
 
     @Test(arguments: ["Domain Name: x.edu\nThe domain name you requested was not found in our database.", "Domain: x.de\nStatus: free", "Domain:\tx.be\nStatus:\tAVAILABLE",
-                      "No Data Found\n", "% nothing found", "No matching record.", "No match!!", "The queried object does not exist: DOMAIN NOT FOUND"])
+                      "No Data Found\n", "Domain Name: x.gs\nDomain Status: No Object Found", "% nothing found", "No matching record.", "No match!!", "The queried object does not exist: DOMAIN NOT FOUND"])
     func missing(_ reply: String) { #expect(Whois.read(reply, for: "x.test") == .missing) }
 
     @Test func aRefusalIsNotAnAbsence() {

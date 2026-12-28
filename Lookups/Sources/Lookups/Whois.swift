@@ -39,14 +39,14 @@ public enum Whois {
         var reader = Reader(domain: hostName(domain))
         let lines = lines(reply)
         for line in lines { reader.take(line) }
-        if !reader.status.isDisjoint(with: ["available", "free"]) { return .missing }
+        if !reader.status.isDisjoint(with: ["available", "free", "no object found"]) { return .missing }
         if let found = reader.registration { return .found(found) }
         let plain = reply.lowercased()
         return absent.contains(where: plain.contains) ? .missing : .withheld
     }
 
     private static let absent = ["not found", "no match", "no entries", "no data", "no object", "no record", "no such domain", "nothing found",
-                                 "does not exist", "not registered", "not been registered"]
+                                 "does not exist", "not registered", "not been registered", "no found", "not known", "no information available"]
 
     // MARK: Lines
 
@@ -144,6 +144,9 @@ private struct Reader {
     var registrar: String?, registered: Date?, expires: Date?
     var servers: [String] = [], states: [String] = []
     private var heading = "", hasLines = false
+    /// The registrar is a handle, such as `MARK-0292`, and its name may follow.
+    private var isHandle = false
+    private var hasDomain = false
 
     init(domain: String) { self.domain = domain }
 
@@ -164,13 +167,23 @@ private struct Reader {
             if hasLines { heading = ""; hasLines = false }
         case .pair(let key, value: ""): begin(key)
         case .pair(let key, let value):
+            if key.hasPrefix("domain") { hasDomain = true }
+            // A block that starts with one of these is about that party. Further down they are only fields of the domain.
+            if hasDomain, !hasLines, heading.isEmpty {
+                if ["person", "role", "contact", "organization"].contains(key) { heading = "contact" }
+                if key == "registrar" { heading = key; isHandle = registrar == nil }
+            }
+            // A contact's own, wherever they stand.
+            if ["nic hdl", "nic hdl br", "organization loc"].contains(key), heading.isEmpty { heading = "contact" }
             hasLines = true
-            if Self.contacts.contains(key) { heading = "contact" }
             pair(key, value)
+        // A rule drawn below a heading.
+        case .text(let text) where !text.contains { $0.isLetter || $0.isNumber }: break
         case .text(let text):
             let words = text.lowercased().split(whereSeparator: \.isWhitespace)
-            if !line.isIndented, words.count <= 5, !(listsServers && Whois.host(text) != nil) { return begin(words.joined(separator: " ")) }
+            if !line.isIndented, words.count <= 5, !(listsServers && Whois.host(text) != nil), !text.contains(where: \.isNumber) { return begin(words.joined(separator: " ")) }
             hasLines = true
+            sentence(text.lowercased())
             if listsServers, words.count == 1 || words.dropFirst().first?.first.map({ "(0123456789".contains($0) }) == true { add(server: text) }
             if heading == "registrar", registrar == nil { registrar = Self.name(text) }
             if heading == "domain status" { add(status: text) }
@@ -186,15 +199,16 @@ private struct Reader {
     /// Beneath the heading of a person or a company, not of the domain.
     private var isOfParty: Bool { ["registrant", "contact", "holder", "owner", "admin", "tech", "registrar"].contains(where: heading.contains) }
 
-    private static let contacts: Set = ["contact", "nic hdl", "nic hdl br", "role", "person", "organization loc"]
-
     private mutating func pair(_ key: String, _ value: String) {
         switch key {
-        case "registrar", "registrar name", "sponsoring registrar", "current registrar", "authorized agency", "registration service provider":
+        case "registrar", "registrar name", "sponsoring registrar", "current registrar", "current registar", "authorized agency", "registration service provider":
             registrar = registrar ?? Self.name(value)
         case "name", "organization", "organization name":
-            if heading == "registrar" { registrar = registrar ?? Self.name(value) } else if listsServers { add(server: value) }
-        case "creation date", "created on", "registered on", "registered date", "registration date", "registration time", "record created",
+            if heading == "registrar" {
+                registrar = isHandle ? Self.name(value) ?? registrar : registrar ?? Self.name(value)
+                isHandle = false
+            } else if listsServers { add(server: value) }
+        case "creation date", "created on", "registered on", "registered date", "created date", "registration date", "registration time", "record created",
              "domain record activated", "domain created", "domain name commencement date", "assigned":
             registered = registered ?? Whois.date(value)
         case "created", "registered":
@@ -212,9 +226,16 @@ private struct Reader {
         case "status", "state":
             if !isOfParty { add(status: value) }
         default:
-            // `Registered on 30th April 2003 at 00:00`, as Guernsey has it.
-            if key.hasPrefix("registered on ") { registered = registered ?? Whois.date(String(key.dropFirst(14))) }
+            // The time after the date holds a colon.
+            sentence(key)
         }
+    }
+
+    /// `Registered on 30th April 2003 at 00:00`, as Guernsey has it, or Taiwan's `Record expires on 2027-02-23`.
+    private mutating func sentence(_ text: String) {
+        func rest(_ start: String) -> String? { text.hasPrefix(start) ? String(text.dropFirst(start.count)) : nil }
+        if let day = rest("registered on ") ?? rest("record created on ") { registered = registered ?? Whois.date(day) }
+        if let day = rest("record expires on ") { expires = expires ?? Whois.date(day) }
     }
 
     private mutating func add(server: String) {
