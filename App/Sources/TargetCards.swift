@@ -77,7 +77,7 @@ struct SteadyText: View {
     var body: some View {
         ZStack(alignment: .topLeading) {
             Text(text.replacing(#/\b\d+/#) { String(repeating: "0", count: max(3, $0.output.count)) }).hidden()
-            Text(text)
+            Afterglow(value: text) { Text($0) }
         }
         .monospacedDigit()
     }
@@ -200,9 +200,11 @@ struct PathColumn: View {
             .frame(width: 76 * Platform.textScale, height: 26 * Platform.textScale)
             #endif
             VStack(alignment: .trailing, spacing: 1) {
-                Text(stop.value).font(.body).foregroundStyle(palette.text)
-                Text(stop.loss.map { "\(percent($0)) loss" } ?? " ").font(.caption)
-                    .foregroundStyle(stop.loss ?? 0 > 0 ? palette.loss : palette.textWeak)
+                Afterglow(value: stop.value, alignment: .trailing) { Text($0).font(.body).foregroundStyle(palette.text) }
+                Afterglow(value: stop.loss, alignment: .trailing) { loss in
+                    Text(loss.map { "\(percent($0)) loss" } ?? " ").font(.caption)
+                        .foregroundStyle(loss ?? 0 > 0 ? palette.loss : palette.textWeak)
+                }
             }
             .lineLimit(1).minimumScaleFactor(0.8).glowingToFit()
             .monospacedDigit()
@@ -353,8 +355,12 @@ struct ChecksCard: View {
             VStack(alignment: .trailing, spacing: 1) {
                 switch row.state {
                 case .measured(let s):
-                    Text(s.loss >= 1 ? "no answer" : s.rttMs.map { "\(ms($0)) ms" } ?? "—").foregroundStyle(palette.text)
-                    Text("\(percent(s.loss)) loss").font(.caption).foregroundStyle(s.loss > 0 ? palette.loss : palette.textWeak)
+                    Afterglow(value: s.loss >= 1 ? "no answer" : s.rttMs.map { "\(ms($0)) ms" } ?? "—", alignment: .trailing) {
+                        Text($0).foregroundStyle(palette.text)
+                    }
+                    Afterglow(value: s.loss, alignment: .trailing) {
+                        Text("\(percent($0)) loss").font(.caption).foregroundStyle($0 > 0 ? palette.loss : palette.textWeak)
+                    }
                 // Between a Pause and the next result, one that has answered has no stats.
                 case .waiting where !dashboard.path.satisfied: Text("paused").foregroundStyle(palette.textWeak)
                 case .waiting where line != nil: Text("—").foregroundStyle(palette.textWeak)
