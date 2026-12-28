@@ -1,5 +1,12 @@
 # Changelog
 
+## [5.9.0](https://github.com/reconbot/blinkengraphs-ios/compare/v5.8.0...v5.9.0) (2026-12-28)
+
+
+### Features
+
+* the Verdict's words and hosts are the spec's ([#156](https://github.com/reconbot/blinkengraphs-ios/issues/156)) ([b260692](https://github.com/reconbot/blinkengraphs-ios/commit/b26069283c83c496acb30b3f74c83d840b761527))
+
 ## [5.8.0](https://github.com/reconbot/blinkengraphs-ios/compare/v5.7.0...v5.8.0) (2026-12-28)
 
 
