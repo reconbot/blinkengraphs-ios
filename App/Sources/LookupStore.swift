@@ -451,7 +451,7 @@ final class LookupStore {
         let today = Int(now.timeIntervalSince1970 / 86_400)
         domain?.names = .read(CertificateNames(names: [("example.com", -30, 90), ("*.example.com", -12, 90), ("mail.example.com", -200, 199), ("shop.example.com", -30, 90), ("staging.shop.example.com", -95, 90), ("vpn.example.com", -8, 6)].map { name, created, lasts in
             .init(name: name, organization: "Example Trust Services", issuer: "Example CA R1", created: today + created, expires: today + created + lasts)
-        }, more: false))
+        } + [CertificateNames.Name(name: "wiki.example.com", organization: "", issuer: "", created: 0, expires: today - 40)], more: false))
         domain?.page = .read(BuiltWith(html: Data(#"""
         <meta name="generator" content="WordPress 7.1.5"><meta name="generator" content="WooCommerce 11.4.0">
         <script src="/wp-content/plugins/contact-form-7/includes/js/index.js"></script><script src="/wp-includes/js/jquery/jquery-3.7.1.min.js"></script>

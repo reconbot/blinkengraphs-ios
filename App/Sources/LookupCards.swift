@@ -843,11 +843,12 @@ private struct NamesCard: View {
         // The last day a certificate holds is counted whole.
         let ended = Double(name.expires) + 1 < now.timeIntervalSince1970 / 86_400
         let ends = day(Date(timeIntervalSince1970: Double(min(name.expires, 1_000_000)) * 86_400))
+        let state = name.seen != nil ? "seen" : ended ? "expired" : "expires"
         let issuer = (name.organization.isEmpty ? name.issuer : name.organization).printable(100)
         return Copies(text: shown) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(shown).font(.subheadline.weight(.medium)).foregroundStyle(palette.text)
-                Text([issuer, "\(ended ? "expired" : "expires") \(ends)"].filter { !$0.isEmpty }.joined(separator: ", ")).font(.caption).foregroundStyle(palette.textWeak)
+                Text([issuer, "\(state) \(ends)"].filter { !$0.isEmpty }.joined(separator: ", ")).font(.caption).foregroundStyle(palette.textWeak)
             }
             .fixedSize(horizontal: false, vertical: true)
         }
