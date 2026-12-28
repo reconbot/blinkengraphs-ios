@@ -462,7 +462,7 @@ struct HopTraceCard: View {
         let window = SpecResources.defaults.hopTrace.hopWindow
         let shown = reading ?? preview.map { HopReading(ttl: 0, age: $0) }
         Card(title: "Hop Trace", accent: palette.color("color.section.network")) {
-            Text(title).font(.caption).foregroundStyle(palette.textWeak).lineLimit(1).truncationMode(.middle)
+            Text(title).font(.caption).foregroundStyle(palette.textWeak).lineLimit(1).truncationMode(.middle).glowingToFit()
         } content: {
             if let missing {
                 Text("\(missing) isn't connected.").font(.footnote).foregroundStyle(palette.textWeak)
@@ -515,9 +515,9 @@ struct HopTraceCard: View {
         return VStack(alignment: .leading, spacing: 2) {
             Text(name ?? row.addr ?? "no reply")
                 .foregroundStyle(row.addr == nil ? palette.textWeak : palette.text)
-                .lineLimit(1).truncationMode(.middle)
+                .lineLimit(1).truncationMode(.middle).glowingToFit()
             if name != nil, let addr = row.addr {
-                Text(addr).font(.caption2).foregroundStyle(palette.textWeak).lineLimit(1).truncationMode(.middle)
+                Text(addr).font(.caption2).foregroundStyle(palette.textWeak).lineLimit(1).truncationMode(.middle).glowingToFit()
             }
             if row.addr != nil {
                 HopLatencyGraph(

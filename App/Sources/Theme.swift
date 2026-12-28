@@ -56,6 +56,7 @@ struct Palette: Sendable {
     /// Graph lines, a third wider than on the desktop for the same reason.
     var lineWidth: CGFloat { style.lineWidth * 4 / 3 }
     var glow: Double { style.glow * Platform.textScale }
+    var textGlow: Double { style.textGlow * Platform.textScale }
     var design: Font.Design { style.monospace ? .monospaced : .rounded }
 
     /// The dash pattern of a Section's graph line.

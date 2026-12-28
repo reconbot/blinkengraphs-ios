@@ -94,7 +94,7 @@ struct DashboardView: View {
                 ForEach(series) { s in
                     HStack(spacing: 12) {
                         Capsule().fill(s.color).frame(width: 36, height: 6)
-                        Text(s.label).foregroundStyle(palette.text).lineLimit(1).truncationMode(.middle)
+                        Text(s.label).foregroundStyle(palette.text).lineLimit(1).truncationMode(.middle).glowingToFit()
                     }
                 }
                 // Holds the row's height before the first answer.
@@ -140,7 +140,7 @@ private struct AnswerText: View {
             Text(answer.headline)
                 .font(.system(size: 64, weight: .bold, design: palette.design))
                 .foregroundStyle(answer.severity.map(palette.severity) ?? palette.text)
-                .lineLimit(2).minimumScaleFactor(0.7)
+                .lineLimit(2).minimumScaleFactor(0.7).glowingToFit()
             Text(answer.reason).font(.body).foregroundStyle(palette.text)
             if let also = answer.also {
                 Label(also, systemImage: "exclamationmark.triangle.fill").font(.body).foregroundStyle(palette.severity(.warn))

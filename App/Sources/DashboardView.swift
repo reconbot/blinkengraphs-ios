@@ -202,7 +202,7 @@ struct Card<Trailing: View, Content: View>: View {
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(palette.text)
                     .lineLimit(1)
-                    .truncationMode(.middle)
+                    .truncationMode(.middle).glowingToFit()
                 Spacer(minLength: 8)
                 trailing
             }
@@ -261,7 +261,7 @@ struct CopyableAddress: View {
     let color: Color
 
     var body: some View {
-        let text = Text(prefix + address).lineLimit(1).minimumScaleFactor(0.7)
+        let text = Text(prefix + address).lineLimit(1).minimumScaleFactor(0.7).glowingToFit()
         #if os(tvOS)
         // No pasteboard on tvOS.
         text.font(font).foregroundStyle(color)
