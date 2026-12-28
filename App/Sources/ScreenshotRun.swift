@@ -151,7 +151,7 @@ final class ScreenshotRun {
                 out.append(Shot(name: "\(name)-\(dark ? "dark" : "light")", demo: .wifi, dark: dark, bottom: false, screen: screen))
             }
         }
-        for (theme, dark, demo) in [("synthwave-84", true, Demo.ispLoss), ("hacker", true, .wifi),
+        for (theme, dark, demo) in [("synthwave-84", true, Demo.ispLoss), ("hacker", true, .wifi), ("crt", true, .wifi),
                                     ("windows-95", false, .wifi), ("gruvbox", false, .ispLoss)] {
             out.append(Shot(name: "theme-\(theme)", demo: demo, dark: dark, bottom: false, theme: theme))
         }

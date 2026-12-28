@@ -133,7 +133,7 @@ jobs:
               cells = "".join(f'<td><img src="{name}-{look}.png" width="180"></td>' for look in ("dark", "light"))
               out.append(f"<tr><th>{caption}</th>{cells}</tr>")
           out += ["</table>", "", "<table><tr>"]
-          for name, caption in [("synthwave-84", "SynthWave '84"), ("hacker", "Hacker"),
+          for name, caption in [("synthwave-84", "SynthWave '84"), ("hacker", "Hacker"), ("crt", "CRT"),
                                 ("windows-95", "Windows 95"), ("gruvbox", "Gruvbox, light")]:
               out.append(f'<td align="center"><img src="theme-{name}.png" width="180"><br><sub>{caption}</sub></td>')
           out += ["</tr></table>", "", "### Apple TV", "", "<table>",

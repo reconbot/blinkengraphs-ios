@@ -59,6 +59,7 @@ struct CRTScreen: ViewModifier {
             }
             .overlay {
                 if let tube {
+                    StrayLines(tube: tube)
                     Rectangle()
                         .colorEffect(ShaderLibrary.crtGlass(
                             .float2(tube.screen), .float2(tube.curve), .float(Tube.pitch), .float(tube.corner),
@@ -68,6 +69,58 @@ struct CRTScreen: ViewModifier {
                         .accessibilityHidden(true)
                 }
             }
+    }
+}
+
+/// Bright lines that flicker across the picture at random moments. A view of its own, under the glass, so
+/// that a flicker redraws only itself, and nothing is drawn between flickers.
+private struct StrayLines: View {
+    let tube: Tube
+    @Environment(\.palette) private var palette
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var lines: [Line] = []
+
+    private struct Line {
+        /// How far down the screen, 0 to 1.
+        var y = Double.random(in: 0.04...0.96)
+        /// Half its height, in points.
+        var height = Double.random(in: 0.6...2.2) * Double(Platform.textScale)
+        var light = Double.random(in: 0.25...0.6)
+    }
+
+    var body: some View {
+        ZStack {
+            if !lines.isEmpty {
+                Rectangle()
+                    .colorEffect(ShaderLibrary.crtStray(
+                        .float2(tube.screen), .float2(tube.curve), .color(palette.text),
+                        .floatArray(lines.flatMap { [Float($0.y), Float($0.height), Float($0.light * tube.strength)] })))
+                    .ignoresSafeArea()
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+            }
+        }
+        .task(id: reduceMotion) {
+            lines = []
+            if ScreenshotRun.requested {
+                lines = [Line(y: 0.3, height: Double(Platform.textScale), light: 0.5), Line(y: 0.72, height: 2 * Double(Platform.textScale), light: 0.35)]
+                return
+            }
+            if !reduceMotion { await flicker() }
+        }
+    }
+
+    private func flicker() async {
+        while !Task.isCancelled {
+            try? await Task.sleep(for: .seconds(.random(in: 1.5...7)))
+            lines = (0..<Int.random(in: 1...3)).map { _ in Line() }
+            for _ in 0..<Int.random(in: 1...4) {
+                try? await Task.sleep(for: .milliseconds(.random(in: 40...90)))
+                lines = lines.map { Line(y: $0.y + .random(in: 0...0.006), height: $0.height) }
+            }
+            try? await Task.sleep(for: .milliseconds(50))
+            lines = []
+        }
     }
 }
 
