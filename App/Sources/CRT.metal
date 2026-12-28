@@ -11,23 +11,14 @@ static float2 bend(float2 screenPoint, float2 screen, float2 curve) {
     return (p * (1 + curve * q.yx) + 1) / 2 * screen;
 }
 
-// The view at `origin` on the screen, bent, with a wide bloom and its red and blue pulled apart.
+// The view at `origin` on the screen, bent, with its red and blue pulled apart.
 [[stitchable]] half4 crtTube(float2 position, SwiftUI::Layer layer, float2 origin, float2 screen,
-                             float2 curve, float bloom, float fringe) {
+                             float2 curve, float fringe) {
     float2 at = bend(position + origin, screen, curve) - origin;
     half4 color = layer.sample(at);
     color.r = layer.sample(at + float2(fringe, 0)).r;
     color.b = layer.sample(at - float2(fringe, 0)).b;
-    half4 halo = half4(0);
-    for (int i = 0; i < 8; i++) {
-        float angle = i * M_PI_F / 4;
-        // Two rings, turned so their taps don't line up.
-        halo += layer.sample(at + bloom * float2(cos(angle), sin(angle)));
-        halo += layer.sample(at + bloom / 2 * float2(cos(angle + M_PI_F / 8), sin(angle + M_PI_F / 8)));
-    }
-    halo *= 0.45h / 16;
-    // Screen blend: lights the dark around a mark without washing the mark out.
-    return color + halo * (1.0h - color);
+    return color;
 }
 
 // What lies over the picture: scanlines, a dimmer edge, and black past the glass's round corners.

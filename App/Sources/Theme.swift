@@ -9,6 +9,8 @@ struct Palette: Sendable {
     var style: Theme.Style
     /// Apple TV: the built-in dark Theme on black (ADR 0042).
     var onBlack = false
+    /// How much wider the glow spreads on a picture tube (`Tube`).
+    var bloom = 1.0
 
     func color(_ path: String) -> Color {
         guard let c = tokens.color(path) else { return .primary }
@@ -55,8 +57,8 @@ struct Palette: Sendable {
     var borderWidth: CGFloat { style.borderWidth }
     /// Graph lines, a third wider than on the desktop for the same reason.
     var lineWidth: CGFloat { style.lineWidth * 4 / 3 }
-    var glow: Double { style.glow * Platform.textScale }
-    var textGlow: Double { style.textGlow * Platform.textScale }
+    var glow: Double { style.glow * Platform.textScale * bloom }
+    var textGlow: Double { style.textGlow * Platform.textScale * bloom }
     var design: Font.Design { style.monospace ? .monospaced : .rounded }
 
     /// The dash pattern of a Section's graph line.
@@ -113,10 +115,12 @@ struct Themed<Content: View>: View {
         let set: Theme.ColorSet = scheme == .dark ? .dark : .light
         let theme = ThemeStore.shared.catalog.theme(set == .light ? light : dark)
         let onBlack = Platform.isTV && set == .dark && theme.id == Theme.builtIn
+        let tube = theme.id == "hacker" && set == .dark
+        let palette = Palette(tokens: theme.colors(set), style: theme.style, onBlack: onBlack, bloom: tube ? Tube.bloom : 1)
         content
-            .environment(\.palette, Palette(tokens: theme.colors(set), style: theme.style, onBlack: onBlack))
+            .environment(\.palette, palette)
             .fontDesign(theme.style.monospace ? .monospaced : nil)
-            .textRenderer(GlowingText(radius: theme.style.textGlow * Platform.textScale))
-            .modifier(CRTScreen(on: theme.id == "hacker" && set == .dark))
+            .textRenderer(GlowingText(radius: palette.textGlow))
+            .modifier(CRTScreen(on: tube))
     }
 }
