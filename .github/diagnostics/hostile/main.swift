@@ -86,6 +86,7 @@ if part == "names" {
         ("mail \(m)", 12, { "\(await LookupSockets.receivingServer(host))" }),
         ("name server \(m)", 12, { "\(await LookupSockets.nameServer(host, zone: "example.com"))" }),
         ("name server over TCP \(m)", 12, { "\(await LookupSockets.exchange(host, Question("example.com", .txt))?.answers.count ?? -1) answers" }),
+        ("whois \(m)", 12, { "\(await LookupSockets.whois("example.com", at: host)?.utf8.count ?? -1) bytes" }),
         ("FTP \(m)", 20, { "\(await ServiceSockets.read(ftp, host: host))" }),
         ("web service \(m)", 30, { "\(await ServiceSockets.read(site, host: host))" }),
     ])

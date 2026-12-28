@@ -195,13 +195,72 @@ enum LookupSockets {
         guard let list = await rdapServers() else { return .unanswered }
         var labels = zone.split(separator: ".")
         while labels.count >= 2 {
-            guard let url = list.url(for: labels.joined(separator: ".")) else { return .noRDAP }
+            guard let url = list.url(for: labels.joined(separator: ".")) else { return await whois(labels) }
             guard let reply = await get(url) else { return .unanswered }
             if reply.status == 200 { return Registration(rdap: Data(reply.body)).map { .found($0) } ?? .unanswered }
             guard reply.status == 404 else { return .unanswered }
             labels.removeFirst()
         }
         return .missing
+    }
+
+    /// By TLD. Which server a registry has rarely changes.
+    @MainActor private static var whoisServers: [Substring: Whois.Server] = [:]
+
+    /// The registry's whois server, where it has no RDAP. IANA is asked about the TLD alone, never the domain.
+    @MainActor private static func whois(_ labels: [Substring]) async -> RegistrationReading {
+        guard let tld = labels.last else { return .missing }
+        if whoisServers[tld] == nil, let reply = await whois(String(tld), at: Whois.root) {
+            let server = Whois.server(reply)
+            if server != .unanswered { whoisServers[tld] = server }
+        }
+        let server: String
+        switch whoisServers[tld] {
+        case .at(let host)?: server = host
+        case Whois.Server.none?: return .notOffered
+        case .unanswered?, nil: return .unanswered
+        }
+        var labels = labels
+        while labels.count >= 2 {
+            let name = labels.joined(separator: ".")
+            guard let reply = await whois(name, at: server) else { return .unanswered }
+            let reading = Whois.read(reply, for: name)
+            guard reading == .missing else { return reading }
+            labels.removeFirst()
+        }
+        return .missing
+    }
+
+    /// One question over TCP; the server closes the connection after its answer (RFC 3912).
+    static func whois(_ name: String, at server: String) async -> String? {
+        guard let query = Whois.query(name, at: server), let port = NWEndpoint.Port(rawValue: Whois.port) else { return nil }
+        let connection = NWConnection(host: NWEndpoint.Host(server), port: port, using: .tcp)
+        let queue = DispatchQueue(label: "blinkengraphs.whois")
+        defer { connection.cancel() }
+        return await withCheckedContinuation { continuation in
+            let once = Once<String?> { continuation.resume(returning: $0) }
+            // Touched on the queue alone.
+            nonisolated(unsafe) var received = Data()
+            @Sendable func finish() { once.resume(received.isEmpty ? nil : String(decoding: received, as: UTF8.self)) }
+            @Sendable func receive() {
+                connection.receive(minimumIncompleteLength: 1, maximumLength: 16_384) { data, _, ended, error in
+                    if let data { received += data.prefix(Whois.mostBytes - received.count) }
+                    if ended || error != nil || received.count >= Whois.mostBytes { finish() } else { receive() }
+                }
+            }
+            connection.stateUpdateHandler = { state in
+                switch state {
+                case .ready:
+                    connection.send(content: Data(query), completion: .contentProcessed { _ in })
+                    receive()
+                case .waiting(.posix(.ECONNREFUSED)), .waiting(.dns), .failed, .cancelled: finish()
+                default: break
+                }
+            }
+            connection.start(queue: queue)
+            // For all of it, since a server may send a byte at a time.
+            queue.asyncAfter(deadline: .now() + 8) { finish() }
+        }
     }
 
     // MARK: Web certificate
