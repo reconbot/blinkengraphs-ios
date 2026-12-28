@@ -13,6 +13,9 @@ on:
     paths: ['**', '!**/*.md', '!docs/**', '!.github/**', .github/workflows/screenshots.yml]
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 # A newer push supersedes a PR's run. On main every commit's run finishes: a release's notes wait
 # for its commit's screenshots, and cancelling them left v1.0.0 without any.
 concurrency:
