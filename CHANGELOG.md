@@ -1,5 +1,12 @@
 # Changelog
 
+## [5.8.0](https://github.com/reconbot/blinkengraphs-ios/compare/v5.7.0...v5.8.0) (2026-12-28)
+
+
+### Features
+
+* CRT is a Theme of its own, with bright lines that flicker across it ([#154](https://github.com/reconbot/blinkengraphs-ios/issues/154)) ([ac6e4ff](https://github.com/reconbot/blinkengraphs-ios/commit/ac6e4ff08ddaa8712be243d860b1b80013a311ba))
+
 ## [5.7.0](https://github.com/reconbot/blinkengraphs-ios/compare/v5.6.0...v5.7.0) (2026-12-28)
 
 
