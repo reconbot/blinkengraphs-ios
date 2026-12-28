@@ -111,7 +111,7 @@ extension Dashboard {
         let network = plan?.target.isLocal == true ? "Your network is fine" : "Your internet is fine"
         return switch targetShown {
         case .waiting: "\(network). Every check keeps trying."
-        case .fault: "\(network), so the problem is at \(name)."
+        case .fault(let f): plan.flatMap { PlainVerdict.oneVersionNote(f, $0.target) } ?? "\(network), so the problem is at \(name)."
         case .network where !path.satisfied: "The checks start again when a network is back."
         case .network, .fine: route
         }

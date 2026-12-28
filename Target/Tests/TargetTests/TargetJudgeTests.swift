@@ -58,6 +58,16 @@ private let isp = Finding(rule: .ispLoss, domain: .isp, severity: .crit, headlin
         #expect(f.severity == .warn)
     }
 
+    @Test func lossOnOneIPVersionBlamesNobody() {
+        func note(_ target: String, _ losses: [Double?]) -> String? {
+            guard case .fault(let f) = settled(reading(target, losses, .both)) else { return "no fault" }
+            return PlainVerdict.oneVersionNote(f, PingTarget(target)!)
+        }
+        #expect(note("Cloudflare", [0, 0.07, 0, 0, 0]) == "IPv4 works, so you may not notice. The loss could be at Cloudflare or in your provider's IPv6.")
+        #expect(note("nas.local", [0.07, 0, 0, 0, 0]) == "IPv6 works, so you may not notice. The loss could be at nas.local or in your network's IPv4.")
+        #expect(note("Cloudflare", [0.07, 0.07, 0, 0, 0]) == nil)
+    }
+
     @Test func aNetworkFaultExplainsAnInternetTargetButNotTheLAN() {
         #expect(settled(reading("shop.example.com", [1, 1, 1]), [isp]) == .network)
         guard case .fault = settled(reading("nas.local", [1, 1, 1]), [isp]) else { Issue.record("no fault"); return }
