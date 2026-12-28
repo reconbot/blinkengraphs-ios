@@ -44,15 +44,16 @@ struct DashboardView: View {
                         AdvancedPanel(plan: plan, adapters: Set(dashboard.adapters.keys), reading: dashboard.reading, open: advancedOpen,
                                       change: store.set)
                         results
-                        TargetLatencyCard(dashboard: dashboard, series: series)
-                        if let reading = dashboard.reading { ChecksCard(reading: reading, dashboard: dashboard, series: series) }
-                        ForwardCard(target: plan.target, measured: dashboard.targetAddresses, live: dashboard.live)
-                        AddressCard(dashboard: dashboard)
-                        SpeedCard(dashboard: dashboard)
+                        TargetLatencyCard(dashboard: dashboard, series: series).onTube()
+                        if let reading = dashboard.reading { ChecksCard(reading: reading, dashboard: dashboard, series: series).onTube() }
+                        ForwardCard(target: plan.target, measured: dashboard.targetAddresses, live: dashboard.live).onTube()
+                        AddressCard(dashboard: dashboard).onTube()
+                        SpeedCard(dashboard: dashboard).onTube()
                         ForEach(dashboard.traces) { entry in
                             HopTraceCard(title: "to \(entry.name)",
                                          rows: dashboard.hops[entry.probe] ?? [], names: dashboard.hopNames,
                                          missing: dashboard.missingAdapter(entry.probe), period: dashboard.period(entry.probe))
+                                .onTube()
                         }
                     }
                     Footer()
@@ -98,8 +99,8 @@ struct DashboardView: View {
     }
 
     @ViewBuilder private var results: some View {
-        VerdictHeadline(dashboard: dashboard, signIn: SpecResources.defaults.probeConfig.diagnostics.signInURL)
-        PathColumn(dashboard: dashboard)
+        VerdictHeadline(dashboard: dashboard, signIn: SpecResources.defaults.probeConfig.diagnostics.signInURL).onTube()
+        PathColumn(dashboard: dashboard).onTube()
     }
 
     /// Where to connect for the target; the router is known by its address on this network.

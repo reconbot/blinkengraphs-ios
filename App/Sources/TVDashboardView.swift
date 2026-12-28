@@ -33,10 +33,10 @@ struct DashboardView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 32) {
-                answer
+                answer.onTube()
                     // Short of the whole screen, so the next heading shows there is more.
                     .containerRelativeFrame(.vertical) { height, _ in height - 56 }
-                details
+                details.onTube()
             }
         }
         .defaultScrollAnchor(UnitPoint(x: 0.5, y: scrolled))
