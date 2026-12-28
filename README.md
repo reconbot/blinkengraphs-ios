@@ -30,7 +30,7 @@ blinkengraphs isn't on the App Store yet ([ADR 0003](docs/adr/0003-sideload-firs
 2. Download [`blinkengraphs-unsigned.ipa`](https://github.com/reconbot/blinkengraphs-ios/releases/latest/download/blinkengraphs-unsigned.ipa) from the [latest release](https://github.com/reconbot/blinkengraphs-ios/releases/latest) and open it with that tool.
 3. Allow **Local Network** access when iOS asks, so the app can check your router.
 
-An app installed this way expires after 7 days unless the tool refreshes it ([AltStore's explanation](https://faq.altstore.io/altstore-classic/your-altstore)). To skip the tools, [build it with Xcode](#building). The rolling [`main-latest`](https://github.com/reconbot/blinkengraphs-ios/releases/tag/main-latest) prerelease carries the newest build.
+An app installed this way expires after 7 days unless the tool refreshes it ([AltStore's explanation](https://faq.altstore.io/altstore-classic/your-altstore)). To skip the tools, [build it with Xcode](#building). The newest [prerelease](https://github.com/reconbot/blinkengraphs-ios/releases) carries the newest build.
 
 ## Apple TV
 
