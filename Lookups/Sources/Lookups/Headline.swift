@@ -13,8 +13,10 @@ public struct Headline: Equatable, Sendable {
 /// What came of asking who registered a domain.
 public enum RegistrationReading: Equatable, Sendable {
     case found(Registration)
-    /// The registry has no RDAP server on IANA's list. Whois, its predecessor, isn't asked (ADR 0038).
-    case noRDAP
+    /// IANA lists neither an RDAP server nor a whois server for the registry.
+    case notOffered
+    /// Its whois server answered, but with nothing about the domain: some refuse, and send people to their website.
+    case withheld
     case missing
     case unanswered
 }

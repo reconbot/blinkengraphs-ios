@@ -13,7 +13,7 @@ public func fuzz(_ start: UnsafePointer<UInt8>, _ count: Int) -> CInt {
 }
 
 private enum Reader: CaseIterable {
-    case dns, record, certificate, revocation, pem, logo, service, domain, address, registries, smtp, policy, records, page, web
+    case dns, record, certificate, revocation, pem, logo, service, domain, address, registries, smtp, policy, records, page, web, whois
 
     func read(_ bytes: [UInt8]) {
         let data = Data(bytes)
@@ -70,6 +70,12 @@ private enum Reader: CaseIterable {
             try? reply.close()
             expect(reply.body.count, atMost: 1000)
             expect(reply.headers.values.reduce(0) { $0 + $1.utf8.count }, atMost: 4 * 65536)
+        case .whois:
+            let text = String(decoding: bytes, as: UTF8.self)
+            _ = Whois.server(text)
+            guard case .found(let r) = Whois.read(text, for: "example.com") else { return }
+            expect(r.nameServers.count, atMost: mostServers)
+            for line in r.status + [r.registrar ?? ""] { expect(line.unicodeScalars.count, atMost: 101) }
         case .records: finish { await records(bytes) }
         }
     }

@@ -399,7 +399,7 @@ private struct WhoCard: View {
         switch domain.registration {
         case nil: row("Registrar", nil)
         case .found(let r)?: row("Registrar", r.registrar ?? "Not named")
-        case .noRDAP?: row("Registrar", "Not published by this registry")
+        case .notOffered?, .withheld?: row("Registrar", "Not published by this registry")
         case .missing?: row("Registrar", "The registry has no record of it")
         case .unanswered?: row("Registrar", "The registry didn't answer")
         }
@@ -558,14 +558,15 @@ struct DomainView: View {
 
     private func registration(_ reading: RegistrationReading?) -> some View {
         Card(title: "Registration", accent: palette.color("color.section.network")) {
-            Text("RDAP").font(.caption).foregroundStyle(palette.textWeak)
+            if case .found(let r)? = reading { Text(r.isWhois ? "whois" : "RDAP").font(.caption).foregroundStyle(palette.textWeak) }
         } content: {
             VStack(alignment: .leading, spacing: 8) {
                 switch reading {
                 case nil: Waiting()
                 case .missing?: Waiting(text: "The registry has no record of it.")
                 case .unanswered?: Waiting(text: "The registry didn't answer.")
-                case .noRDAP?: Waiting(text: "This registry doesn't offer RDAP, so its details can't be read.")
+                case .notOffered?: Waiting(text: "This registry offers neither RDAP nor whois, so its details can't be read.")
+                case .withheld?: Waiting(text: "This registry's whois server doesn't give details to apps.")
                 case .found(let r)?:
                     if let name = r.registrar { FactRow(name: "Registrar", values: [name]) }
                     if let d = r.expires { FactRow(name: "Expires", values: [day(d)]) }

@@ -1,6 +1,6 @@
 # Privacy Policy
 
-Last updated: December 27, 2026
+Last updated: December 28, 2026
 
 This policy covers the blinkengraphs app for iPhone, iPad and Apple TV, made by reconbot (https://github.com/reconbot).
 
@@ -27,7 +27,7 @@ When you check a host of your own on iPhone and iPad, IANA (data.iana.org) is as
 When you open Domain or Email, the app looks up the domain of the host you typed:
 
 - Your DNS resolver gets lookups of the domain's records, and of the names its SPF record lists.
-- IANA (data.iana.org) is asked for the list of domain registries, and the domain's registry for its registration.
+- IANA (data.iana.org) is asked for the list of domain registries, and the domain's registry for its registration. Where that registry offers no RDAP, the current standard for this, the app uses whois, the older one: IANA (whois.iana.org) is asked which server the registry has, by the ending of the domain only, such as .edu, and that server is asked about the domain. Whois is not encrypted, so the networks on the way can see the domain asked about.
 - Cloudflare (1.1.1.1) and Google (8.8.8.8) get lookups of the host and its domain, to compare with what the domain's own name servers say.
 - The domain's own name servers get DNS queries, as do those of the mail services its SPF record names.
 - The domain's mail servers, and the server its people send mail through, get a connection that ends before any password or message. For a domain that uses Microsoft's or Google's mail, that server is Microsoft's or Google's.

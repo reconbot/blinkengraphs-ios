@@ -84,7 +84,7 @@ tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
 tls.load_cert_chain(sys.argv[1] + '/cert.pem', sys.argv[1] + '/key.pem')
 threading.Thread(target=serve, args=(8443, http, 1, tls), daemon=True).start()
 for m in range(2, 8):
-    for port, h in [(25, talk), (8080, talk), (21, talk), (53, name_server)]:
+    for port, h in [(25, talk), (8080, talk), (21, talk), (43, talk), (53, name_server)]:
         threading.Thread(target=serve, args=(port, h, m), daemon=True).start()
     threading.Thread(target=datagrams, args=(m,), daemon=True).start()
 time.sleep(600)
