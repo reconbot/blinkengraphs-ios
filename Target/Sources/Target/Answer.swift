@@ -8,6 +8,7 @@ public struct Answer: Equatable, Sendable {
     /// Nil while nothing can be judged.
     public var severity: Severity?
     public var headline: String
+    /// A sentence with a live number ends its line, so a digit more moves no other words.
     public var reason: String
     /// Nil where there is nothing the person can do.
     public var advice: String?
@@ -125,7 +126,7 @@ private struct Words {
 
     private var routerFine: String {
         guard let router, router.loss < 0.05, let ms = router.rttMs else { return "" }
-        return "\(local) is fine: your router answers in \(RTT.display(ms)) ms. "
+        return "\(local) is fine: your router answers in \(RTT.display(ms)) ms.\n"
     }
 
     private func percent(_ loss: Double) -> String { "\(Int((loss * 100).rounded()))%" }
@@ -148,7 +149,7 @@ private struct Words {
         case .lanUnstable:
             let loss = router?.loss ?? 0
             return Answer(loss >= 0.2 ? .crit : .warn, "\(local) is dropping data",
-                          loss >= 0.05 ? "\(percent(loss)) of what this \(device) sends to your router gets lost. Everything past the router suffers from it."
+                          loss >= 0.05 ? "\(percent(loss)) of what this \(device) sends to your router gets lost.\nEverything past the router suffers from it."
                               : "It lost data on the way to your router moments ago.",
                           try: connection == .ethernet ? "Try another cable or another port on the router, then restart the router."
                               : "Move the \(device) and the router closer together and away from metal, restart the router, or use an Ethernet cable.")
@@ -190,8 +191,7 @@ private struct Words {
     func fine(_ stats: ProbeStats?) -> Answer {
         var a = Answer(.ok, target.isLocal ? "\(target.name) is working" : "Your internet is working",
                        stats?.rttMs.map { "\(subject) answers in \(RTT.display($0)) ms." } ?? "\(subject) answers.")
-        a.adviceOnceFast = target == .cloudflare ? "If one site or app still has trouble, the fault is probably at its end. Set it as the target in Settings to check."
-            : "If \(target.name) still has trouble, close its app and open it again."
+        if target != .cloudflare { a.adviceOnceFast = "If \(target.name) still has trouble, close its app and open it again." }
         return a
     }
 }

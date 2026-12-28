@@ -21,7 +21,7 @@ struct DashboardView: View {
     /// For screenshots: a Theme list pushed in Settings.
     private let settingsPath: [Theme.ColorSet]
     /// Seconds in the graph.
-    private static let shown = 300.0
+    private static let shown = 60.0
 
     init(dashboard: Dashboard, scrolled: Double = 0, showingSettings: Bool = false, settingsPath: [Theme.ColorSet] = []) {
         self.dashboard = dashboard
@@ -81,7 +81,7 @@ struct DashboardView: View {
     private var latency: some View {
         let series = Series.nearAndFar(dashboard, seconds: Self.shown, palette: palette)
         return Card(title: "Latency", accent: dashboard.severity.map(palette.severity) ?? palette.color("color.section.latency")) {
-            Text("last \(Int(Self.shown / 60)) minutes").font(.caption).foregroundStyle(palette.textWeak)
+            Text("last minute").font(.caption).foregroundStyle(palette.textWeak)
         } content: {
             LatencyChart(series: series, now: dashboard.now, span: Self.shown, animate: dashboard.live, markers: Series.routeChanges(dashboard))
                 .overlay {
@@ -137,11 +137,11 @@ private struct AnswerText: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Text(answer.headline)
+            SteadyText(answer.headline)
                 .font(.system(size: 64, weight: .bold, design: palette.design))
                 .foregroundStyle(answer.severity.map(palette.severity) ?? palette.text)
                 .lineLimit(2).minimumScaleFactor(0.7)
-            Text(answer.reason).font(.body).foregroundStyle(palette.text)
+            SteadyText(answer.reason).font(.body).foregroundStyle(palette.text)
             if let also = answer.also {
                 Label(also, systemImage: "exclamationmark.triangle.fill").font(.body).foregroundStyle(palette.severity(.warn))
             }
