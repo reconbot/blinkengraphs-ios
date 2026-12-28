@@ -61,6 +61,7 @@ public struct SPFSenders: Equatable, Sendable {
         let domain = hostName(domain)
         var names = nameLimit, seen: Set<String> = [domain]
         var drafts: [[Draft]?] = []
+        var last: Source?
         var level = [(source: Source(name: domain, via: nil, outcome: .read([])), allowed: true)]
         var answers: [DNSAnswer] = [.records([Record(name: domain, type: .txt, ttl: 0, value: .text(record))])]
         while !level.isEmpty {
@@ -83,7 +84,7 @@ public struct SPFSenders: Equatable, Sendable {
                         guard seen.insert(name).inserted else { return }
                         guard names > 0 else {
                             // The first of them says so for all.
-                            if !out.isCut { next.append((Source(name: name, via: source.name, outcome: .notAsked), passes)) }
+                            last = last ?? Source(name: name, via: source.name, outcome: .notAsked)
                             out.isCut = true
                             return
                         }
@@ -103,12 +104,11 @@ public struct SPFSenders: Equatable, Sendable {
                 if found.count > sendersPerRecord { out.isCut = true }
                 drafts.append(Array(found.prefix(sendersPerRecord)))
             }
-            out.sources += next.filter { $0.source.outcome == .notAsked }.map(\.source)
-            drafts += next.filter { $0.source.outcome == .notAsked }.map { _ in nil }
-            level = next.filter { $0.source.outcome != .notAsked }
+            level = next
             answers = await each(level.map(\.source.name)) { await ask($0, .txt) }
         }
         await out.resolve(drafts, names: names, ask: ask)
+        if let last { out.sources.append(last) }
         return out
     }
 

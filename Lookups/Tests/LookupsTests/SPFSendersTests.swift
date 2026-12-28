@@ -91,7 +91,7 @@ import Testing
         #expect(await asked.names.count == SPFSenders.nameLimit)
         #expect(s.isCut)
         #expect(s.sources.count == SPFSenders.nameLimit + 2)
-        #expect(s.sources.filter { $0.outcome == .notAsked }.count == 1)
+        #expect(s.sources.firstIndex { $0.outcome == .notAsked } == s.sources.count - 1)
     }
 
     private actor Counter {
