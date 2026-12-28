@@ -11,11 +11,11 @@ Type a site or an address, or leave it on Cloudflare. blinkengraphs checks it ev
 The same box looks up the site's domain and email: the companies that run its website, address, DNS and mail, what the website was made with, registration, name servers, DNS records with every TXT record, SPF, DMARC, DKIM, the brand logo (BIMI) and its certificate, and whether its mail servers answer. **Services** tries common ports and names the software behind the open ones.
 
 <p align="center">
-  <img align="top" src="https://raw.githubusercontent.com/reconbot/blinkengraphs-ios/ci-screenshots/main/isp-loss-dark-top.png" width="230" alt="An ISP problem, with the path from iPhone to Cloudflare colored by loss">
+  <img align="top" src="docs/screenshots/isp-loss-dark-top.png" width="230" alt="An ISP problem, with the path from iPhone to Cloudflare colored by loss">
   &nbsp;
-  <img align="top" src="https://raw.githubusercontent.com/reconbot/blinkengraphs-ios/ci-screenshots/main/captive-dark-top.png" width="230" alt="Sign-in page is blocking the internet, with a Sign in button">
+  <img align="top" src="docs/screenshots/captive-dark-top.png" width="230" alt="Sign-in page is blocking the internet, with a Sign in button">
   &nbsp;
-  <img align="top" src="https://raw.githubusercontent.com/reconbot/blinkengraphs-ios/ci-screenshots/main/hops-read-wifi-dark.png" width="230" alt="A graph for each router between the phone and the internet">
+  <img align="top" src="docs/screenshots/hops-read-wifi-dark.png" width="230" alt="A graph for each router between the phone and the internet">
 </p>
 
 <p align="center"><sub>Left to right: a fault at the internet provider, Wi-Fi waiting for a sign-in, and each router on the way.</sub></p>
@@ -34,7 +34,7 @@ An app installed this way expires after 7 days unless the tool refreshes it ([Al
 
 ## Apple TV
 
-<p align="center"><img src="https://raw.githubusercontent.com/reconbot/blinkengraphs-ios/ci-screenshots/main/tv-wifi-loss-dark.png" width="640" alt="Apple TV saying the Wi-Fi is dropping data, what to try, the path and a minute of latency"></p>
+<p align="center"><img src="docs/screenshots/tv-wifi-loss-dark.png" width="640" alt="Apple TV saying the Wi-Fi is dropping data, what to try, the path and a minute of latency"></p>
 
 On Apple TV (tvOS 18 or later) the app answers one question: why isn't the internet working? It says whether the fault is your Wi-Fi, your provider or the site, how it can tell, and what to try, with the path and a graph of the last minute ([ADR 0036](docs/adr/0036-apple-tv-answers-why.md)). **Test speed** downloads from Cloudflare and uploads to it, for up to 8 seconds each, and says whether that is enough for video ([ADR 0037](docs/adr/0037-a-speed-test-when-asked.md)). It checks Cloudflare unless you set another target in Settings.
 
@@ -56,8 +56,8 @@ Scroll down for the details, the same ones the iPhone's Connection view has: the
 
 | | | |
 |---|---|---|
-| <img src="https://raw.githubusercontent.com/reconbot/blinkengraphs-ios/ci-screenshots/main/wifi-light-top.png" width="220" alt="All clear on Wi-Fi"><br>All clear on Wi-Fi | <img src="https://raw.githubusercontent.com/reconbot/blinkengraphs-ios/ci-screenshots/main/cellular-light-top.png" width="220" alt="On 5G"><br>On 5G | <img src="https://raw.githubusercontent.com/reconbot/blinkengraphs-ios/ci-screenshots/main/vpn-dark-top.png" width="220" alt="Through a VPN"><br>Through a VPN |
-| <img src="https://raw.githubusercontent.com/reconbot/blinkengraphs-ios/ci-screenshots/main/offline-dark-top.png" width="220" alt="Offline"><br>Offline | <img src="https://raw.githubusercontent.com/reconbot/blinkengraphs-ios/ci-screenshots/main/theme-synthwave-84.png" width="220" alt="SynthWave '84 Theme"><br>SynthWave '84 Theme | <img src="https://raw.githubusercontent.com/reconbot/blinkengraphs-ios/ci-screenshots/main/settings-dark.png" width="220" alt="Settings"><br>Settings |
+| <img src="docs/screenshots/wifi-light-top.png" width="220" alt="All clear on Wi-Fi"><br>All clear on Wi-Fi | <img src="docs/screenshots/cellular-light-top.png" width="220" alt="On 5G"><br>On 5G | <img src="docs/screenshots/vpn-dark-top.png" width="220" alt="Through a VPN"><br>Through a VPN |
+| <img src="docs/screenshots/offline-dark-top.png" width="220" alt="Offline"><br>Offline | <img src="docs/screenshots/theme-synthwave-84.png" width="220" alt="SynthWave '84 Theme"><br>SynthWave '84 Theme | <img src="docs/screenshots/settings-dark.png" width="220" alt="Settings"><br>Settings |
 
 Screenshots are rendered by CI from demo data on every change to `main`.
 
