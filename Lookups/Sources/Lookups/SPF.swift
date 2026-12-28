@@ -67,7 +67,7 @@ public struct SPF: Equatable, Sendable {
         return spf
     }
 
-    private static func isRecord(_ text: String) -> Bool {
+    static func isRecord(_ text: String) -> Bool {
         let text = text.lowercased()
         return text == "v=spf1" || text.hasPrefix("v=spf1 ")
     }
@@ -77,12 +77,12 @@ public struct SPF: Equatable, Sendable {
         guard let terms = parse(record, of: domain) else { return }
         let all = terms.firstIndex { if case .all = $0.term { true } else { false } }
         if own { advise(terms, all: all) }
+        // Said before the lookups, which may stop short of it.
+        if top || rest == nil, let all, case .all(let sign) = terms[all].term { rest = sign }
         for (_, term) in terms {
             switch term {
-            case .all(let sign):
-                if top || rest == nil { rest = sign }
-                // Nothing after it is ever read.
-                return
+            // Nothing after it is ever read.
+            case .all: return
             case .ip, .explanation, .unknownModifier: continue
             // Read last, wherever it stands, and only where the record has no `all` (section 6.1).
             case .redirect: continue
@@ -90,13 +90,13 @@ public struct SPF: Equatable, Sendable {
                 guard count() else { return }
                 if own { includes.append(name) }
                 await follow(name, seen: seen, redirect: false, ask: ask)
-            case .a(let name):
+            case .a(let name, _):
                 guard count() else { return }
                 await look(name ?? domain, [.a, .aaaa], ask: ask)
             case .exists(let name):
                 guard count() else { return }
                 await look(name, [.a], ask: ask)
-            case .mx(let name):
+            case .mx(let name, _):
                 guard count() else { return }
                 if await look(name ?? domain, [.mx], ask: ask) > Self.mailServerLimit { problems.append(.tooManyMailServers(name ?? domain)) }
             case .ptr:

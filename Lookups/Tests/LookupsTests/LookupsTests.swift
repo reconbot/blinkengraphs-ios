@@ -72,6 +72,13 @@ private func table(_ txt: [String: [String]] = [:], mx: [String: [(UInt16, Strin
         #expect(spf?.problems == [])
     }
 
+    @Test func theRestIsReadPastTheLookupLimit() async {
+        let chain = Dictionary(uniqueKeysWithValues: (0...11).map { ("h\($0).test", ["v=spf1 include:h\($0 + 1).test -all"]) })
+        let spf = await SPF.read("h0.test", ask: table(chain))
+        #expect(spf?.problems == [.tooManyLookups])
+        #expect(spf?.rest == .fail)
+    }
+
     @Test func aRedirectDecidesTheRest() async {
         let spf = await SPF.read("a.test", ask: table(["a.test": ["v=spf1 redirect=b.test"], "b.test": ["v=spf1 mx -all"]]))
         #expect(spf?.rest == .fail)

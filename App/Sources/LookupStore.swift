@@ -74,6 +74,8 @@ final class LookupStore {
         var reach: MailReach?
         var sending: SendingReading?
         var spf: Read<SPF>?
+        /// Nil until its includes have been followed, which takes longer than judging the record.
+        var senders: SPFSenders?
         var dmarc: DMARC.Reading?
         var keys: Read<[DKIMKey]>?
         /// Selectors the person typed that no key was found under.
@@ -328,6 +330,9 @@ final class LookupStore {
         let spf = Task {
             let s = await SPF.read(mailDomain, ask: ask)
             set { $0.spf = Read(s) }
+            guard let record = s?.record else { return }
+            let all = await SPFSenders.read(mailDomain, record: record, ask: ask)
+            set { $0.senders = all }
         }
         let dmarc = Task {
             let d = await DMARC.read(mailDomain, ask: ask)
@@ -461,7 +466,8 @@ final class LookupStore {
             let ask: Ask = { name, _ in
                 let text: String? = switch name {
                 case "example.com": spf
-                case "_spf.google.com", "servers.mcsv.net": "v=spf1 ip4:192.0.2.0/24 ~all"
+                case "_spf.google.com": "v=spf1 ip4:192.0.2.0/25 ip4:198.51.100.0/24 ip6:2001:db8:4000::/36 ip6:2001:db8:4860::/48 ~all"
+                case "servers.mcsv.net": "v=spf1 ip4:203.0.113.0/26 ip4:203.0.113.128/25 exists:%{i}._spf.example.net ?all"
                 case "_mta-sts.example.com": "v=STSv1; id=20261201"
                 case "default._bimi.example.com": PreviewLogo.record
                 case "_dmarc.example.com": "v=DMARC1; p=none; rua=mailto:dmarc@example.com"
@@ -471,6 +477,7 @@ final class LookupStore {
                 return text.map { .records([Record(name: name, type: .txt, ttl: 300, value: .text($0))]) } ?? .none
             }
             self.email?.spf = Read(await SPF.read("example.com", ask: ask))
+            self.email?.senders = await SPFSenders.read("example.com", record: spf, ask: ask)
             self.email?.policy = await MTASTS.read("example.com", mail: ["mx1.example.com", "mx2.example.com"], ask: ask) { _ in
                 .text("version: STSv1\nmode: testing\nmx: mx1.example.com\nmax_age: 86400")
             }

@@ -135,6 +135,7 @@ extension Hostile {
     static func answers(_ email: LookupStore.Email) async -> LookupStore.Email {
         var email = email
         email.spf = .init(await SPF.read(host, ask: ask))
+        email.senders = await SPFSenders.read(host, record: spf, ask: ask)
         email.policy = await MTASTS.read(host, mail: mail.map(\.host), ask: ask) { _ in
             .text("version: STSv1\nmode: enforce\nmx: \(host)\nmax_age: 86400")
         }

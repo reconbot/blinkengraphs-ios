@@ -5,15 +5,24 @@ enum SPFTerm: Equatable {
     case all(SPF.Rest)
     case include(String)
     /// These three stand for the record's own domain where they name none.
-    case a(String?)
-    case mx(String?)
+    case a(String?, Lengths)
+    case mx(String?, Lengths)
     case ptr(String?)
-    case ip
+    /// An address, or a block of them.
+    case ip(String)
     case exists(String)
     case redirect(String)
     case explanation
     /// Allowed, and ignored (section 6).
     case unknownModifier
+
+    /// How much of each kind of address has to match; nil for all of it.
+    struct Lengths: Equatable { var four: String?; var six: String? }
+
+    private static let signs: [Character: SPF.Rest] = ["+": .pass, "-": .fail, "~": .softFail, "?": .neutral]
+
+    /// What a sender that matches the term gets; a term without a sign lets it pass (section 4.6.2).
+    static func sign(of term: String) -> SPF.Rest { term.first.flatMap { signs[$0] } ?? .pass }
 
     /// Nil for a term that breaks the grammar, which voids the whole record (section 4.6).
     init?(_ term: Substring) {
@@ -34,8 +43,7 @@ enum SPFTerm: Equatable {
             }
             return
         }
-        let signs: [Character: SPF.Rest] = ["+": .pass, "-": .fail, "~": .softFail, "?": .neutral]
-        let sign = term.first.flatMap { signs[$0] }
+        let sign = term.first.flatMap { Self.signs[$0] }
         let body = sign == nil ? term : term.dropFirst()
         name = body.prefix { $0 != ":" && $0 != "/" }
         let rest = body.dropFirst(name.count)
@@ -54,19 +62,19 @@ enum SPFTerm: Equatable {
             guard rest.isEmpty || argument.map(Self.isDomain) == true else { return nil }
             self = .ptr(argument.map { hostName(String($0)) })
         case "a", "mx":
-            guard let bare = Self.withoutDualCIDR(rest) else { return nil }
+            guard let (bare, lengths) = Self.cutDualCIDR(rest) else { return nil }
             var host: String?
             if !bare.isEmpty {
                 guard bare.first == ":", Self.isDomain(bare.dropFirst()) else { return nil }
                 host = hostName(String(bare.dropFirst()))
             }
-            self = name.lowercased() == "a" ? .a(host) : .mx(host)
+            self = name.lowercased() == "a" ? .a(host, lengths) : .mx(host, lengths)
         case "ip4":
             guard let argument, Self.isNetwork(argument, most: 32, Self.isIPv4) else { return nil }
-            self = .ip
+            self = .ip(String(argument))
         case "ip6":
             guard let argument, Self.isNetwork(argument, most: 128, Self.isIPv6) else { return nil }
-            self = .ip
+            self = .ip(String(argument))
         default: return nil
         }
     }
@@ -127,22 +135,24 @@ enum SPFTerm: Equatable {
 
     /// `/24`, `//64` and `/24//64` taken off the end; nil when one is out of range. Any other slash
     /// belongs to the domain, whose grammar allows it.
-    private static func withoutDualCIDR(_ s: Substring) -> Substring? {
+    private static func cutDualCIDR(_ s: Substring) -> (left: Substring, lengths: Lengths)? {
         func cut(_ s: Substring, _ mark: String) -> (left: Substring, length: Substring)? {
             let digits = s.reversed().prefix { $0.isASCII && $0.isNumber }.count
             let left = s.dropLast(digits)
             return digits > 0 && left.hasSuffix(mark) ? (left.dropLast(mark.count), s.suffix(digits)) : nil
         }
-        var left = s
+        var left = s, lengths = Lengths()
         if let six = cut(left, "//") {
             guard length(six.length, most: 128) else { return nil }
             left = six.left
+            lengths.six = String(six.length)
         }
         if let four = cut(left, "/") {
             guard length(four.length, most: 32) else { return nil }
             left = four.left
+            lengths.four = String(four.length)
         }
-        return left
+        return (left, lengths)
     }
 
     private static func isNetwork(_ s: Substring, most: Int, _ isAddress: (Substring) -> Bool) -> Bool {
