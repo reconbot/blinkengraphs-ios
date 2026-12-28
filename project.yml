@@ -114,6 +114,11 @@ targets:
         # The icon render writes into the asset catalog, outside the script sandbox.
         ENABLE_USER_SCRIPT_SANDBOXING: NO
         DEAD_CODE_STRIPPING: YES
+      configs:
+        Release:
+          # Strips the unsigned IPA, as an archive already does TestFlight's build (docs/adr/0051).
+          DEPLOYMENT_POSTPROCESSING: YES
+          DEBUG_INFORMATION_FORMAT: dwarf-with-dsym
   # Presses the Siri Remote's buttons in the simulator; screenshots.yml runs it.
   RemoteTests:
     type: bundle.ui-testing
