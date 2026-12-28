@@ -182,6 +182,7 @@ extension FaultDomain {
         case .localLoad: "This device"
         case .lan: "Local network"
         case .isp: "ISP"
+        case .internet: "Internet"
         case .dns: "DNS"
         case .remote: "Remote"
         case .icmpFiltering: "ICMP filtered"

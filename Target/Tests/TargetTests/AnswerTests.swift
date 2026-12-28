@@ -55,7 +55,7 @@ private func answer(_ target: String = "shop.example.com", router: Double? = 0, 
     @Test func aRouterThatIgnoresPingsIsNotBadWiFi() {
         #expect(answer(router: 1).headline == "Your internet is working")
         #expect(answer(router: 0.3).headline == "Your internet is working")
-        #expect(answer(router: 1, internet: 0.3).headline == "Your internet provider is losing data")
+        #expect(answer(router: 1, internet: 0.3).headline == "Data is getting lost on the way to the internet")
     }
 
     @Test func pingFilteredComparesHTTPS() {
