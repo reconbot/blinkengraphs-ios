@@ -45,7 +45,7 @@ struct VerdictHeadline: View {
                         .padding(.top, 8)
                 }
                 .padding(.leading, 16)
-                .overlay(alignment: .leading) { RoundedRectangle(cornerRadius: 2).fill(tint).frame(width: 4) }
+                .overlay(alignment: .leading) { RoundedRectangle(cornerRadius: 2).fill(tint).frame(width: 4).glowing(tint, palette.glow) }
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -152,6 +152,7 @@ struct PathColumn: View {
                         .background(alignment: .topLeading) {
                             VStack(spacing: 3) {
                                 Circle().fill(stop.color).frame(width: 18 * Platform.textScale, height: 18 * Platform.textScale)
+                                    .glowing(stop.color, palette.glow)
                                 if i < stops.count - 1 {
                                     Capsule().fill(stops[i + 1].color).frame(width: 3 * Platform.textScale).padding(.bottom, -1)
                                 }
