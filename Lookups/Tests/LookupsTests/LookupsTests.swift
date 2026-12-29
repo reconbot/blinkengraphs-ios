@@ -316,6 +316,7 @@ private func table(_ txt: [String: [String]] = [:], mx: [String: [(UInt16, Strin
         #expect(await Zone.find("WWW.a.test", ask: ask) == .zone("a.test"))
         #expect(await Zone.find("c.test", ask: ask) == .missing)
         #expect(await Zone.find("down.b.test", ask: ask) == .unanswered)
+        #expect(Zone.canHaveAbove("www.example.co.uk") && !Zone.canHaveAbove("example.co.uk") && !Zone.canHaveAbove("example.com"))
     }
 }
 

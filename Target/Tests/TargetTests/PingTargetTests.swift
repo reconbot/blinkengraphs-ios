@@ -24,6 +24,13 @@ import Testing
     @Test(arguments: ["", "  ", "https://", "two words", "1.2.3", "nas:99999", "system", "a..b"])
     func refuses(text: String) { #expect(PingTarget(text) == nil) }
 
+    @Test(arguments: [("Mail.example.com", "mail.example.com"), ("ns1.example.net.", "ns1.example.net"), ("nas.local", "nas.local")])
+    func takesAFoundHostname(text: String, host: String) { #expect(PingTarget.hostname(text)?.text == host) }
+
+    @Test(arguments: ["*.example.com", "gateway", "google", "Example Hosting, Inc.", "192.0.2.1", "1.1.1.1", "2001:db8::1",
+                      "example.com:25", "https://example.com", "user@example.com", "example.com/path", "localhost", ".", ""])
+    func leavesOtherFoundText(text: String) { #expect(PingTarget.hostname(text) == nil) }
+
     @Test func namesTheKnownOnes() {
         #expect(PingTarget("1.1.1.1")?.name == "Cloudflare")
         #expect(PingTarget("1.0.0.1")?.name == "1.0.0.1")

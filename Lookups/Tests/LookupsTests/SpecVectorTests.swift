@@ -173,6 +173,7 @@ private struct Box: @unchecked Sendable { let j: [String: J] }
         try await file("zone") { c in
             switch await Zone.find(c["host"] as! String, ask: ask(c)) { case .zone(let z): ["reading": "zone", "zone": z]; case .missing: ["reading": "missing"]; case .unanswered: ["reading": "unanswered"] }
         }
+        try await file("domain-above") { c in await Zone.above(c["host"] as! String, ask: ask(c)) }
     }
 
     @Test func spf() async throws {

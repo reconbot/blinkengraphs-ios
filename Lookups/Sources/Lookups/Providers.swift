@@ -493,6 +493,12 @@ private func parties(_ servers: [String], zone: String, known: [Known], own: Str
 /// The registered part of a server's name, near enough to show: `co.uk` and its like count as one ending.
 func owningDomain(_ host: String) -> String {
     let labels = host.split(separator: ".")
-    let long = labels.count > 2 && labels[labels.count - 1].count == 2 && ["co", "com", "net", "org", "ac", "gov"].contains(labels[labels.count - 2])
+    let long = labels.count > 2 && isRegistryEnding(labels.suffix(2).joined(separator: "."))
     return labels.suffix(long ? 3 : 2).joined(separator: ".")
+}
+
+/// `co.uk` and its like, under which names are registered.
+func isRegistryEnding(_ name: String) -> Bool {
+    let labels = name.split(separator: ".")
+    return labels.count == 2 && labels[1].count == 2 && ["co", "com", "net", "org", "ac", "gov"].contains(labels[0])
 }
