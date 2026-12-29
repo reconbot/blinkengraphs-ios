@@ -498,9 +498,9 @@ final class LookupStore {
                   .init(type: .a, answer: .records([record(.a, .address("192.0.2.10")), record(.a, .address("192.0.2.11"))])),
                   .init(type: .aaaa, answer: .records([record(.aaaa, .address("2001:db8::10"))]))],
             dnssec: .signed,
-            spread: [.init(resolver: PublicResolver.all[0], outcome: .same),
+            spread: [.init(resolver: PublicResolver.all[0], outcome: .pool),
                      .init(resolver: PublicResolver.all[1], outcome: .different([
-                         .init(type: .a, resolver: ["shops-old.cdn.example.net"], servers: ["shops.cdn.example.net"], ttl: 240)]))])
+                         .init(type: .aaaa, resolver: (1...8).map { "2001:db8:a:\($0)00::10" }, servers: (1...8).map { "2001:db8:b:\($0)00::10" }, ttl: 240)]))])
         domain?.backers = Domain.Backers(
             addresses: ["192.0.2.10", "192.0.2.11"], owner: .found(owner),
             web: WebHost(chain: ["shop.example.com", "shops.myshopify.com"], headers: ["cf-ray": "a704db1bf93d0aa9-IAD"], owner: nil),

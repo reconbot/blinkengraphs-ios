@@ -36,9 +36,21 @@ public struct Spread: Equatable, Sendable {
         public init(type: RecordType, resolver: [String], servers: [String], ttl: UInt32?) {
             self.type = type; self.resolver = resolver; self.servers = servers; self.ttl = ttl
         }
+
+        /// Only the values one side has and the other lacks: a site can have dozens in common.
+        public var told: String {
+            let extra = Set(resolver).subtracting(servers).sorted(), missing = Set(servers).subtracting(resolver).sorted()
+            let says = if resolver.isEmpty { "says nothing, the name servers say \(missing.listed(2))" }
+            else if servers.isEmpty { "says \(extra.listed(2)), the name servers say nothing" }
+            else if missing.isEmpty { "also says \(extra.listed(2))" }
+            else if extra.isEmpty { "leaves out \(missing.listed(2))" }
+            else { "says \(extra.listed(2)), the name servers say \(missing.listed(2))" }
+            return "\("\(type)".uppercased()): \(says)" + (ttl.map { ". It may keep that for \($0) s" } ?? "")
+        }
     }
 
-    public enum Outcome: Equatable, Sendable { case same, different([Difference]), unanswered }
+    /// `pool` is `same` but for A or AAAA sets that are each a few addresses of one large pool.
+    public enum Outcome: Equatable, Sendable { case same, pool, different([Difference]), unanswered }
 
     public let resolver: PublicResolver
     public let outcome: Outcome
@@ -60,11 +72,12 @@ public struct Spread: Equatable, Sendable {
         guard !truth.isEmpty else { return nil }
         var out: [Spread] = []
         for resolver in PublicResolver.all {
-            var differences: [Difference] = [], heard = false
+            var differences: [Difference] = [], heard = false, pool = false
             for type in types {
                 guard let own = truth[type], let reply = await exchange(resolver.address, Question(name, type, recursive: true)), reply.isAnswer else { continue }
                 heard = true
-                if let d = difference(name, type, servers: own, resolver: reply) { differences.append(d) }
+                guard let d = difference(name, type, servers: own, resolver: reply) else { continue }
+                if isPool(d) { pool = true } else { differences.append(d) }
             }
             // An alias is answered with for every type, so it would be told of four times.
             var told: [[String]] = []
@@ -73,9 +86,18 @@ public struct Spread: Equatable, Sendable {
                 told.append(d.resolver + d.servers)
                 return true
             }
-            out.append(Spread(resolver: resolver, outcome: !heard ? .unanswered : differences.isEmpty ? .same : .different(differences)))
+            out.append(Spread(resolver: resolver, outcome: !heard ? .unanswered : !differences.isEmpty ? .different(differences) : pool ? .pool : .same))
         }
         return out
+    }
+
+    /// A large network gives each question a few of a site's addresses, all in the same networks: a /24 or
+    /// a /48, about the smallest the internet routes.
+    static func isPool(_ d: Difference) -> Bool {
+        guard d.type == .a || d.type == .aaaa, d.resolver.count > 1, d.servers.count > 1 else { return false }
+        func networks(_ addresses: [String]) -> Set<[UInt8]?> { Set(addresses.map { addressBytes($0).map { Array($0.prefix($0.count == 4 ? 3 : 6)) } }) }
+        let theirs = networks(d.resolver)
+        return !theirs.contains(nil) && theirs == networks(d.servers)
     }
 
     /// Only of records at the name itself: where an alias leads is another zone's to say.
