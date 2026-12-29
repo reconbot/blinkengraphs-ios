@@ -13,6 +13,8 @@ struct DashboardView: View {
     var anchorBottom = UserDefaults.standard.string(forKey: "anchor") == "bottom"
     /// Screenshots only: text in the target box as if being typed, and Advanced open.
     var draft: String?
+    /// Screenshots only: the target box as a tap opens it, with the keyboard up.
+    var picking = false
     var advancedOpen = false
     /// Screenshots only: scrolled this far down, 0 to 1.
     var scrolled: Double?
@@ -69,7 +71,7 @@ struct DashboardView: View {
                         // A tap beside the list is a way out, as Cancel is.
                         Color.clear.contentShape(Rectangle()).onTapGesture { close() }
                             .overlay(alignment: .top) {
-                                TargetPicker(search: search, recents: draft == nil ? store.recents : Self.sampleRecents, use: use, forget: store.forget)
+                                TargetPicker(search: search, recents: draft == nil && !picking ? store.recents : Self.sampleRecents, use: use, forget: store.forget)
                             }
                             .transition(.opacity)
                     }
@@ -93,7 +95,10 @@ struct DashboardView: View {
         .overlay(alignment: .bottomTrailing) {
             if search == nil { settingsButton }
         }
-        .onAppear { if let draft { search = TargetSearch(typed: draft) } }
+        .onAppear {
+            if let draft { search = TargetSearch(typed: draft) }
+            if picking { search = TargetSearch(from: plan.target) }
+        }
         .sheet(isPresented: $showingSettings) { SettingsView(dashboard: dashboard) }
         .tint(palette.color("color.section.network"))
         .sensoryFeedback(trigger: dashboard.severity ?? .ok) { old, new in new < old ? .warning : nil }

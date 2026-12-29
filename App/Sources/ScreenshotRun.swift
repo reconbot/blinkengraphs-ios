@@ -28,6 +28,8 @@ final class ScreenshotRun {
         #else
         /// The target box while typing this, and Advanced open.
         case typing(String), advanced
+        /// The target box just tapped: its text selected.
+        case selected
         /// Scrolled to the checks and the connection, between the other shots' top and bottom.
         case checks
         /// The target's Domain, Email and Services views, with made-up answers.
@@ -164,6 +166,8 @@ final class ScreenshotRun {
         out.append(Shot(name: "paused-light", demo: .wifi, dark: false, bottom: false, resumed: 20))
         #if os(iOS)
         out.append(Shot(name: "latency-scrolled-dark", demo: .wifi, dark: true, bottom: false, chartAnchor: UnitPoint(x: 0.75, y: 0.5)))
+        // Last, so no other shot is laid out around its keyboard.
+        out.append(Shot(name: "picking-selected-dark", demo: .targetDown, dark: true, bottom: false, screen: .selected))
         #endif
         #if os(tvOS)
         out.append(Shot(name: "privacy-dark", demo: .wifi, dark: true, bottom: false, screen: .privacy))
@@ -210,6 +214,7 @@ final class ScreenshotRun {
             }
             #else
             let presents = false
+            let types = if case .selected = shot.screen { true } else { false }
             let reads = if case .lookups(.email) = shot.screen { true } else { false }
             #endif
             if presents {
@@ -224,6 +229,8 @@ final class ScreenshotRun {
             // Lay out and draw the new state before capturing it; a presentation also has to finish animating.
             try? await Task.sleep(for: .milliseconds(presents ? 2500 : 250))
             #if os(iOS)
+            // The keyboard's first appearance in a new simulator is slow.
+            if types { try? await Task.sleep(for: .seconds(4)) }
             // The Email rows are read from a table after the view appears; then WebKit starts, to draw the brand logo.
             if reads { try? await Task.sleep(for: .seconds(shot.bottom ? 5 : 1)) }
             #endif
@@ -298,6 +305,7 @@ struct ShotView: View {
             .id(run.current?.pages == nil ? "" : run.current?.name)
         case .settings: SettingsView(dashboard: run.dashboard)
         case .typing(let text): DashboardView(dashboard: run.dashboard, anchorBottom: false, draft: text).id(text)
+        case .selected: DashboardView(dashboard: run.dashboard, anchorBottom: false, picking: true).id(run.current?.name)
         case .checks: DashboardView(dashboard: run.dashboard, anchorBottom: false, scrolled: 0.42)
         case .lookups(let view):
             DashboardView(dashboard: run.dashboard, anchorBottom: run.current?.bottom ?? false, view: view).id(run.current?.name)
