@@ -580,6 +580,15 @@ private func table(_ txt: [String: [String]] = [:], mx: [String: [(UInt16, Strin
         #expect(spread?.map(\.outcome) == [.same, .different([.init(type: .txt, resolver: ["old", "other"], servers: ["new", "other"], ttl: 42)])])
     }
 
+    @Test func aDifferenceIsToldShort() {
+        func told(_ resolver: [String], _ servers: [String], ttl: UInt32? = nil) -> String { Spread.Difference(type: .a, resolver: resolver, servers: servers, ttl: ttl).told }
+        #expect(told(["4", "3", "2", "1", "same"], ["9", "same"], ttl: 60) == "A: says 1, 2 and 2 more, the name servers say 9. It may keep that for 60 s")
+        #expect(told(["1", "2"], ["1"]) == "A: also says 2")
+        #expect(told(["1"], ["1", "2"]) == "A: leaves out 2")
+        #expect(told([], ["1"]) == "A: says nothing, the name servers say 1")
+        #expect(told(["1"], []) == "A: says 1, the name servers say nothing")
+    }
+
     @Test func silenceIsNotADifference() async {
         #expect(await Spread.read("a.test", servers: ["ns.a.test"]) { _, _ in nil } == nil)
         // A name server that doesn't speak for the zone proves nothing.

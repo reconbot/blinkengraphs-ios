@@ -157,7 +157,8 @@ private func reply(_ q: Question, _ j: J) -> DNSReply? {
     m[2] = 0x80 | (j["authoritative"] as! Bool ? 4 : 0); m[3] = (j["authentic"] as! Bool ? 0x20 : 0) | UInt8(j["code"] as! Int); m[7] = UInt8(records.count)
     for r in records {
         let v = r["value"] as! String, t = types.first { $0.value == r["type"] as! String }!.key
-        m += [0xC0, 12, 0, UInt8(t.rawValue), 0, 1, 0, 0, 0, UInt8(r["ttl"] as! Int), 0, UInt8(v.utf8.count + 1), UInt8(v.utf8.count)] + Array(v.utf8)
+        let data = t == .a || t == .aaaa ? addressBytes(v)! : [UInt8(v.utf8.count)] + Array(v.utf8)
+        m += [0xC0, 12, 0, UInt8(t.rawValue), 0, 1, 0, 0, 0, UInt8(r["ttl"] as! Int), 0, UInt8(data.count)] + data
     }
     return DNSReply(m, id: 7)
 }
@@ -302,6 +303,7 @@ private struct Box: @unchecked Sendable { let j: [String: J] }
                 var out: J = ["resolver": s.resolver.name]
                 switch s.outcome {
                 case .same: out["outcome"] = "same"
+                case .pool: out["outcome"] = "pool"
                 case .unanswered: out["outcome"] = "unanswered"
                 case .different(let d):
                     out["outcome"] = "different"

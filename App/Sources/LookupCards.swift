@@ -627,9 +627,10 @@ struct DomainView: View {
                     ForEach(readings, id: \.resolver.address) { r in
                         switch r.outcome {
                         case .same: CheckRow(level: .fine, name: r.resolver.name, detail: "Same as the name servers")
+                        case .pool: CheckRow(level: .fine, name: r.resolver.name, detail: "Other addresses, from the same pool as the name servers'")
                         case .unanswered: CheckRow(level: .unknown, name: r.resolver.name, detail: "No answer")
-                        case .different(let d): CheckRow(level: .unknown, name: r.resolver.name, detail: d.map(difference).joined(separator: "\n"),
-                                                              copies: d.map(difference).joined(separator: "\n"))
+                        case .different(let d): CheckRow(level: .unknown, name: r.resolver.name, detail: d.map(\.told).joined(separator: "\n"),
+                                                              copies: d.map(\.told).joined(separator: "\n"))
                         }
                     }
                     if readings.contains(where: { if case .different = $0.outcome { true } else { false } }) {
@@ -641,12 +642,6 @@ struct DomainView: View {
                 }
             }
         }
-    }
-
-    private func difference(_ d: Spread.Difference) -> String {
-        func list(_ values: [String]) -> String { values.isEmpty ? "nothing" : values.sorted().listed() }
-        let kept = d.ttl.map { ". It may keep that for \($0) s" } ?? ""
-        return "\("\(d.type)".uppercased()): says \(list(d.resolver)), the name servers say \(list(d.servers))\(kept)"
     }
 
     private func server(_ s: NameServerReading) -> some View {
