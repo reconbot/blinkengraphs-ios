@@ -157,10 +157,11 @@ jobs:
               out.append(f"<tr><th>{caption}</th>{cells}</tr>")
           out += ["</table>", "", "### Replies written to break the screen", ""]
           import glob, os
-          for view in ("connection", "domain", "email", "services"):
-              pages = sorted(glob.glob(f"out/hostile-{view}-*.png"), key=lambda p: int(p.split("-")[-1][:-4]))
+          for shot, caption in [("hostile-connection", "Connection"), ("hostile-domain", "Domain"), ("hostile-email", "Email"), ("hostile-services", "Services"),
+                                ("domain-page", "The whole Domain page, not hostile")]:
+              pages = sorted(glob.glob(f"out/{shot}-*.png"), key=lambda p: int(p.split("-")[-1][:-4]))
               cells = "".join(f'<img src="{os.path.basename(p)}" width="140"> ' for p in pages)
-              out.append(f"<details><summary>{view.capitalize()}</summary>{cells}</details>")
+              out.append(f"<details><summary>{caption}</summary>{cells}</details>")
           out += ["", "<table>", '<tr><td><img src="tv-hostile.png" width="360"></td><td><img src="tv-hostile-details-0.png" width="360"></td></tr>']
           out += ["</table>", "", '<img src="app-icon.png" width="96" alt="App icon">']
           print("\n".join(out))

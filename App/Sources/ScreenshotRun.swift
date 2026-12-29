@@ -133,6 +133,8 @@ final class ScreenshotRun {
                 out.append(Shot(name: "\(name)-\(dark ? "dark" : "light")\(bottom ? "-bottom" : "")", demo: .targetDown, dark: dark, bottom: bottom, screen: screen, mbps: 94))
             }
         }
+        // The top and bottom shots miss the cards between them.
+        out.append(Shot(name: "domain-page", demo: .targetDown, dark: true, bottom: false, screen: .lookups(.domain), mbps: 94, pages: 8))
         for (name, view) in [("domain-of-address", TargetView.domain), ("email-of-address", .email)] {
             out.append(Shot(name: "\(name)-dark", demo: .wifi, dark: true, bottom: false, screen: .lookups(view)))
         }
