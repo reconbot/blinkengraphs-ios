@@ -191,6 +191,11 @@ final class ScreenshotRun {
         let part = Self.part
         if part.index == 0 { try? fm.removeItem(at: dir) }
         try? fm.createDirectory(at: dir, withIntermediateDirectories: true)
+        // What the whole set holds, whichever part this is: the workflow fails if one is missing.
+        // How many pages a paged shot has shows only once it is drawn, so its first stands for it.
+        let expected = Self.shots.map { $0.pages == nil ? "\($0.name).png\n" : "\($0.name)-0.png\n" }.joined()
+        let hostile = UserDefaults.standard.bool(forKey: "captureHostile")
+        try? expected.write(to: dir.appendingPathComponent(hostile ? "expected-hostile.txt" : "expected.txt"), atomically: true, encoding: .utf8)
         for shot in part.shots {
             for key in [ThemeStore.lightKey, ThemeStore.darkKey] {
                 UserDefaults.standard.set(shot.theme ?? Theme.builtIn, forKey: key)
@@ -238,6 +243,15 @@ final class ScreenshotRun {
                 await capture(shot.name, pages: pages, in: dir)
                 continue
             }
+            #if os(tvOS)
+            await settle()
+            // Focus lands on some card and scrolls to it, so the scroll is set once that is over.
+            if case .details(let place) = shot.screen, let window, let scroll = Self.scrollView(in: window) {
+                let top = -scroll.adjustedContentInset.top, end = scroll.contentSize.height - scroll.bounds.height
+                scroll.setContentOffset(CGPoint(x: 0, y: top + (max(top, end) - top) * place), animated: false)
+                await settle()
+            }
+            #endif
             if let png = capture() { try? png.write(to: dir.appendingPathComponent("\(shot.name).png")) }
         }
         fm.createFile(atPath: dir.appendingPathComponent("done").path, contents: nil)
@@ -283,6 +297,32 @@ final class ScreenshotRun {
             _ = window.drawHierarchy(in: window.bounds, afterScreenUpdates: true)
         }
     }
+
+    #if os(tvOS)
+    /// Waits until two looks a moment apart are the same, or 5 s. Focus moves after a view appears,
+    /// and its fade and scroll were caught part way: the same commit drew 7 different pictures in two runs.
+    private func settle() async {
+        let end = ContinuousClock.now + .seconds(5)
+        var last = look()
+        while ContinuousClock.now < end {
+            try? await Task.sleep(for: .milliseconds(300))
+            let next = look()
+            if next == last { return }
+            last = next
+        }
+    }
+
+    /// The window's pixels at a quarter of the 4K render's size: enough to see movement, and quick to compare.
+    private func look() -> Data? {
+        guard let window else { return nil }
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        let image = UIGraphicsImageRenderer(bounds: window.bounds, format: format).image { _ in
+            _ = window.drawHierarchy(in: window.bounds, afterScreenUpdates: true)
+        }
+        return image.cgImage?.dataProvider?.data as Data?
+    }
+    #endif
 }
 
 /// The screen a shot shows. Settings screens are drawn as the window's root, not as sheets, so a
@@ -315,8 +355,10 @@ struct ShotView: View {
         case .address: DashboardView(dashboard: run.dashboard, anchorBottom: false, scrolled: 0.72)
         case .advanced: DashboardView(dashboard: run.dashboard, anchorBottom: false, advancedOpen: true)
         #else
-        case .dashboard: DashboardView(dashboard: run.dashboard)
-        case .details(let place): DashboardView(dashboard: run.dashboard, scrolled: place)
+        // A new identity per shot, so each opens as the app does, with focus on Test speed: kept, focus
+        // stayed on a card further down and scrolled the answer off.
+        case .dashboard: DashboardView(dashboard: run.dashboard).id(run.current?.name)
+        case .details(let place): DashboardView(dashboard: run.dashboard, scrolled: place).id(run.current?.name)
         case .target: NavigationStack { TargetList() }
         case .settings: SettingsView()
         case .settingsPresented:
