@@ -1,5 +1,24 @@
 # Changelog
 
+## [5.13.0](https://github.com/reconbot/blinkengraphs-ios/compare/v5.12.0...v5.13.0) (2026-12-30)
+
+
+### Features
+
+* a certificate name, a server or a subdomain's domain can be made the target ([#179](https://github.com/reconbot/blinkengraphs-ios/issues/179)) ([dc9aa9f](https://github.com/reconbot/blinkengraphs-ios/commit/dc9aa9f84f00f51bd9d3b39ff43ec89b8d85f33d))
+
+
+### Bug Fixes
+
+* Cloudflare and Google are checked by name, so Domain works for them ([#180](https://github.com/reconbot/blinkengraphs-ios/issues/180)) ([1829714](https://github.com/reconbot/blinkengraphs-ios/commit/1829714a98e8c4b3d8eaa4376eff40a9aa70193f))
+* public resolvers don't call one address pool different ([#177](https://github.com/reconbot/blinkengraphs-ios/issues/177)) ([8892e78](https://github.com/reconbot/blinkengraphs-ios/commit/8892e78b28d41ebefc8fb29bf09e70ba6893666c))
+* the target box opens with its text selected, so typing replaces it ([#178](https://github.com/reconbot/blinkengraphs-ios/issues/178)) ([6de88a9](https://github.com/reconbot/blinkengraphs-ios/commit/6de88a9f3cc8c476e803f0610e564a730cf37ce9))
+
+
+### Performance Improvements
+
+* the unsigned IPA is stripped, and its symbols ship apart ([#175](https://github.com/reconbot/blinkengraphs-ios/issues/175)) ([65cf59f](https://github.com/reconbot/blinkengraphs-ios/commit/65cf59f432e7059d713db43f0d4e35aacd252ae1))
+
 ## [5.12.0](https://github.com/reconbot/blinkengraphs-ios/compare/v5.11.0...v5.12.0) (2026-12-28)
 
 
