@@ -11,17 +11,21 @@ struct TargetSearch: Equatable {
     var refused = false
     /// The text as it was offered, which filters nothing until it is changed.
     private let offered: String
+    /// The field opens with the keyboard up.
+    let focuses: Bool
 
     /// A preset's name isn't text to edit, so its search starts empty.
     init(from target: PingTarget) {
         offered = target.isPreset ? "" : target.text
         text = offered
+        focuses = true
     }
 
     /// Screenshots only: as if this had been typed.
-    init(typed: String) { offered = ""; text = typed }
+    init(typed: String) { offered = ""; text = typed; focuses = false }
 
-    var filter: String { text == offered ? "" : text }
+    var filter: String { untouched ? "" : text }
+    var untouched: Bool { text == offered }
 }
 
 /// The box at the top: the target, and once tapped a text field for any name, address or link.
@@ -106,7 +110,15 @@ struct TargetField: View {
             }
         }
         .padding(.leading, 14)
-        .onAppear { focused = !ScreenshotRun.requested }
+        .onAppear { focused = search?.focuses == true }
+        // The offered target is selected, so typing replaces it; text the person has changed keeps its cursor.
+        // Not `TextField(text:selection:)`: on iOS 18 it crashes when the text is set to something shorter,
+        // as Clear does (https://github.com/expo/expo/issues/47434).
+        .onReceive(NotificationCenter.default.publisher(for: UITextField.textDidBeginEditingNotification)) { note in
+            guard search?.untouched == true, let field = note.object as? UITextField else { return }
+            // A turn later: UIKit puts the cursor at the end after this notification.
+            Task { field.selectedTextRange = field.textRange(from: field.beginningOfDocument, to: field.endOfDocument) }
+        }
     }
 
     private func submit() {
