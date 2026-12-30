@@ -13,7 +13,12 @@ struct BlinkengraphsApp: App {
     /// `-capture YES`: render every CI screenshot in this one launch (ScreenshotRun).
     @State private var shots = ScreenshotRun.requested ? ScreenshotRun() : nil
 
-    init() { CrashReports.shared.start() }
+    init() {
+        CrashReports.shared.start()
+        #if os(iOS)
+        LastRun.shared.launched()
+        #endif
+    }
 
     var body: some Scene {
         WindowGroup {
@@ -34,6 +39,9 @@ struct BlinkengraphsApp: App {
         // screenshot, Control Center, a notification) keeps measuring.
         .onChange(of: phase) { _, phase in
             guard demo == nil, shots == nil else { return }
+            #if os(iOS)
+            LastRun.shared.isActive(phase == .active)
+            #endif
             switch phase {
             case .active: monitor.start()
             case .background: monitor.stop()

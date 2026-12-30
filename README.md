@@ -51,7 +51,7 @@ Scroll down for the details, the same ones the iPhone's Connection view has: the
 - **Public Address:** Wi-Fi or cellular, your provider, and the IPv4 and IPv6 addresses the internet sees. If one is missing, it says whether the network doesn't support it or the lookup failed. A DNS and an HTTPS lookup are compared, and you are told when they disagree.
 - **Hop Trace:** mtr-style, to the target, with router names, a latency graph per hop that shows where a spike began, and each run of silent hops folded into one line.
 - **Siri:** "Check the network with blinkengraphs" says the Verdict without opening the app. With the app closed it measures for about 8 s first ([ADR 0024](docs/adr/0024-verdict-live-activity-and-siri.md)).
-- **Reports:** Settings → Debug shares one plain-text report for a bug: what was measured, what each tab shows, every lookup's request and reply ([ADR 0050](docs/adr/0050-the-report-holds-every-lookup.md)), and any crash reports. If you choose, addresses and names are hidden and replies left out.
+- **Reports:** Settings → Debug shares one plain-text report for a bug: what was measured, what each tab shows, every lookup's request and reply ([ADR 0050](docs/adr/0050-the-report-holds-every-lookup.md)), any crash reports, and when the app last stopped while on screen. If you choose, addresses and names are hidden and replies left out.
 - **Themes:** blinkengraphs and the spec's eleven others, as a Light Theme and a Dark Theme, or your own Theme file.
 
 | | | |

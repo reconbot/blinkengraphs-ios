@@ -53,12 +53,13 @@ Cloudflare handles what it receives under its own policies: https://www.cloudfla
 - The host you check and up to eight recent ones, until you remove them or reset the app in Settings.
 - Results, and the latest requests and replies behind them, are held in memory only and are gone when the app closes.
 - The last five crash and hang reports from iOS for the version you have, on iPhone and iPad.
+- When the version you have last stopped while it was on screen, on iPhone and iPad.
 
 The app shows your public IP address and does not save it. On iPhone and iPad it can show your Wi-Fi network's name. iOS allows that only with your permission for precise location, which the app asks for when you tap "Show the network's name"; it does not read your location, and the name is not saved, sent or put in a report. It does not ask for your contacts, photos, camera or microphone. If you back up your device, the backup may include the app's data.
 
 ## What you choose to share
 
-Debug in Settings on iPhone and iPad shares a report only when you tap it. A report can include the host you check, your public IP address, the names and addresses of routers near you, and the saved crash and hang reports. On iPhone and iPad it also includes what each tab shows of that host, and the requests the app sent about it with the start of each reply. A reply can repeat your IP address, and a registry's can name the person who registered the domain. "Hide addresses and names" masks the public addresses, hides the router names and leaves the replies out, but still names the host you check and what the tabs show of it. Whoever you send one to receives what is in it. The developer uses reports sent to them only to fix and improve the app. GitHub issues are public, so read a report before you post it.
+Debug in Settings on iPhone and iPad shares a report only when you tap it. A report can include the host you check, your public IP address, the names and addresses of routers near you, the saved crash and hang reports, and when the app last stopped while on screen. On iPhone and iPad it also includes what each tab shows of that host, and the requests the app sent about it with the start of each reply. A reply can repeat your IP address, and a registry's can name the person who registered the domain. "Hide addresses and names" masks the public addresses, hides the router names and leaves the replies out, but still names the host you check and what the tabs show of it. Whoever you send one to receives what is in it. The developer uses reports sent to them only to fix and improve the app. GitHub issues are public, so read a report before you post it.
 
 ## Data from Apple
 
@@ -73,7 +74,7 @@ The developer uses this data only to fix and improve the app, and does not sell 
 - On iPhone and iPad, choose the host and which checks it gets under Advanced. The checks of Cloudflare and Google that judge your connection keep running while the app is open.
 - On Apple TV, choose the host under Target in Settings. The checks of Cloudflare and Google keep running while the app is open.
 - Decline Local Network access, or change it later in iOS Settings, Privacy & Security, Local Network. The app still works, but some checks of devices on your own network will not run.
-- Delete the app to delete everything it stored on the device. Updating it deletes the older version's crash and hang reports, and the history that Apple TV versions before this policy's date kept. Copies in your backups follow your backup settings.
+- Delete the app to delete everything it stored on the device. Updating it deletes the older version's crash and hang reports and its note of when it stopped, and the history that Apple TV versions before this policy's date kept. Copies in your backups follow your backup settings.
 - To stop sharing data through TestFlight, stop testing the app in TestFlight.
 - To have a report or feedback you sent to the developer deleted, ask at the address below. Reports and feedback are otherwise kept only as long as they help fix the app.
 

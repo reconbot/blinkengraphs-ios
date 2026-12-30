@@ -23,6 +23,9 @@ final class CrashReports: NSObject, MXMetricManagerSubscriber, @unchecked Sendab
     /// The running build's version, as MetricKit writes it in each report's `appVersion`.
     static let appVersion = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String
 
+    /// The version and build number, as the report's header has them.
+    static let build = "\(appVersion ?? "?") (\(Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "?"))"
+
     func start() {
         Self.pruneOtherVersions()
         // The log of Device tests, which versions before 5.3 kept.
