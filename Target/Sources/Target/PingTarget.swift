@@ -17,19 +17,20 @@ public struct PingTarget: Hashable, Codable, Sendable {
         self.host = host; self.port = port; self.web = web
     }
 
-    public static let cloudflare = PingTarget(host: "1.1.1.1")
-    public static let google = PingTarget(host: "8.8.8.8")
+    // By name, so that every view has something to look up (spec ADR 0024).
+    public static let cloudflare = PingTarget(host: "one.one.one.one")
+    public static let google = PingTarget(host: "dns.google")
     public static let router = PingTarget(host: Probe.gateway)
 
     /// The targets the app comes with, offered apart from what the person typed. Their names aren't text to edit.
     public static let presets: [PingTarget] = [cloudflare, google, router]
     public var isPreset: Bool { Self.presets.contains(self) }
 
-    /// Hosts known by name, with their IPv6 twin: an address alone has only its own IP version.
-    private static let known: [(target: PingTarget, name: String, ip6: String?)] = [
-        (cloudflare, "Cloudflare", "2606:4700:4700::1111"),
-        (google, "Google", "2001:4860:4860::8888"),
-        (router, "My router", nil),
+    /// What the presets are called, and the addresses that are the same host.
+    private static let known: [(target: PingTarget, name: String, addresses: [String])] = [
+        (cloudflare, "Cloudflare", ["1.1.1.1", "2606:4700:4700::1111"]),
+        (google, "Google", ["8.8.8.8", "2001:4860:4860::8888"]),
+        (router, "My router", []),
     ]
 
     /// Reads a name, an address, `host:port` or any link; nil when no host is in it. A link's
@@ -78,7 +79,7 @@ public struct PingTarget: Hashable, Codable, Sendable {
     }
 
     static func name(_ host: String) -> String {
-        known.first { $0.target.host == host || $0.ip6 == host }?.name ?? host
+        known.first { $0.target.host == host || $0.addresses.contains(host) }?.name ?? host
     }
 
     /// What the text box holds: typed again, it gives this target.
@@ -105,12 +106,11 @@ public struct PingTarget: Hashable, Codable, Sendable {
     func host(_ family: Probe.Family) -> String? {
         if host == Probe.gateway { return family == .ip4 ? host : nil }
         guard PublicAddress.canonical(host) != nil else { return host }
-        if host.contains(":") { return family == .ip6 ? host : nil }
-        return family == .ip4 ? host : Self.known.first { $0.target.host == host }?.ip6
+        return family == (host.contains(":") ? .ip6 : .ip4) ? host : nil
     }
 
-    /// Whether `host` is this target, at either of its addresses.
-    func isHost(_ host: String) -> Bool { Self.name(host) == name }
+    /// Every host it goes by, so that it never stands for the internet.
+    var hosts: [String] { [host] + (Self.known.first { $0.target.host == host }?.addresses ?? []) }
 
     var isName: Bool { host != Probe.gateway && PublicAddress.canonical(host) == nil }
 }

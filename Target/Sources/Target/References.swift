@@ -5,7 +5,7 @@ enum References {
     /// Who stands for each Internet member of `diagnostics` while `target` is measured: never the target.
     static func standing(for diagnostics: Diagnostics, target: PingTarget) -> [Role: [ProbeEntry]] {
         let members = diagnostics.members.filter { $0.role.isInternet }.map {
-            ($0.role, ReferenceHost.standing(for: $0.entry, role: $0.role, hosts: diagnostics.referenceHosts, chosen: [target.host]))
+            ($0.role, ReferenceHost.standing(for: $0.entry, role: $0.role, hosts: diagnostics.referenceHosts, chosen: target.hosts))
         }
         return Dictionary(members) { first, _ in first }
     }

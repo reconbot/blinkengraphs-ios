@@ -12,7 +12,7 @@ import Testing
         ("192.168.1.10", "192.168.1.10", nil), ("192.168.1.10:53", "192.168.1.10", 53),
         ("2001:DB8::1", "2001:db8::1", nil), ("[2001:db8::1]", "2001:db8::1", nil),
         ("https://[2001:db8::1]:8443/", "2001:db8::1", 8443),
-        ("cloudflare", "1.1.1.1", nil), ("Google", "8.8.8.8", nil), ("my router", "gateway", nil),
+        ("cloudflare", "one.one.one.one", nil), ("Google", "dns.google", nil), ("1.1.1.1", "1.1.1.1", nil), ("my router", "gateway", nil),
     ] as [(String, String, Int?)])
     func reads(text: String, host: String, port: Int?) throws {
         let t = try #require(PingTarget(text))
@@ -33,6 +33,8 @@ import Testing
 
     @Test func namesTheKnownOnes() {
         #expect(PingTarget("1.1.1.1")?.name == "Cloudflare")
+        #expect(PingTarget("https://one.one.one.one/") == .cloudflare)
+        #expect(PingTarget("1.1.1.1")?.isPreset == false)
         #expect(PingTarget("1.0.0.1")?.name == "1.0.0.1")
     }
 
