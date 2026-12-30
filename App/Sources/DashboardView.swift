@@ -162,6 +162,9 @@ extension Dashboard {
         let app = "\(info?["CFBundleShortVersionString"] as? String ?? "?") (\(info?["CFBundleVersion"] as? String ?? "?"))"
         var header = ["app \(app)", "spec \(SpecResources.specVersion)",
                       "\(UIDevice.current.systemName) \(UIDevice.current.systemVersion)"]
+        #if os(iOS)
+        if let ended = LastRun.shared.note { header.append(ended) }
+        #endif
         if let plan { header.append("target \(plan.target.text)") }
         if targetShown == .waiting { header.append("no check of the target has answered") }
         return Report.text(ReportInput(

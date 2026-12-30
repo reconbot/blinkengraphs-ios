@@ -90,11 +90,13 @@ jobs:
       # new one each run until Apple's limit. The export signs instead, with the entitlements of the
       # archive's signature, so the iOS app gets an ad hoc one that carries them (ADR 0040).
       - name: Archive
+        id: archive
         env:
           PLATFORM: ${{ matrix.platform }}
         run: |
           # UTC date.hour.minute: always rises, whichever workflow ran it.
           build="$(date -u +%y%m%d.%-H.%-M)"
+          echo "build=$build" >> "$GITHUB_OUTPUT"
           xcodebuild archive -quiet -project Blinkengraphs.xcodeproj -scheme Blinkengraphs \
             -configuration Release -destination "generic/platform=$PLATFORM" \
             -archivePath "$RUNNER_TEMP/Blinkengraphs.xcarchive" \
@@ -103,7 +105,8 @@ jobs:
           app="$RUNNER_TEMP/Blinkengraphs.xcarchive/Products/Applications/Blinkengraphs.app"
           if [ "$PLATFORM" = iOS ]; then
             codesign --force --sign - --entitlements App/Blinkengraphs.entitlements "$app"
-            codesign -d --entitlements - --xml "$app" | grep -q com.apple.developer.networking.wifi-info
+            codesign -d --entitlements - --xml "$app" > "$RUNNER_TEMP/entitlements.plist"
+            [ "$(plutil -extract 'com\.apple\.developer\.networking\.wifi-info' raw "$RUNNER_TEMP/entitlements.plist")" = true ]
           fi
           plutil -p "$app/Info.plist"
           plutil -lint "$app/PrivacyInfo.xcprivacy"
@@ -114,6 +117,15 @@ jobs:
           name: archive-${{ matrix.platform }}
           path: archive.tgz
           retention-days: 7
+      # Only this build's symbols can name the lines in its crash reports (docs/adr/0053). 90 days is
+      # GitHub's limit for a public repository, and how long a TestFlight build works.
+      - if: github.event_name != 'pull_request'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: symbols-${{ matrix.platform }}-${{ steps.archive.outputs.build }}
+          path: ${{ runner.temp }}/Blinkengraphs.xcarchive/dSYMs/
+          if-no-files-found: error
+          retention-days: 90
 
   upload:
     needs: archive
@@ -167,6 +179,23 @@ jobs:
             -exportOptionsPlist "$options" -allowProvisioningUpdates \
             -authenticationKeyPath "$RUNNER_TEMP/key.p8" \
             -authenticationKeyID "$KEY_ID" -authenticationKeyIssuerID "$ISSUER_ID"
+      # The export can drop an entitlement without an error, and then a feature stops working with none (docs/adr/0053).
+      - name: Check the signed app
+        env:
+          PLATFORM: ${{ matrix.platform }}
+        run: |
+          unzip -q export/*.ipa -d signed
+          app=signed/Payload/Blinkengraphs.app
+          codesign --verify --deep --strict --verbose=2 "$app"
+          build() { plutil -extract CFBundleVersion raw "$1/Info.plist"; }
+          archived=$(build Blinkengraphs.xcarchive/Products/Applications/Blinkengraphs.app)
+          [ "$(build "$app")" = "$archived" ] || { echo "::error::The signed app is build $(build "$app"), not $archived"; exit 1; }
+          codesign -d --entitlements - --xml "$app" > entitlements.plist
+          plutil -p entitlements.plist
+          if [ "$PLATFORM" = iOS ]; then
+            [ "$(plutil -extract 'com\.apple\.developer\.networking\.wifi-info' raw entitlements.plist)" = true ] \
+              || { echo "::error::The signed app lacks the Wi-Fi name entitlement (ADR 0040)"; exit 1; }
+          fi
       # Waits for Apple to process the build, which can take most of an hour.
       - name: Upload to TestFlight
         env:

@@ -42,6 +42,17 @@ Testers see testing steps for their device, then every change in the release. Th
 
 Say what to do and what should happen, in the app's own words. To correct a build's text, edit the pull request, then run the workflow with the release's tag and **notes only**.
 
+## Reading a crash
+
+A debug report holds the app's crash and hang reports, as addresses. Its first line has the version and build number. That build's symbols name the lines ([ADR 0053](adr/0053-a-crash-report-can-be-read.md)); they are kept 90 days, on the run of [the release workflow](https://github.com/reconbot/blinkengraphs-ios/actions/workflows/release.yml) for that release, or of the testflight workflow for a retry.
+
+```bash
+gh run download <run> -n symbols-iOS-<build number> -D symbols
+node scripts/crash-lines.mjs report.txt symbols
+```
+
+It needs `llvm-symbolizer` and `swift-demangle` on `PATH`: `/opt/swift/usr/bin` on Linux. The sideloaded IPA is another build: unzip the release's `blinkengraphs-unsigned-symbols.zip` for it.
+
 ## When it fails
 
 - **"Test Information lacks …":** fill in the fields it names, in the app's TestFlight tab under Test Information, and run Publish to Testers again.
@@ -49,4 +60,5 @@ Say what to do and what should happen, in the app's own words. To correct a buil
 - **The provisioning profile doesn't include the `com.apple.developer.networking.wifi-info` entitlement:** the App ID lacks Access Wi-Fi Information (step 1).
 - **"You haven't been given access to cloud-managed distribution certificates":** the API key isn't Admin. A key's role can't be changed; generate another.
 - **"Couldn't find app":** the app record is missing, or has another bundle ID.
+- **"The signed app lacks …":** nothing was uploaded. Look at the App ID's capabilities (step 1) and the archive job's entitlements.
 - **Only the Apple TV upload fails:** tvOS may be missing from the app record ([add a platform](https://developer.apple.com/help/app-store-connect/create-an-app-record/add-platforms/)).
