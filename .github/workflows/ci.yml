@@ -26,8 +26,8 @@ jobs:
 
   ios:
     name: App build (iOS and tvOS)
-    # On main, screenshots.yml and release.yml build the same commit.
-    if: github.event_name != 'push'
+    # screenshots.yml builds the same commit on main and on a pull request with its label.
+    if: github.event_name != 'push' && !contains(github.event.pull_request.labels.*.name, 'screenshots')
     runs-on: xcode-27
     steps:
       - uses: actions/checkout@v5
