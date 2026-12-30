@@ -155,7 +155,7 @@ final class LookupStore {
     }
 
     func loadAbove(_ target: PingTarget, again: Bool = false) async {
-        guard let host = Self.name(target), Zone.canHaveAbove(host), again || above?.host != host else { return }
+        guard !target.isPreset, let host = Self.name(target), Zone.canHaveAbove(host), again || above?.host != host else { return }
         // Asked again, the last answer stays up meanwhile, so nothing on screen moves.
         if above?.host != host { above = Above(host: host) }
         let domain = await LookupLog.$scope.withValue(.init("Connection", host)) { await Zone.above(host, ask: LookupSockets.ask) }

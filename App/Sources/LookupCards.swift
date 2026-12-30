@@ -93,7 +93,7 @@ struct AboveButton: View {
     @Environment(\.palette) private var palette
 
     var body: some View {
-        if let host = LookupStore.name(target), Zone.canHaveAbove(host) {
+        if !target.isPreset, let host = LookupStore.name(target), Zone.canHaveAbove(host) {
             let above = LookupStore.shared.above.flatMap { $0.host == host ? $0 : nil }
             // Its room is held while asking, so the page doesn't move when the answer comes.
             if above?.domain != nil || (live && above?.asking != false) {
