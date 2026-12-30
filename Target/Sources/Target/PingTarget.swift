@@ -64,6 +64,14 @@ public struct PingTarget: Hashable, Codable, Sendable {
         self.init(host: probe.host, port: odd, web: web == .https && odd == nil ? nil : web)
     }
 
+    /// A hostname a lookup found. A stranger wrote it, so it is a target only where it reads as that same host:
+    /// not a wildcard, and not `gateway` or a preset's name, which would lead elsewhere.
+    public static func hostname(_ text: String) -> PingTarget? {
+        guard text.contains("."), let read = PingTarget(text), read.isName,
+              read == PingTarget(host: text.lowercased().trimmingSuffix(".")) else { return nil }
+        return read
+    }
+
     /// What the app calls it.
     public var name: String {
         Self.name(host)
@@ -105,6 +113,10 @@ public struct PingTarget: Hashable, Codable, Sendable {
     func isHost(_ host: String) -> Bool { Self.name(host) == name }
 
     var isName: Bool { host != Probe.gateway && PublicAddress.canonical(host) == nil }
+}
+
+extension String {
+    fileprivate func trimmingSuffix(_ end: String) -> String { hasSuffix(end) ? String(dropLast(end.count)) : self }
 }
 
 extension PingTarget.Web {

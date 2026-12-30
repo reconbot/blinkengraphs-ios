@@ -168,4 +168,18 @@ public enum Zone {
         }
         return .missing
     }
+
+    /// The domain a subdomain is in, also where the subdomain is a zone of its own. Nil when unanswered too.
+    public static func above(_ host: String, ask: Ask) async -> String? {
+        guard let start = start(above: host), case .zone(let name) = await find(start, ask: ask), !isRegistryEnding(name) else { return nil }
+        return name
+    }
+
+    /// Whether there can be a domain above it, told without asking.
+    public static func canHaveAbove(_ host: String) -> Bool { start(above: host) != nil }
+
+    private static func start(above host: String) -> String? {
+        let labels = hostName(host).split(separator: ".").dropFirst(), name = labels.joined(separator: ".")
+        return labels.count > 1 && !isRegistryEnding(name) ? name : nil
+    }
 }

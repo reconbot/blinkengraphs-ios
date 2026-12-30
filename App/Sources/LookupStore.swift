@@ -110,6 +110,15 @@ final class LookupStore {
         var value: T? { if case .read(let v) = self { v } else { nil } }
     }
 
+    /// The domain a subdomain is in.
+    struct Above: Equatable {
+        let host: String
+        /// Nil while asking, and when there is none.
+        var domain: String?
+        var asking = true
+    }
+
+    private(set) var above: Above?
     private(set) var address: Address?
     private(set) var domain: Domain?
     private(set) var email: Email?
@@ -134,13 +143,24 @@ final class LookupStore {
     func reload(_ view: TargetView, _ target: PingTarget, address: String?) async {
         // Its own task: a refresh is cancelled when the view it is on redraws.
         await Task {
+            async let above: Void = loadAbove(target, again: true)
             switch view {
             case .connection: if !target.isLocal { await loadAddress(target.host, again: true) }
             case .domain: if let host = Self.name(target) { await loadDomain(host, port: Self.webPort(target), again: true) } else { await loadPlace(target, again: true) }
             case .email: if let host = Self.name(target) { await loadEmail(host, again: true) } else { await loadMail(target, again: true) }
             case .services: await ServiceStore.shared.again(target, address: address)
             }
+            await above
         }.value
+    }
+
+    func loadAbove(_ target: PingTarget, again: Bool = false) async {
+        guard !target.isPreset, let host = Self.name(target), Zone.canHaveAbove(host), again || above?.host != host else { return }
+        // Asked again, the last answer stays up meanwhile, so nothing on screen moves.
+        if above?.host != host { above = Above(host: host) }
+        let domain = await LookupLog.$scope.withValue(.init("Connection", host)) { await Zone.above(host, ask: LookupSockets.ask) }
+        guard above?.host == host else { return }
+        above = Above(host: host, domain: domain, asking: false)
     }
 
     func loadAddress(_ host: String, again: Bool = false) async {
@@ -447,6 +467,7 @@ final class LookupStore {
 
     /// Screenshots only.
     func previewHostile(now: Date) {
+        above = Above(host: Hostile.host, domain: Hostile.host, asking: false)
         address = Hostile.address(now)
         domain = Hostile.domain(now)
         email = Hostile.email()
@@ -464,6 +485,7 @@ final class LookupStore {
                                trusted: true, named: true, now: now), ms: 38)
         }
         func record(_ type: RecordType, _ value: Record.Value) -> Record { Record(name: "example.com", type: type, ttl: 300, value: value) }
+        above = Above(host: "shop.example.com", domain: "example.com", asking: false)
         address = Address(forward: Forward("shop.example.com", [
             Record(name: "shop.example.com", type: .cname, ttl: 300, value: .host("shops.cdn.example.net")),
             Record(name: "shops.cdn.example.net", type: .a, ttl: 60, value: .address("192.0.2.10")),

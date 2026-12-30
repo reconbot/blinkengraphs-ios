@@ -55,13 +55,79 @@ extension Headline.Level {
     }
 }
 
+/// Leaves the target for a host the app found.
+struct Jump: Sendable {
+    let from: PingTarget
+    let go: @MainActor @Sendable (PingTarget) -> Void
+}
+
+extension EnvironmentValues {
+    @Entry var jump: Jump?
+}
+
+/// Makes a hostname the target. Draws nothing for text that names no other host.
+struct JumpButton: View {
+    let host: String
+    @Environment(\.jump) private var jump
+    @Environment(\.palette) private var palette
+
+    var body: some View {
+        if let jump, let target = PingTarget.hostname(host), target.host != jump.from.host {
+            Button { jump.go(target) } label: {
+                Image(systemName: "arrow.right.circle.fill").font(.body).foregroundStyle(palette.color("color.section.network"))
+                    .frame(width: 44, height: 44).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            // Room for a finger without a taller row.
+            .padding(.vertical, -12).padding(.horizontal, -10)
+            .accessibilityLabel("Check \(target.host)")
+        }
+    }
+}
+
+/// From a subdomain to its domain, under the target box in every view.
+struct AboveButton: View {
+    let target: PingTarget
+    let live: Bool
+    @Environment(\.jump) private var jump
+    @Environment(\.palette) private var palette
+
+    var body: some View {
+        if !target.isPreset, let host = LookupStore.name(target), Zone.canHaveAbove(host) {
+            let above = LookupStore.shared.above.flatMap { $0.host == host ? $0 : nil }
+            // Its room is held while asking, so the page doesn't move when the answer comes.
+            if above?.domain != nil || (live && above?.asking != false) {
+                let domain = above?.domain ?? ""
+                Button { PingTarget.hostname(domain).map { jump?.go($0) } } label: {
+                    HStack(spacing: 8) {
+                        Image(systemName: "arrow.up.circle.fill").foregroundStyle(palette.color("color.section.network"))
+                        Text("Check \(domain.printable(300))").foregroundStyle(palette.text).lineLimit(1).truncationMode(.middle).glowingToFit()
+                        Spacer(minLength: 0)
+                    }
+                    .font(.subheadline.weight(.medium))
+                    .padding(.horizontal, 16)
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .padding(.vertical, -8)
+                .opacity(domain.isEmpty ? 0 : 1)
+                .disabled(domain.isEmpty)
+                .accessibilityHidden(domain.isEmpty)
+                .accessibilityHint("The domain \(host) is in")
+            }
+        }
+    }
+}
+
 /// One thing that was tested, and what came of it.
 struct CheckRow: View {
     let level: Headline.Level
     let name: String
     let detail: String
     var value = ""
-    /// What a tap copies: a server's name, or the finding where it holds values. Nil for a plain verdict.
+    /// What a tap copies: a server's name, which can also be made the target, or the finding where it holds values.
+    /// Nil for a plain verdict.
     var copies: String?
     @Environment(\.palette) private var palette
 
@@ -76,6 +142,7 @@ struct CheckRow: View {
             if let copies { Copies(text: copies.printable(1500)) { words }.font(.subheadline).foregroundStyle(palette.text) } else { words }
             Spacer(minLength: 0)
             Text(value).font(.subheadline).monospacedDigit().foregroundStyle(palette.text).lineLimit(1).fixedSize()
+            if copies == name { JumpButton(host: name) }
         }
         .accessibilityElement(children: .combine)
     }
@@ -90,6 +157,8 @@ struct FactRow: View {
     let values: [String]
     /// False where they only say that there are none.
     var copies = true
+    /// Whether a value that is a hostname can be made the target.
+    var jumps = false
     @Environment(\.palette) private var palette
 
     var body: some View {
@@ -98,7 +167,10 @@ struct FactRow: View {
             VStack(alignment: .leading, spacing: 3) {
                 ForEach(Array(values.prefix(mostRows).enumerated()), id: \.offset) { _, v in
                     let shown = v.printable(1500), text = Text(shown)
-                    if copies { Copies(text: shown) { text } } else { text }
+                    HStack(alignment: .firstTextBaseline, spacing: 10) {
+                        if copies { Copies(text: shown) { text } } else { text }
+                        if jumps { JumpButton(host: v) }
+                    }
                 }
                 More(count: values.count)
             }
@@ -178,7 +250,10 @@ struct ForwardCard: View {
                         VStack(alignment: .leading, spacing: 2) {
                             Text("\(forward.chain[0]) is an alias of").font(.caption).foregroundStyle(palette.textWeak)
                             ForEach(forward.chain.dropFirst(), id: \.self) { alias in
-                                Copies(text: alias) { Text(alias) }.font(.subheadline).foregroundStyle(palette.text)
+                                HStack(alignment: .firstTextBaseline, spacing: 10) {
+                                    Copies(text: alias) { Text(alias) }.font(.subheadline).foregroundStyle(palette.text)
+                                    JumpButton(host: alias)
+                                }
                             }
                         }
                     }
@@ -206,7 +281,10 @@ struct ForwardCard: View {
             VStack(alignment: .leading, spacing: 1) {
                 CopyableAddress(address: address, font: .subheadline.weight(.medium).monospacedDigit(), color: palette.text)
                 if let name = names[address], !name.isEmpty {
-                    CopyableAddress(address: name, font: .caption, color: palette.textWeak)
+                    HStack(alignment: .firstTextBaseline, spacing: 10) {
+                        CopyableAddress(address: name, font: .caption, color: palette.textWeak)
+                        JumpButton(host: name)
+                    }
                 } else {
                     Text(names[address] == nil ? "…" : "No reverse name").font(.caption).foregroundStyle(palette.textWeak)
                 }
@@ -245,7 +323,7 @@ private struct CertificateCard: View {
                 case .unanswered?: Waiting(text: "Nothing answered with a certificate.")
                 case .found(let c, let ms)?:
                     CheckRow(level: level(c), name: title(c), detail: detail(c), value: figure(ms))
-                    FactRow(name: "For", values: [c.subject])
+                    FactRow(name: "For", values: [c.subject], jumps: true)
                     if let issuer = c.issuer { FactRow(name: "Issued by", values: [issuer]) }
                     FactRow(name: "Expires", values: [day(c.expires)])
                 }
@@ -307,7 +385,7 @@ private struct PlaceView: View {
                             if let c = o.country { FactRow(name: "Country", values: [Locale.current.localizedString(forRegionCode: c) ?? c]) }
                             FactRow(name: "Addresses", values: ["\(o.first) to \(o.last)"])
                         }
-                        if let name = place?.reverse { FactRow(name: "Reverse name", values: [name.isEmpty ? "None" : name], copies: !name.isEmpty) }
+                        if let name = place?.reverse { FactRow(name: "Reverse name", values: [name.isEmpty ? "None" : name], copies: !name.isEmpty, jumps: true) }
                     }
                 }
             }
@@ -466,7 +544,10 @@ private struct BuiltWithCard: View {
 
     var body: some View {
         Card(title: "Built with", accent: palette.color("color.section.upload")) {
-            if case .read(_, let last)? = reading, last != host { Text(last).font(.caption).foregroundStyle(palette.textWeak).lineLimit(1).truncationMode(.middle).glowingToFit() }
+            if case .read(_, let last)? = reading, last != host {
+                Text(last).font(.caption).foregroundStyle(palette.textWeak).lineLimit(1).truncationMode(.middle).glowingToFit()
+                JumpButton(host: last)
+            }
         } content: {
             VStack(alignment: .leading, spacing: 10) {
                 switch reading {
@@ -848,7 +929,7 @@ private struct NamesCard: View {
         let ends = day(Date(timeIntervalSince1970: Double(min(name.expires, 1_000_000)) * 86_400))
         let state = name.seen != nil ? "seen" : ended ? "expired" : "expires"
         let issuer = (name.organization.isEmpty ? name.issuer : name.organization).printable(100)
-        return Copies(text: shown) {
+        let words = Copies(text: shown) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(shown).font(.subheadline.weight(.medium)).foregroundStyle(palette.text)
                 Text([issuer, "\(state) \(ends)"].filter { !$0.isEmpty }.joined(separator: ", ")).font(.caption).foregroundStyle(palette.textWeak)
@@ -857,6 +938,11 @@ private struct NamesCard: View {
         }
         .font(.subheadline).foregroundStyle(palette.text)
         .accessibilityElement(children: .combine)
+        return HStack(spacing: 10) {
+            words
+            Spacer(minLength: 0)
+            JumpButton(host: name.name)
+        }
     }
 }
 

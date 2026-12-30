@@ -42,7 +42,7 @@ Scroll down for the details, the same ones the iPhone's Connection view has: the
 
 ## What it shows
 
-- **Target:** any host name, address, `host:port` or pasted link, in the box at the top. Recent targets, Cloudflare, Google and your router are one tap away ([ADR 0035](docs/adr/0035-one-target-on-iphone.md)).
+- **Target:** any host name, address, `host:port` or pasted link, in the box at the top. Recent targets, Cloudflare, Google and your router are one tap away, and so are a subdomain's own domain and the hostnames the lookups find ([ADR 0035](docs/adr/0035-one-target-on-iphone.md)).
 - **Verdict:** names the fault, following the spec's rules: LAN or Wi-Fi, ISP, IPv4 or IPv6 broken, DNS, ping filtering, a VPN or its exit, a captive portal, or no network at all. When your network is fine and the target isn't, it says so. Tap it for every step it checked, in order, and what each one read.
 - **Path:** your phone, your router, your provider by name ([ADR 0043](docs/adr/0043-the-provider-by-name.md)) and the target, each with its latency and loss.
 - **Checks:** ping and HTTPS over IPv4 and IPv6, DNS, and a TCP port if you give one, on one graph of the last minute that scrolls back through 15. A check that has never answered says "no answer yet" and keeps trying; it counts only once it has answered.

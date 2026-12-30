@@ -26,14 +26,17 @@ struct DashboardView: View {
 
     private var store: TargetStore { .shared }
 
-    var body: some View {
+    var body: some View { ScrollViewReader { page($0) } }
+
+    @ViewBuilder private func page(_ scroll: ScrollViewProxy) -> some View {
         let plan = dashboard.plan ?? store.plan
         // Once per refresh. A check that has never answered has no line to draw.
         let series = Series.all(dashboard, palette: palette)
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                TargetField(target: plan.target, search: $search, use: use)
+                TargetField(target: plan.target, search: $search, use: use).id(Self.top)
                 VStack(alignment: .leading, spacing: 14) {
+                    AboveButton(target: plan.target, live: dashboard.live)
                     Picker("View", selection: $view) {
                         ForEach(TargetView.allCases) { Text($0.rawValue).tag($0) }
                     }
@@ -84,6 +87,12 @@ struct DashboardView: View {
             .frame(maxWidth: 720)
             .frame(maxWidth: .infinity)
         }
+        .environment(\.jump, Jump(from: plan.target) { target in
+            use(target)
+            // The button can be far down a page that is about to be another target's.
+            withAnimation(.smooth) { scroll.scrollTo(Self.top, anchor: .top) }
+        })
+        .task(id: plan.target) { if dashboard.live { await LookupStore.shared.loadAbove(plan.target) } }
         .defaultScrollAnchor(anchorBottom ? .bottom : UnitPoint(x: 0.5, y: scrolled ?? 0))
         .scrollDismissesKeyboard(.immediately)
         .refreshable { await LookupStore.shared.reload(view, plan.target, address: address(plan.target)) }
@@ -125,6 +134,8 @@ struct DashboardView: View {
         .padding(.trailing, 20).padding(.bottom, 12)
         .accessibilityLabel("Settings")
     }
+
+    private static let top = "top"
 
     private func use(_ target: PingTarget) {
         withAnimation(.smooth) {
