@@ -13,8 +13,12 @@ enum Demo: String, CaseIterable {
     case wifiLoss = "wifi-loss"
     /// A target that stopped answering on a good network, and one that never has.
     case targetDown = "target-down", targetWaiting = "target-waiting"
+    /// A target that is an address.
+    case address
     /// Every text that comes from someone else is as bad as it can be (ADR 0047).
     case hostile
+
+    static let resolver = PingTarget("1.1.1.1")!
 
     static var fromLaunchArguments: Demo? {
         UserDefaults.standard.string(forKey: "demo").flatMap(Demo.init(rawValue:))
@@ -24,6 +28,7 @@ enum Demo: String, CaseIterable {
         let target: PingTarget = switch self {
         case .targetDown: PingTarget("shop.example.com")!
         case .targetWaiting: PingTarget("nas.local")!
+        case .address: Self.resolver
         case .hostile: PingTarget(Hostile.host)!
         default: .cloudflare
         }
@@ -158,7 +163,7 @@ enum Demo: String, CaseIterable {
         default: 1
         }
         switch self {
-        case .wifi, .offline, .targetDown, .targetWaiting:
+        case .wifi, .offline, .targetDown, .targetWaiting, .address:
             if gw { return Shape(base: 2.5, jitter: 1.2, loss: 0) }
             return Shape(base: (v6 ? 11 : 13) * factor, jitter: 2.5, loss: 0, spikeEvery: 240)
         case .ispLoss, .hostile:
@@ -189,7 +194,7 @@ enum Demo: String, CaseIterable {
         var p = PathState()
         p.ipv4 = true; p.ipv6 = true; p.dns = true; p.linkQuality = "Good"
         switch self {
-        case .wifi, .ispLoss, .captive, .checking, .lanAndISP, .targetDown, .targetWaiting, .wifiLoss, .hostile:
+        case .wifi, .ispLoss, .captive, .checking, .lanAndISP, .targetDown, .targetWaiting, .address, .wifiLoss, .hostile:
             p.interfaces = ["Wi-Fi"]; p.interfaceName = "en0"; p.gateway = "192.168.1.1"
             p.addresses = ["192.168.1.20", "2001:db8:1:4000::20"]
         case .cellular:

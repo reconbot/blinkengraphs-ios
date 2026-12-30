@@ -185,7 +185,8 @@ final class LookupStore {
         address = found
         let first = isName ? found.forward?.addresses.first : host
         let owner = Task {
-            guard let first, !PingTarget.presets.contains(where: { $0.host == first }) else { return }
+            // Opening the app on a preset asks no registry (spec rules/domain.md).
+            guard let first, !PingTarget.presets.contains(where: { $0.host == host }) else { return }
             let o = await LookupSockets.owner(first)
             if hosts.address == host { address?.owner = o }
         }
@@ -551,7 +552,7 @@ final class LookupStore {
         email.sending = .secure(smtp, ms: 86)
         email.reports = TLSReports.none
         self.email = email
-        hosts = ("shop.example.com", "shop.example.com:443", "shop.example.com", PingTarget.cloudflare.text, PingTarget.cloudflare.host)
+        hosts = ("shop.example.com", "shop.example.com:443", "shop.example.com", Demo.resolver.text, Demo.resolver.host)
         Task {
             // The rules read these from a table, as in their tests, so the picture can't claim what they wouldn't.
             let ask: Ask = { name, _ in

@@ -83,6 +83,7 @@ Besides your target, the app contacts only these hosts. The Diagnostics and Publ
 
 | Host | Why |
 |---|---|
+| `one.one.one.one` (Cloudflare) | The first target, until you choose another: ping, an HTTPS HEAD, a DNS query and a Hop Trace |
 | `1.1.1.1`, `2606:4700:4700::1111` | Diagnostics: ping, an HTTPS HEAD, a DNS query and a Hop Trace |
 | `8.8.8.8`, `2001:4860:4860::8888` (Google) | Whether the internet works, beside Cloudflare: ping and an HTTPS HEAD. The target is never one of the hosts that decide |
 | `cp.cloudflare.com` | Captive portal check: a plain-HTTP GET that a sign-in page intercepts |
