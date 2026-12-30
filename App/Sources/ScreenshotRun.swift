@@ -245,6 +245,12 @@ final class ScreenshotRun {
             }
             #if os(tvOS)
             await settle()
+            // Focus lands on some card and scrolls to it, so the scroll is set once that is over.
+            if case .details(let place) = shot.screen, let window, let scroll = Self.scrollView(in: window) {
+                let top = -scroll.adjustedContentInset.top, end = scroll.contentSize.height - scroll.bounds.height
+                scroll.setContentOffset(CGPoint(x: 0, y: top + (max(top, end) - top) * place), animated: false)
+                await settle()
+            }
             #endif
             if let png = capture() { try? png.write(to: dir.appendingPathComponent("\(shot.name).png")) }
         }
@@ -349,8 +355,10 @@ struct ShotView: View {
         case .address: DashboardView(dashboard: run.dashboard, anchorBottom: false, scrolled: 0.72)
         case .advanced: DashboardView(dashboard: run.dashboard, anchorBottom: false, advancedOpen: true)
         #else
-        case .dashboard: DashboardView(dashboard: run.dashboard)
-        case .details(let place): DashboardView(dashboard: run.dashboard, scrolled: place)
+        // A new identity per shot, so each opens as the app does, with focus on Test speed: kept, focus
+        // stayed on a card further down and scrolled the answer off.
+        case .dashboard: DashboardView(dashboard: run.dashboard).id(run.current?.name)
+        case .details(let place): DashboardView(dashboard: run.dashboard, scrolled: place).id(run.current?.name)
         case .target: NavigationStack { TargetList() }
         case .settings: SettingsView()
         case .settingsPresented:

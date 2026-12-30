@@ -112,8 +112,12 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       # First-boot jobs off: they kept the runner busy for minutes.
-      - run: .github/screenshots/boot_simulator.sh iOS '^iPhone [0-9]+ Pro$' .github/simulator-quiet-jobs.txt
-      - run: .github/screenshots/await_build.sh app-ios app
+      # Together: right after a boot the Mac is so busy that fetching the app took 85 s.
+      - name: Start the simulator and fetch the app
+        run: |
+          .github/screenshots/await_build.sh app-ios app &
+          .github/screenshots/boot_simulator.sh iOS '^iPhone [0-9]+ Pro$' .github/simulator-quiet-jobs.txt
+          wait $!
         env:
           GH_TOKEN: ${{ github.token }}
       - name: Capture
@@ -159,8 +163,12 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - run: .github/screenshots/boot_simulator.sh tvOS '^Apple TV 4K'
-      - run: .github/screenshots/await_build.sh app-tvos app
+      # Together: right after a boot the Mac is so busy that fetching the app took 85 s.
+      - name: Start the simulator and fetch the app
+        run: |
+          .github/screenshots/await_build.sh app-tvos app &
+          .github/screenshots/boot_simulator.sh tvOS '^Apple TV 4K'
+          wait $!
         env:
           GH_TOKEN: ${{ github.token }}
       - name: Capture
