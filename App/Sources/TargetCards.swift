@@ -99,7 +99,7 @@ struct VerdictSteps: View {
                 ForEach(list.rows) { row in
                     let (symbol, spoken, color, strong) = look(row.mark)
                     HStack(alignment: .firstTextBaseline, spacing: 10) {
-                        Image(systemName: symbol).foregroundStyle(color).font(.subheadline).frame(width: 20 * Platform.textScale)
+                        Image(systemName: symbol).foregroundStyle(color).font(.subheadline).symbolSize().frame(width: 20 * Platform.textScale)
                             .accessibilityLabel(spoken)
                         VStack(alignment: .leading, spacing: 2) {
                             Text(row.check).font(.subheadline.weight(strong ? .bold : .medium))
@@ -138,6 +138,7 @@ extension EnvironmentValues {
 struct PathColumn: View {
     let dashboard: Dashboard
     @Environment(\.palette) private var palette
+    @Environment(\.dynamicTypeSize) private var size
 
     private struct Stop: Identifiable {
         /// What it is: two can go by one name, as a provider that is also the target.
@@ -182,25 +183,28 @@ struct PathColumn: View {
     }
 
     private func row(_ stop: Stop) -> some View {
-        HStack(spacing: 10) {
+        Beside(spacing: 10) {
             VStack(alignment: .leading, spacing: 1) {
                 Text(stop.name).font(.body.weight(.semibold)).foregroundStyle(palette.text)
                 Text(stop.detail.isEmpty ? " " : stop.detail).font(.caption).foregroundStyle(palette.textWeak)
             }
-            .lineLimit(1).truncationMode(.middle).glowingToFit()
+            .oneLine().truncationMode(.middle).glowingToFit()
+            .layoutPriority(1)
             Spacer(minLength: 0)
             #if os(iOS)
             // Apple TV has one graph of them beside this.
-            Group {
-                switch stop.graph {
-                case .timed(let series): Sparkline(series: series, animate: dashboard.live)
-                case .sweeps(let hop, let period): SweepSpark(hop: hop, color: stop.color, period: period)
-                case nil: EmptyView()
+            // On a narrow screen, as a closed iPhone Duo's, the graph gives way to the name, and in the narrowest window goes.
+            if let graph = stop.graph {
+                ViewThatFits(in: .horizontal) {
+                    draw(graph, stop.color).frame(width: 76)
+                    draw(graph, stop.color).frame(width: 56)
+                    draw(graph, stop.color).frame(width: 40)
+                    Color.clear.frame(width: 0)
                 }
+                .frame(height: 26)
             }
-            .frame(width: 76 * Platform.textScale, height: 26 * Platform.textScale)
             #endif
-            VStack(alignment: .trailing, spacing: 1) {
+            VStack(alignment: size.isAccessibilitySize ? .leading : .trailing, spacing: 1) {
                 Afterglow(value: stop.value, alignment: .trailing) { Text($0).font(.body).foregroundStyle(palette.text) }
                 Afterglow(value: stop.loss, alignment: .trailing) { loss in
                     Text(loss.map { "\(percent($0)) loss" } ?? " ").font(.caption)
@@ -209,10 +213,20 @@ struct PathColumn: View {
             }
             .lineLimit(1).minimumScaleFactor(0.8).glowingToFit()
             .monospacedDigit()
-            .frame(minWidth: 78 * Platform.textScale, alignment: .trailing)
+            .frame(minWidth: 78 * Platform.textScale, alignment: size.isAccessibilitySize ? .leading : .trailing)
+            .layoutPriority(2)
         }
         .accessibilityElement(children: .combine)
     }
+
+    #if os(iOS)
+    @ViewBuilder private func draw(_ graph: Stop.Graph, _ color: Color) -> some View {
+        switch graph {
+        case .timed(let series): Sparkline(series: series, animate: dashboard.live)
+        case .sweeps(let hop, let period): SweepSpark(hop: hop, color: color, period: period)
+        }
+    }
+    #endif
 
     private var stops: [Stop] {
         guard let plan = dashboard.plan else { return [] }
@@ -327,6 +341,7 @@ struct ChecksCard: View {
     let dashboard: Dashboard
     let series: [Series]
     @Environment(\.palette) private var palette
+    @Environment(\.dynamicTypeSize) private var size
 
     var body: some View {
         Card(title: reading.target.name, accent: palette.color("color.section.network")) {
@@ -342,40 +357,42 @@ struct ChecksCard: View {
             Circle().fill(row.stats == nil ? Color.clear : line?.color ?? palette.textWeak)
                 .overlay(Circle().strokeBorder(line?.color ?? palette.textWeak, lineWidth: 1.5))
                 .frame(width: 9 * Platform.textScale, height: 9 * Platform.textScale)
-            VStack(alignment: .leading, spacing: 1) {
-                Text(row.item.label).font(.subheadline).foregroundStyle(row.stats == nil ? palette.textWeak : palette.text)
-                // Not the DNS server this device uses: the target, asked as if it were one.
-                if row.item.check == .dns { Text("asked at \(row.item.probe.host)").font(.caption).foregroundStyle(palette.textWeak) }
-            }
-            .lineLimit(1).truncationMode(.middle).glowingToFit()
-            Spacer(minLength: 0)
-            if let line {
-                Sparkline(series: line.last(60), animate: dashboard.live)
-                    .frame(width: 84 * Platform.textScale, height: 26 * Platform.textScale)
-            }
-            VStack(alignment: .trailing, spacing: 1) {
-                switch row.state {
-                case .measured(let s):
-                    Afterglow(value: s.loss >= 1 ? "no answer" : s.rttMs.map { "\(ms($0)) ms" } ?? "—", alignment: .trailing) {
-                        Text($0).foregroundStyle(palette.text)
-                    }
-                    Afterglow(value: s.loss, alignment: .trailing) {
-                        Text("\(percent($0)) loss").font(.caption).foregroundStyle($0 > 0 ? palette.loss : palette.textWeak)
-                    }
-                // Between a Pause and the next result, one that has answered has no stats.
-                case .waiting where !dashboard.path.satisfied: Text("paused").foregroundStyle(palette.textWeak)
-                case .waiting where line != nil: Text("—").foregroundStyle(palette.textWeak)
-                case .waiting: Text("no answer yet").foregroundStyle(palette.textWeak)
-                case .notSent(.denied): Text("Local Network is off").foregroundStyle(palette.severity(.warn))
-                case .notSent(.unresolved): Text("no address").foregroundStyle(palette.textWeak)
-                case .notSent(.unreachable):
-                    Text(dashboard.missingAdapter(row.item.probe).map { "\($0) is off" } ?? "no route").foregroundStyle(palette.textWeak)
+            Beside(spacing: 10) {
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(row.item.label).font(.subheadline).foregroundStyle(row.stats == nil ? palette.textWeak : palette.text)
+                    // Not the DNS server this device uses: the target, asked as if it were one.
+                    if row.item.check == .dns { Text("asked at \(row.item.probe.host)").font(.caption).foregroundStyle(palette.textWeak) }
                 }
+                .oneLine().truncationMode(.middle).glowingToFit()
+                Spacer(minLength: 0)
+                if let line {
+                    Sparkline(series: line.last(60), animate: dashboard.live)
+                        .frame(width: 84 * Platform.textScale, height: 26 * Platform.textScale)
+                }
+                VStack(alignment: size.isAccessibilitySize ? .leading : .trailing, spacing: 1) {
+                    switch row.state {
+                    case .measured(let s):
+                        Afterglow(value: s.loss >= 1 ? "no answer" : s.rttMs.map { "\(ms($0)) ms" } ?? "—", alignment: .trailing) {
+                            Text($0).foregroundStyle(palette.text)
+                        }
+                        Afterglow(value: s.loss, alignment: .trailing) {
+                            Text("\(percent($0)) loss").font(.caption).foregroundStyle($0 > 0 ? palette.loss : palette.textWeak)
+                        }
+                    // Between a Pause and the next result, one that has answered has no stats.
+                    case .waiting where !dashboard.path.satisfied: Text("paused").foregroundStyle(palette.textWeak)
+                    case .waiting where line != nil: Text("—").foregroundStyle(palette.textWeak)
+                    case .waiting: Text("no answer yet").foregroundStyle(palette.textWeak)
+                    case .notSent(.denied): Text("Local Network is off").foregroundStyle(palette.severity(.warn))
+                    case .notSent(.unresolved): Text("no address").foregroundStyle(palette.textWeak)
+                    case .notSent(.unreachable):
+                        Text(dashboard.missingAdapter(row.item.probe).map { "\($0) is off" } ?? "no route").foregroundStyle(palette.textWeak)
+                    }
+                }
+                .font(.subheadline)
+                .monospacedDigit()
+                .oneLine().glowingToFit()
+                .frame(minWidth: 78 * Platform.textScale, alignment: size.isAccessibilitySize ? .leading : .trailing)
             }
-            .font(.subheadline)
-            .monospacedDigit()
-            .lineLimit(1).glowingToFit()
-            .frame(minWidth: 78 * Platform.textScale, alignment: .trailing)
         }
         .frame(minHeight: 36)
         .accessibilityElement(children: .combine)
@@ -391,7 +408,7 @@ struct AddressCard: View {
 
     var body: some View {
         Card(title: "Public Address", accent: palette.color("color.section.upload")) {
-            Text(dashboard.connectionKind).font(.caption).foregroundStyle(palette.textWeak).lineLimit(1).truncationMode(.middle).glowingToFit()
+            Text(dashboard.connectionKind).font(.caption).foregroundStyle(palette.textWeak).oneLine().truncationMode(.middle).glowingToFit()
         } content: {
             VStack(alignment: .leading, spacing: 10) {
                 if let provider = dashboard.provider {

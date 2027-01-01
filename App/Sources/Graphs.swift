@@ -464,6 +464,7 @@ struct HopTraceCard: View {
     @State private var motion = HopMotion()
     @Environment(\.hopReadingPreview) private var preview
     @Environment(\.palette) private var palette
+    @Environment(\.dynamicTypeSize) private var size
 
     var body: some View {
         // Runs of silent hops fold into one line (spec rules/hop-trace.md, "Silent hops").
@@ -472,41 +473,47 @@ struct HopTraceCard: View {
         let window = SpecResources.defaults.hopTrace.hopWindow
         let shown = reading ?? preview.map { HopReading(ttl: 0, age: $0) }
         Card(title: "Hop Trace", accent: palette.color("color.section.network")) {
-            Text(title).font(.caption).foregroundStyle(palette.textWeak).lineLimit(1).truncationMode(.middle).glowingToFit()
+            Text(title).font(.caption).foregroundStyle(palette.textWeak).oneLine().truncationMode(.middle).glowingToFit()
         } content: {
             if let missing {
                 Text("\(missing) isn't connected.").font(.footnote).foregroundStyle(palette.textWeak)
             } else {
-                Grid(alignment: .trailing, horizontalSpacing: 10, verticalSpacing: 8) {
-                    GridRow {
-                        Text("#")
-                        Text("Host").gridColumnAlignment(.leading)
-                        Text("Loss"); Text("Avg"); Text("Best"); Text("Wrst")
-                    }
-                    .font(.caption2.weight(.semibold))
-                    .foregroundStyle(palette.textWeak)
-                    .accessibilityHidden(true)
-                    ForEach(lines, id: \.ttl) { line in
-                        switch line {
-                        case .hop(let row):
+                Group {
+                    if size.isAccessibilitySize {
+                        list(lines, top: top, window: window, shown: shown)
+                    } else {
+                        Grid(alignment: .trailing, horizontalSpacing: 10, verticalSpacing: 8) {
                             GridRow {
-                                Text("\(row.ttl)").foregroundStyle(palette.textWeak).accessibilityHidden(true)
-                                host(row, top: top, window: window, shown: shown)
-                                Group {
-                                    Text(row.addr == nil ? "" : percent(row.loss))
-                                        .foregroundStyle(row.loss > 0 ? palette.loss : palette.textWeak)
-                                    Text(ms(row.avgMs)); Text(ms(row.bestMs)); Text(ms(row.worstMs))
-                                }
-                                // Read with the host: alone, each is a number without its column's name.
-                                .accessibilityHidden(true)
+                                Text("#")
+                                Text("Host").gridColumnAlignment(.leading)
+                                Text("Loss"); Text("Avg"); Text("Best"); Text("Wrst")
                             }
-                            .foregroundStyle(palette.text)
-                        case .silent(let ttls):
-                            GridRow {
-                                Text("hops \(ttls.lowerBound)–\(ttls.upperBound) · no reply")
-                                    .foregroundStyle(palette.textWeak)
-                                    .gridCellColumns(6)
-                                    .gridCellAnchor(.leading)
+                            .font(.caption2.weight(.semibold))
+                            .foregroundStyle(palette.textWeak)
+                            .accessibilityHidden(true)
+                            ForEach(lines, id: \.ttl) { line in
+                                switch line {
+                                case .hop(let row):
+                                    GridRow {
+                                        Text("\(row.ttl)").foregroundStyle(palette.textWeak).accessibilityHidden(true)
+                                        host(row, top: top, window: window, shown: shown)
+                                        Group {
+                                            Text(row.addr == nil ? "" : percent(row.loss))
+                                                .foregroundStyle(row.loss > 0 ? palette.loss : palette.textWeak)
+                                            Text(ms(row.avgMs)); Text(ms(row.bestMs)); Text(ms(row.worstMs))
+                                        }
+                                        // Read with the host: alone, each is a number without its column's name.
+                                        .accessibilityHidden(true)
+                                    }
+                                    .foregroundStyle(palette.text)
+                                case .silent(let ttls):
+                                    GridRow {
+                                        Text("hops \(ttls.lowerBound)–\(ttls.upperBound) · no reply")
+                                            .foregroundStyle(palette.textWeak)
+                                            .gridCellColumns(6)
+                                            .gridCellAnchor(.leading)
+                                    }
+                                }
                             }
                         }
                     }
@@ -524,15 +531,37 @@ struct HopTraceCard: View {
         }
     }
 
+    /// At the accessibility text sizes, where six columns leave none of them room.
+    private func list(_ lines: [HopTrace.Line], top: Double, window: Int, shown: HopReading?) -> some View {
+        VStack(alignment: .leading, spacing: 14) {
+            ForEach(lines, id: \.ttl) { line in
+                switch line {
+                case .hop(let row):
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Hop \(row.ttl)").foregroundStyle(palette.textWeak).accessibilityHidden(true)
+                        host(row, top: top, window: window, shown: shown)
+                        if row.addr != nil {
+                            Text("\(percent(row.loss)) loss").foregroundStyle(row.loss > 0 ? palette.loss : palette.textWeak).accessibilityHidden(true)
+                            Text("\(ms(row.avgMs)) avg, \(ms(row.bestMs)) best, \(ms(row.worstMs)) worst").foregroundStyle(palette.text).accessibilityHidden(true)
+                        }
+                    }
+                case .silent(let ttls):
+                    Text("hops \(ttls.lowerBound)–\(ttls.upperBound) · no reply").foregroundStyle(palette.textWeak)
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
     /// Like mtr: the name when reverse DNS has one, the address beneath it, and its latency graph.
     private func host(_ row: HopRow, top: Double, window: Int, shown: HopReading?) -> some View {
         let name = row.addr.flatMap { names[$0] }
         return VStack(alignment: .leading, spacing: 2) {
             Text(name ?? row.addr ?? "no reply")
                 .foregroundStyle(row.addr == nil ? palette.textWeak : palette.text)
-                .lineLimit(1).truncationMode(.middle).glowingToFit()
+                .oneLine().truncationMode(.middle).glowingToFit()
             if name != nil, let addr = row.addr {
-                Text(addr).font(.caption2).foregroundStyle(palette.textWeak).lineLimit(1).truncationMode(.middle).glowingToFit()
+                Text(addr).font(.caption2).foregroundStyle(palette.textWeak).oneLine().truncationMode(.middle).glowingToFit()
             }
             if row.addr != nil {
                 HopLatencyGraph(

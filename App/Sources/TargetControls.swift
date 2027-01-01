@@ -37,7 +37,7 @@ struct TargetField: View {
     @Environment(\.palette) private var palette
 
     var body: some View {
-        HStack(spacing: 4) {
+        Beside(spacing: 4) {
             // The field is never on the tube: even switched off, the effect draws a "no entry" sign over it.
             if search == nil {
                 boxed(shown, edge: palette.cardEdge, width: 1).onTube()
@@ -69,9 +69,9 @@ struct TargetField: View {
                 if target.isPreset { PresetIcon(target: target) }
                 Text(target.isPreset ? target.name : target.text)
                     .font(.system(.title3, design: palette.design, weight: .semibold)).foregroundStyle(palette.text)
-                    .lineLimit(1).truncationMode(.middle).glowingToFit()
+                    .oneLine().truncationMode(.middle).glowingToFit()
                 Spacer(minLength: 8)
-                Image(systemName: "chevron.down").font(.body.weight(.semibold)).foregroundStyle(palette.textWeak)
+                Image(systemName: "chevron.down").font(.body.weight(.semibold)).symbolSize().foregroundStyle(palette.textWeak)
             }
             .padding(.horizontal, 16)
             .frame(minHeight: 52)
@@ -84,7 +84,7 @@ struct TargetField: View {
 
     private var field: some View {
         HStack(spacing: 8) {
-            Image(systemName: "magnifyingglass").foregroundStyle(palette.textWeak)
+            Image(systemName: "magnifyingglass").symbolSize().foregroundStyle(palette.textWeak)
             TextField("Host, address or link", text: Binding(get: { search?.text ?? "" }, set: { new in
                 // Also set as the field leaves, when there is no search to change.
                 guard search != nil, search?.text != new else { return }
@@ -102,7 +102,7 @@ struct TargetField: View {
             .accessibilityLabel("Target")
             if search?.text.isEmpty == false {
                 Button { search?.text = ""; focused = true } label: {
-                    Image(systemName: "xmark.circle.fill").foregroundStyle(palette.textWeak)
+                    Image(systemName: "xmark.circle.fill").symbolSize().foregroundStyle(palette.textWeak)
                         .frame(width: 44, height: 44).contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -140,7 +140,7 @@ private struct PresetIcon: View {
     @Environment(\.palette) private var palette
 
     var body: some View {
-        Image(systemName: symbol).font(.body.weight(.semibold)).foregroundStyle(palette.color("color.section.network")).frame(width: 26)
+        Image(systemName: symbol).font(.body.weight(.semibold)).foregroundStyle(palette.color("color.section.network")).symbolSize().frame(width: 26)
             .accessibilityHidden(true)
     }
 
@@ -165,7 +165,7 @@ struct TargetPicker: View {
         let recent = recents.matching(search.filter)
         VStack(alignment: .leading, spacing: 14) {
             if !search.filter.isEmpty { typed }
-            HStack(spacing: 8) { ForEach(PingTarget.presets, id: \.self, content: tile) }
+            Beside(spacing: 8) { ForEach(PingTarget.presets, id: \.self, content: tile) }
             if !recent.isEmpty {
                 VStack(alignment: .leading, spacing: 0) {
                     Text("Recent").font(.footnote.weight(.semibold)).foregroundStyle(palette.textWeak)
@@ -187,8 +187,8 @@ struct TargetPicker: View {
         if let read = PingTarget(search.text) {
             Button { use(read) } label: {
                 HStack(spacing: 10) {
-                    Image(systemName: "arrow.right.circle.fill").foregroundStyle(palette.color("color.section.network"))
-                    Text("Check \(read.isPreset ? read.name : read.text)").foregroundStyle(palette.text).lineLimit(1).truncationMode(.middle).glowingToFit()
+                    Image(systemName: "arrow.right.circle.fill").symbolSize().foregroundStyle(palette.color("color.section.network"))
+                    Text("Check \(read.isPreset ? read.name : read.text)").foregroundStyle(palette.text).oneLine().truncationMode(.middle).glowingToFit()
                     Spacer(minLength: 0)
                 }
                 .frame(minHeight: 44)
@@ -221,8 +221,8 @@ struct TargetPicker: View {
         HStack(spacing: 10) {
             Button { use(target) } label: {
                 HStack(spacing: 10) {
-                    Image(systemName: "clock").font(.footnote).foregroundStyle(palette.textWeak)
-                    Text(target.text).foregroundStyle(palette.text).lineLimit(1).truncationMode(.middle).glowingToFit()
+                    Image(systemName: "clock").font(.footnote).symbolSize().foregroundStyle(palette.textWeak)
+                    Text(target.text).foregroundStyle(palette.text).oneLine().truncationMode(.middle).glowingToFit()
                     Spacer(minLength: 0)
                 }
                 .frame(minHeight: 46)
@@ -230,7 +230,7 @@ struct TargetPicker: View {
             }
             .buttonStyle(.plain)
             Button { withAnimation(.smooth) { forget(target) } } label: {
-                Image(systemName: "xmark").font(.footnote.weight(.semibold)).foregroundStyle(palette.textWeak)
+                Image(systemName: "xmark").font(.footnote.weight(.semibold)).symbolSize().foregroundStyle(palette.textWeak)
                     .frame(width: 44, height: 46).contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -257,10 +257,12 @@ struct AdvancedPanel: View {
         VStack(alignment: .leading, spacing: 4) {
             Button { withAnimation(.smooth) { open.toggle() } } label: {
                 HStack(spacing: 8) {
-                    Text("Advanced").foregroundStyle(palette.color("color.section.network"))
-                    Spacer(minLength: 8)
-                    if !open { Text(summary).font(.footnote).foregroundStyle(palette.textWeak).lineLimit(1).minimumScaleFactor(0.8).glowingToFit() }
-                    Image(systemName: "chevron.down").font(.footnote.weight(.bold))
+                    Beside(spacing: 8) {
+                        Text("Advanced").foregroundStyle(palette.color("color.section.network"))
+                        Spacer(minLength: 8)
+                        if !open { Text(summary).font(.footnote).foregroundStyle(palette.textWeak).oneLine().minimumScaleFactor(0.8).glowingToFit() }
+                    }
+                    Image(systemName: "chevron.down").font(.footnote.weight(.bold)).symbolSize()
                         .foregroundStyle(palette.color("color.section.network"))
                         .rotationEffect(.degrees(open ? 180 : 0))
                 }
@@ -308,7 +310,7 @@ struct AdvancedPanel: View {
                     .submitLabel(.done)
                     .multilineTextAlignment(.trailing)
                     .focused($typingPort)
-                    .frame(width: 90)
+                    .frame(minWidth: 90, maxWidth: 160)
             }
             .frame(minHeight: 32)
         }

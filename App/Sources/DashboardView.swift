@@ -124,7 +124,7 @@ struct DashboardView: View {
     private var settingsButton: some View {
         Button { showingSettings = true } label: {
             Image(systemName: "gearshape.fill")
-                .font(.title3)
+                .font(.title3).symbolSize()
                 .foregroundStyle(palette.text)
                 .frame(width: 52, height: 52)
                 .background(Circle().fill(palette.card).shadow(color: .black.opacity(0.35), radius: 8, y: 3))
@@ -236,18 +236,21 @@ struct Card<Trailing: View, Content: View>: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 8) {
-                Capsule().fill(accent).frame(width: 3, height: 14)
-                Text(title)
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(palette.text)
-                    .lineLimit(1)
-                    .truncationMode(.middle).glowingToFit()
+            Beside(spacing: 8) {
+                HStack(spacing: 8) {
+                    Capsule().fill(accent).frame(width: 3, height: 14)
+                    Text(title)
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(palette.text)
+                        .oneLine()
+                        .truncationMode(.middle).glowingToFit()
+                }
                 Spacer(minLength: 8)
                 trailing
             }
             content
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
         .padding(14)
         .background(RoundedRectangle(cornerRadius: palette.cardRadius, style: .continuous).fill(palette.card))
         .overlay {
@@ -303,7 +306,7 @@ struct CopyableAddress: View {
     let color: Color
 
     var body: some View {
-        let text = Text(prefix + address).lineLimit(1).minimumScaleFactor(0.7).glowingToFit()
+        let text = Text(prefix + address).oneLine().minimumScaleFactor(0.7).glowingToFit()
         #if os(tvOS)
         // No pasteboard on tvOS.
         text.font(font).foregroundStyle(color)

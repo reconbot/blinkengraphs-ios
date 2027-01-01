@@ -84,7 +84,7 @@ struct JumpButton: View {
     var body: some View {
         if let jump, let target = PingTarget.hostname(host), target.host != jump.from.host {
             Button { jump.go(target) } label: {
-                Image(systemName: "arrow.right.circle.fill").font(.body).foregroundStyle(palette.color("color.section.network"))
+                Image(systemName: "arrow.right.circle.fill").font(.body).symbolSize().foregroundStyle(palette.color("color.section.network"))
                     .frame(width: 44, height: 44).contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -110,8 +110,8 @@ struct AboveButton: View {
                 let domain = above?.domain ?? ""
                 Button { PingTarget.hostname(domain).map { jump?.go($0) } } label: {
                     HStack(spacing: 8) {
-                        Image(systemName: "arrow.up.circle.fill").foregroundStyle(palette.color("color.section.network")).accessibilityHidden(true)
-                        Text("Check \(domain.printable(300))").foregroundStyle(palette.text).lineLimit(1).truncationMode(.middle).glowingToFit()
+                        Image(systemName: "arrow.up.circle.fill").foregroundStyle(palette.color("color.section.network")).symbolSize().accessibilityHidden(true)
+                        Text("Check \(domain.printable(300))").foregroundStyle(palette.text).oneLine().truncationMode(.middle).glowingToFit()
                         Spacer(minLength: 0)
                     }
                     .font(.subheadline.weight(.medium))
@@ -143,17 +143,19 @@ struct CheckRow: View {
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 10) {
-            Image(systemName: level.symbol).foregroundStyle(level.color(palette)).font(.subheadline).frame(width: 20)
+            Image(systemName: level.symbol).foregroundStyle(level.color(palette)).font(.subheadline).symbolSize().frame(width: 20)
                 .accessibilityLabel(level.spoken)
             let words = VStack(alignment: .leading, spacing: 2) {
                 Text(name.printable(300)).font(.subheadline.weight(.medium)).foregroundStyle(palette.text)
                 Text(detail.printable(1500)).font(.caption).foregroundStyle(palette.textWeak)
             }
             .fixedSize(horizontal: false, vertical: true)
-            if let copies { Copies(text: copies.printable(1500)) { words }.font(.subheadline).foregroundStyle(palette.text) } else { words }
-            Spacer(minLength: 0)
-            Text(value).font(.subheadline).monospacedDigit().foregroundStyle(palette.text).lineLimit(1).fixedSize()
-            if copies == name { JumpButton(host: name) }
+            Beside(alignment: .firstTextBaseline, spacing: 10) {
+                if let copies { Copies(text: copies.printable(1500)) { words }.font(.subheadline).foregroundStyle(palette.text) } else { words }
+                Spacer(minLength: 0)
+                Text(value).font(.subheadline).monospacedDigit().foregroundStyle(palette.text).lineLimit(1).fixedSize()
+                if copies == name { JumpButton(host: name) }
+            }
         }
         .accessibilityElement(children: .combine)
     }
@@ -189,8 +191,8 @@ struct FactRow: View {
     @Environment(\.palette) private var palette
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 10) {
-            Text(name).font(.subheadline).foregroundStyle(palette.textWeak).frame(width: 92, alignment: .leading)
+        Beside(alignment: .firstTextBaseline, spacing: 10) {
+            Text(name).font(.subheadline).foregroundStyle(palette.textWeak).column(92)
             VStack(alignment: .leading, spacing: 3) {
                 ForEach(Array(values.prefix(mostRows).enumerated()), id: \.offset) { _, v in
                     let shown = v.printable(1500), text = Text(shown)
@@ -305,7 +307,7 @@ struct ForwardCard: View {
     }
 
     private func row(_ address: String, names: [String: String], choices: Int) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 8) {
+        Beside(alignment: .firstTextBaseline, spacing: 8) {
             VStack(alignment: .leading, spacing: 1) {
                 CopyableAddress(address: address, font: .subheadline.weight(.medium).monospacedDigit(), color: palette.text)
                 if let name = names[address], !name.isEmpty {
@@ -317,7 +319,7 @@ struct ForwardCard: View {
                     Text(names[address] == nil ? "…" : "No reverse name").font(.caption).foregroundStyle(palette.textWeak)
                 }
             }
-            .lineLimit(1).truncationMode(.middle)
+            .oneLine().truncationMode(.middle)
             Spacer(minLength: 0)
             // With one address there is nothing to tell apart.
             if choices > 1, measured.contains(address) {
@@ -536,8 +538,8 @@ private struct EvidenceRow: View {
     @Environment(\.palette) private var palette
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 10) {
-            Text(name).font(.subheadline).foregroundStyle(palette.textWeak).frame(width: 92, alignment: .leading)
+        Beside(alignment: .firstTextBaseline, spacing: 10) {
+            Text(name).font(.subheadline).foregroundStyle(palette.textWeak).column(92)
             VStack(alignment: .leading, spacing: 2) {
                 line(value ?? "Looking up…", copies: copies && value != nil)
                     .font(.subheadline.weight(value == nil ? .regular : .medium))
@@ -573,7 +575,7 @@ private struct BuiltWithCard: View {
     var body: some View {
         Card(title: "Built with", accent: palette.color("color.section.upload")) {
             if case .read(_, let last)? = reading, last != host {
-                Text(last).font(.caption).foregroundStyle(palette.textWeak).lineLimit(1).truncationMode(.middle).glowingToFit()
+                Text(last).font(.caption).foregroundStyle(palette.textWeak).oneLine().truncationMode(.middle).glowingToFit()
                 JumpButton(host: last)
             }
         } content: {
@@ -988,7 +990,7 @@ private struct HostnamesCard: View {
         return Button { self.only = kind } label: {
             Text(title).font(.footnote.weight(.medium)).monospacedDigit().lineLimit(1)
                 .foregroundStyle(chosen ? palette.card : palette.text)
-                .padding(.horizontal, 11).frame(height: 32)
+                .padding(.horizontal, 11).frame(minHeight: 32)
                 .background(Capsule().fill(chosen ? palette.text : .clear))
                 .overlay { Capsule().strokeBorder(chosen ? palette.text : palette.cardEdge) }
                 // Room for a finger without a taller button.
@@ -1003,7 +1005,7 @@ private struct HostnamesCard: View {
         let shown = name.name.printable(300), (symbol, tint, state, why) = look(name)
         return HStack(alignment: .firstTextBaseline, spacing: 10) {
             // The words beside it say the same.
-            Image(systemName: symbol).foregroundStyle(tint).font(.subheadline).frame(width: 20).accessibilityHidden(true)
+            Image(systemName: symbol).foregroundStyle(tint).font(.subheadline).symbolSize().frame(width: 20).accessibilityHidden(true)
             Copies(text: shown) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(shown).font(.subheadline.weight(.medium)).foregroundStyle(palette.text)
