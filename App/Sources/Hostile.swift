@@ -1,3 +1,4 @@
+#if DEBUG
 import BlinkengraphsCore
 import Foundation
 import Lookups
@@ -38,3 +39,4 @@ enum Hostile {
 
     static func json(_ object: [String: Any]) -> Data { (try? JSONSerialization.data(withJSONObject: object)) ?? Data() }
 }
+#endif

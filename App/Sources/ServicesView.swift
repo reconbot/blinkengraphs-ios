@@ -60,6 +60,7 @@ final class ServiceStore {
         await task?.value
     }
 
+    #if DEBUG
     /// Screenshots only: made-up replies, read by the same rules.
     func preview(_ target: PingTarget, hostile: Bool) {
         self.target = target
@@ -78,6 +79,7 @@ final class ServiceStore {
         }
         sweep = made
     }
+    #endif
 }
 
 struct ServicesView: View {

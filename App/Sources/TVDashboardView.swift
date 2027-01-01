@@ -273,7 +273,9 @@ private struct FocusOutline: ViewModifier {
     }
 }
 
+#if DEBUG
 #Preview("ISP loss") { DashboardView(dashboard: Demo.ispLoss.dashboard()) }
 #Preview("Wi-Fi loss") { DashboardView(dashboard: Demo.wifiLoss.dashboard()) }
 #Preview("Details") { DashboardView(dashboard: Demo.ispLoss.dashboard(), scrolled: 0.6) }
+#endif
 #endif

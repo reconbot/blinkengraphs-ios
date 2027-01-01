@@ -97,6 +97,7 @@ jobs:
           # UTC date.hour.minute: always rises, whichever workflow ran it.
           build="$(date -u +%y%m%d.%-H.%-M)"
           echo "build=$build" >> "$GITHUB_OUTPUT"
+          xcodebuild -version
           xcodebuild archive -quiet -project Blinkengraphs.xcodeproj -scheme Blinkengraphs \
             -configuration Release -destination "generic/platform=$PLATFORM" \
             -archivePath "$RUNNER_TEMP/Blinkengraphs.xcarchive" \

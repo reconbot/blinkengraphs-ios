@@ -8,10 +8,14 @@ struct BlinkengraphsApp: App {
     @Environment(\.scenePhase) private var phase
     @AppStorage(Appearance.storageKey) private var appearance = SpecResources.defaults.appearance
     @AppStorage(KeepAwake.key) private var keepAwake = KeepAwake.defaultOn
+    #if DEBUG
     /// `-demo <name>` shows a fixed scenario instead of measuring (screenshots, previews).
     private let demo = Demo.fromLaunchArguments?.dashboard()
     /// `-capture YES`: render every CI screenshot in this one launch (ScreenshotRun).
     @State private var shots = ScreenshotRun.requested ? ScreenshotRun() : nil
+    #else
+    private let demo: Dashboard? = nil
+    #endif
 
     init() {
         CrashReports.shared.start()
@@ -23,6 +27,7 @@ struct BlinkengraphsApp: App {
     var body: some Scene {
         WindowGroup {
             Themed {
+                #if DEBUG
                 if let shots {
                     // The run lives on the container: the view inside is replaced for every shot.
                     ZStack {
@@ -33,12 +38,15 @@ struct BlinkengraphsApp: App {
                 } else {
                     dashboard
                 }
+                #else
+                dashboard
+                #endif
             }
         }
         // Foreground-only diagnosis: iOS suspends us in the background anyway. Inactive (a
         // screenshot, Control Center, a notification) keeps measuring.
         .onChange(of: phase) { _, phase in
-            guard demo == nil, shots == nil else { return }
+            guard demo == nil, !ScreenshotRun.requested else { return }
             #if os(iOS)
             LastRun.shared.isActive(phase == .active)
             #endif
@@ -59,7 +67,9 @@ struct BlinkengraphsApp: App {
                 .onAppear { UIApplication.shared.isIdleTimerDisabled = keepAwake }
                 .onChange(of: keepAwake) { _, on in UIApplication.shared.isIdleTimerDisabled = on }
                 #endif
+                #if DEBUG
                 .task { if demo != nil { await Demo.signalReady() } }
+                #endif
     }
 
     /// Set on the window, not with `preferredColorScheme`: that one didn't reach an open sheet,

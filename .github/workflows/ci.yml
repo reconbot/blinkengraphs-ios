@@ -37,6 +37,7 @@ jobs:
         env:
           HOMEBREW_NO_AUTO_UPDATE: "1"
       - run: xcodegen generate
+      - run: xcodebuild -version
       - name: Build for the simulator, unsigned
         run: >
           xcodebuild build

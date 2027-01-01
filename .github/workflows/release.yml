@@ -55,6 +55,7 @@ jobs:
           submodules: true
       - run: brew install xcodegen
       - run: xcodegen generate
+      - run: xcodebuild -version
       # Unsigned: AltStore, Sideloadly and the like sign it with the installer's Apple ID.
       - name: Build an unsigned device IPA
         run: |

@@ -100,8 +100,10 @@ final class SpeedTest {
         return answer?.with(speed, device: Platform.deviceName, connection: d.connection)
     }
 
+    #if DEBUG
     /// Screenshots only.
     func preview(_ speed: Speed?) { state = speed.map(State.done) ?? .idle }
+    #endif
 }
 
 /// Moves data one way with Cloudflare's speed test, one request after another on a few at once, and

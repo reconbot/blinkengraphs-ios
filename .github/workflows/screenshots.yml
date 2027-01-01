@@ -42,6 +42,7 @@ jobs:
         env:
           HOMEBREW_NO_AUTO_UPDATE: "1"
       - run: xcodegen generate
+      - run: xcodebuild -version
       # A generic destination builds for Intel too; ARCHS stops that.
       - name: Build for the iPhone simulator
         run: |
