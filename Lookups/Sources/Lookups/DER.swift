@@ -67,6 +67,24 @@ struct DER {
         static let bits: UInt8 = 0x03, octets: UInt8 = 0x04, oid: UInt8 = 0x06, ascii: UInt8 = 0x16, sequence: UInt8 = 0x30
     }
 
+    /// Of a certificate (RFC 5280 section 4.1): serial, algorithm, issuer, validity, subject, key, then what is optional.
+    var certificateFields: [DER]? {
+        let parts = children
+        guard parts.count == 3 else { return nil }
+        let fields = parts[0].children, known = fields.first?.tag == 0xA0 ? Array(fields.dropFirst()) : fields
+        return known.count >= 6 ? known : nil
+    }
+
+    static func certificateExtension(_ oid: String, in fields: [DER]) -> DER? {
+        let wanted = Self.oid(oid), extensions = fields.dropFirst(6).first { $0.tag == 0xA3 }?.children.first?.children ?? []
+        return extensions.map(\.children).first { $0.first?.content.elementsEqual(wanted) == true }?.last.flatMap { DER($0.content) }
+    }
+
+    /// The host names a certificate is for (section 4.2.1.6).
+    static func hostNames(in fields: [DER]) -> [String] {
+        certificateExtension("2.5.29.17", in: fields)?.children.filter { $0.tag == 0x82 }.map { hostName($0.text) } ?? []
+    }
+
     /// `1.3.6.1` as it is encoded.
     static func oid(_ dotted: String) -> [UInt8] {
         let arcs = dotted.split(separator: ".").compactMap { UInt64($0) }

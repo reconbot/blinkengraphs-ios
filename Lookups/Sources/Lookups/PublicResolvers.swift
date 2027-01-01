@@ -95,7 +95,7 @@ public struct Spread: Equatable, Sendable {
     /// a /48, about the smallest the internet routes.
     static func isPool(_ d: Difference) -> Bool {
         guard d.type == .a || d.type == .aaaa, d.resolver.count > 1, d.servers.count > 1 else { return false }
-        func networks(_ addresses: [String]) -> Set<[UInt8]?> { Set(addresses.map { addressBytes($0).map { Array($0.prefix($0.count == 4 ? 3 : 6)) } }) }
+        func networks(_ addresses: [String]) -> Set<[UInt8]?> { Set(addresses.map(addressNetwork)) }
         let theirs = networks(d.resolver)
         return !theirs.contains(nil) && theirs == networks(d.servers)
     }

@@ -14,12 +14,18 @@ public struct Certificate: Equatable, Sendable {
     public let subject: String
     /// Who signed it; nil when the server sent no more than its own certificate.
     public let issuer: String?
+    /// The host names it is for, as whoever made it wrote them.
+    public let names: [String]
     public let starts: Date
     public let expires: Date
     public let fault: Fault?
 
+    /// Read from a certificate's encoding, since iOS has no public API for them.
+    public static func names(_ der: Data) -> [String] { DER(der)?.certificateFields.map(DER.hostNames) ?? [] }
+
     /// `trusted`: the chain holds; `named`: it holds for this host too.
-    public init(subject: String, issuer: String?, starts: Date, expires: Date, trusted: Bool, named: Bool, now: Date) {
+    public init(subject: String, issuer: String?, names: [String] = [], starts: Date, expires: Date, trusted: Bool, named: Bool, now: Date) {
+        self.names = names
         self.subject = subject.tidy; self.issuer = issuer?.tidy; self.starts = starts; self.expires = expires
         fault = now > expires ? .expired : now < starts ? .notYetValid : !trusted ? .untrusted : !named ? .wrongName : nil
     }

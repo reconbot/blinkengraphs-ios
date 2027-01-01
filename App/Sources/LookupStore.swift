@@ -55,6 +55,14 @@ final class LookupStore {
         var backers = Backers()
         /// Hostnames that public certificates name; nil while asking.
         var names: Read<CertificateNames>?
+        /// The services it publishes.
+        var services: ServiceRecord.Reading?
+        /// Every name found at or under it; nil until each source has been read, so no row moves.
+        var hostnames: [Hostname]?
+        /// How many of them are shown, and so checked.
+        var shown = Liveness.atATime
+        /// Of those shown, by name; absent while asking.
+        var states: [String: Liveness] = [:]
         /// What its front page says it was made with.
         var page: PageReading?
 
@@ -124,6 +132,8 @@ final class LookupStore {
     private(set) var email: Email?
     private(set) var place: Place?
     private(set) var mail: Mail?
+    /// The names being asked about. Another target, or more names, ends it.
+    @ObservationIgnored private var checking: Task<Void, Never>?
     @ObservationIgnored private var hosts: (address: String?, domain: String?, email: String?, place: String?, mail: String?)
 
     /// The name to look up; nil for an address or a host on the person's own network.
@@ -254,6 +264,7 @@ final class LookupStore {
         let key = "\(host):\(port)"
         guard again || hosts.domain != key else { return }
         hosts.domain = key
+        checking?.cancel()
         domain = nil
         let ask = LookupSockets.ask
         let zone = await Zone.find(host, ask: ask)
@@ -343,7 +354,65 @@ final class LookupStore {
             let host = await MailHost(servers: s.map(\.host), zone: domain, spf: texts.texts.first { $0.lowercased().hasPrefix("v=spf1 ") }, autodiscover: leads)
             set { $0.backers.route = settled; $0.backers.mail = host }
         }
-        for t in [registration, servers, records, texts, certificate, own, dnssec, names, web, page, mail] { await t.value }
+        let services = Task {
+            let s = await ServiceRecord.read(name, nonsense: Self.nonsense(), ask: ask)
+            set { $0.services = s }
+        }
+        let hostnames = Task {
+            async let mail = ask(host, .mx)
+            async let servers = ask(name, .ns)
+            async let v4 = ask(host, .a)
+            async let v6 = ask(host, .aaaa)
+            let chain = await Forward(host, v4.records + v6.records).chain.dropFirst()
+            let mx = await mail.records, ns = await servers.records
+            for t in [names, certificate, records, services] { await t.value }
+            guard hosts.domain == key, let d = domain else { return }
+            func named(_ records: [Record]) -> [String] {
+                records.compactMap { r in
+                    switch r.value {
+                    case .host(let h) where r.type == .ns: h
+                    case .mail(_, let h): h
+                    default: nil
+                    }
+                }
+            }
+            let site: [String] = if case .found(let c, _)? = d.certificate { c.names } else { [] }
+            let all = Hostname.all(under: name, [
+                .siteCertificate: site, .certificate: d.names?.value?.names.map(\.name) ?? [],
+                .mailServer: named(mx + (d.records ?? []).flatMap(\.answer.records)), .nameServer: named(ns),
+                .alias: Array(chain), .service: d.services?.services.flatMap(\.servers).map(\.host) ?? [],
+            ])
+            set { $0.hostnames = all }
+            await checkHostnames(key, zone: name)
+        }
+        for t in [registration, servers, records, texts, certificate, own, dnssec, names, web, page, mail, services, hostnames] { await t.value }
+    }
+
+    /// Shows the next names, and asks public DNS about them.
+    func moreHostnames() async {
+        guard let key = hosts.domain, case .zone(let zone)? = domain?.zone else { return }
+        domain?.shown += Liveness.atATime
+        await LookupLog.$scope.withValue(.init("Domain", zone)) { await checkHostnames(key, zone: zone) }
+    }
+
+    private func checkHostnames(_ key: String, zone: String) async {
+        checking?.cancel()
+        let task = Task {
+            guard hosts.domain == key, let d = domain else { return }
+            let names = (d.hostnames ?? []).prefix(d.shown).filter { !$0.isPattern && d.states[$0.name] == nil }.map(\.name)
+            guard !names.isEmpty else { return }
+            let sent = LookupLog.send("\(names.count) hostnames under \(zone), asked of public resolvers")
+            await Liveness.read(names, zone: zone, nonsense: { (0..<Liveness.madeUp).map { _ in LookupStore.nonsense() } }, exchange: LookupSockets.quick) { name, state in
+                await self.found(name, state, key)
+            }
+            sent?.reply(hosts.domain == key ? names.map { "\($0): \(domain?.states[$0].map { "\($0)" } ?? "-")" }.joined(separator: "\n") : "Stopped")
+        }
+        checking = task
+        await task.value
+    }
+
+    private func found(_ name: String, _ state: Liveness, _ key: String) {
+        if hosts.domain == key { domain?.states[name] = state }
     }
 
     func loadEmail(_ host: String, again: Bool = false) async {
@@ -438,7 +507,7 @@ final class LookupStore {
         email = e
     }
 
-    private static func nonsense() -> String { String((0..<12).map { _ in "abcdefghijklmnopqrstuvwxyz".randomElement()! }) }
+    private nonisolated static func nonsense() -> String { String((0..<12).map { _ in "abcdefghijklmnopqrstuvwxyz".randomElement()! }) }
 
     /// `body` of every item at once, in the items' order.
     private nonisolated static func each<T: Sendable, R: Sendable>(_ items: [T], _ body: @escaping @Sendable (T) async -> R) async -> [R] {
@@ -482,7 +551,7 @@ final class LookupStore {
          "entities":[{"roles":["registrant"],"vcardArray":["vcard",[["fn",{},"text","Example Hosting, Inc."],["kind",{},"text","org"]]]}]}
         """#.utf8))!
         func certificate(_ subject: String) -> CertificateReading {
-            .found(Certificate(subject: subject, issuer: "Example CA R1", starts: now - 30 * 86400, expires: now + 60 * 86400,
+            .found(Certificate(subject: subject, issuer: "Example CA R1", names: ["shop.example.com", "www.example.com"], starts: now - 30 * 86400, expires: now + 60 * 86400,
                                trusted: true, named: true, now: now), ms: 38)
         }
         func record(_ type: RecordType, _ value: Record.Value) -> Record { Record(name: "example.com", type: type, ttl: 300, value: value) }
@@ -532,7 +601,24 @@ final class LookupStore {
         let today = Int(now.timeIntervalSince1970 / 86_400)
         domain?.names = .read(CertificateNames(names: [("example.com", -30, 90), ("*.example.com", -12, 90), ("mail.example.com", -200, 199), ("shop.example.com", -30, 90), ("staging.shop.example.com", -95, 90), ("vpn.example.com", -8, 6)].map { name, created, lasts in
             .init(name: name, organization: "Example Trust Services", issuer: "Example CA R1", created: today + created, expires: today + created + lasts)
-        } + [CertificateNames.Name(name: "wiki.example.com", organization: "", issuer: "", created: 0, expires: today - 40)], more: false))
+        } + [CertificateNames.Name(name: "wiki.example.com", organization: "", issuer: "", created: 0, expires: today - 40),
+             CertificateNames.Name(name: "old.apps.example.com", organization: "Example Trust Services", issuer: "Example CA R1", created: today - 60, expires: today + 30)], more: false))
+        let services: [(String, [(String, UInt16)])] = [
+            ("_sipfederationtls._tcp", [("sipfed.online.lync.com", 5061)]), ("_autodiscover._tcp", [("autodiscover.example.com", 443)]), ("_submission._tcp", []),
+            ("_imaps._tcp", [("imap1.example.com", 993), ("imap2.example.com", 993)]), ("_ldap._tcp.dc._msdcs", [("dc1.example.com", 389)]),
+        ]
+        domain?.services = .init(services: services.map { name, servers in
+            ServiceRecord(title: ServiceRecord.common.first { $0.name == name }?.title ?? name, name: name, servers: servers.map { .init(host: $0.0, port: $0.1) })
+        }, unanswered: 1)
+        let all = Hostname.all(under: "example.com", [
+            .siteCertificate: ["shop.example.com", "www.example.com"], .certificate: domain?.names?.value?.names.map(\.name) ?? [], .mailServer: ["mx1.example.com", "mx2.example.com"],
+            .service: domain?.services?.services.flatMap(\.servers).map(\.host) ?? [],
+        ])
+        domain?.hostnames = all
+        let others: [String: Liveness] = ["old.apps.example.com": .everyName(parent: "apps.example.com"), "staging.shop.example.com": .absent, "vpn.example.com": .absent,
+                                          "dc1.example.com": .absent, "wiki.example.com": .noAddress]
+        // One is still being asked about.
+        for h in all where !h.isPattern && h.name != "www.example.com" { domain?.states[h.name] = others[h.name] ?? .live }
         domain?.page = .read(BuiltWith(html: Data(#"""
         <meta name="generator" content="WordPress 7.1.5"><meta name="generator" content="WooCommerce 11.4.0">
         <script src="/wp-content/plugins/contact-form-7/includes/js/index.js"></script><script src="/wp-includes/js/jquery/jquery-3.7.1.min.js"></script>

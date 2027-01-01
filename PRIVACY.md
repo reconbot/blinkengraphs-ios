@@ -1,6 +1,6 @@
 # Privacy Policy
 
-Last updated: December 30, 2026
+Last updated: January 1, 2027
 
 This policy covers the blinkengraphs app for iPhone, iPad and Apple TV, made by reconbot (https://github.com/reconbot).
 
@@ -26,9 +26,9 @@ When you check a host of your own on iPhone and iPad, IANA (data.iana.org) is as
 
 When you open Domain or Email, the app looks up the domain of the host you typed:
 
-- Your DNS resolver gets lookups of the domain's records, and of the names its SPF record lists.
+- Your DNS resolver gets lookups of the domain's records, and of the names its SPF record lists. When you open Domain, it also gets lookups of about 30 common service names under the domain, such as _imaps._tcp, and a random one.
 - IANA (data.iana.org) is asked for the list of domain registries, and the domain's registry for its registration. If the registry leaves the domain's contacts to the company that sold the domain, that registrar is asked for them. The app shows the contacts they publish, which can be a person's, and does not save them. Where that registry offers no RDAP, the current standard for this, the app uses whois, the older one: IANA (whois.iana.org) is asked which server the registry has, by the ending of the domain only, such as .edu, and that server is asked about the domain. Whois is not encrypted, so the networks on the way can see the domain asked about.
-- Cloudflare (1.1.1.1) and Google (8.8.8.8) get lookups of the host and its domain, to compare with what the domain's own name servers say.
+- Cloudflare (1.1.1.1) and Google (8.8.8.8) get lookups of the host and its domain, to compare with what the domain's own name servers say. When you open Domain, they also get lookups of the hostnames found under the domain, 50 at a time, to tell which are still in public DNS, and of random names beside them, to tell whether the domain answers for every name.
 - The domain's own name servers get DNS queries, as do those of the mail services its SPF record names.
 - The domain's mail servers, and the server its people send mail through, get a connection that ends before any password or message. For a domain that uses Microsoft's or Google's mail, that server is Microsoft's or Google's.
 - The host's web server gets a connection that ends once it has shown its certificate, and a request for its front page's headers, to tell who hosts it. When you open Domain it also gets a request for the front page itself, to tell what the site was made with. If the site sends the app on to another address, that address gets the request too. The page's scripts don't run, and nothing else it refers to is loaded.

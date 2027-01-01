@@ -185,9 +185,10 @@ struct FactRow: View {
 /// How many rows of a list aren't drawn.
 private struct More: View {
     let count: Int
+    var most = mostRows
     @Environment(\.palette) private var palette
     var body: some View {
-        if count > mostRows { Text("and \(count - mostRows) more").font(.caption).foregroundStyle(palette.textWeak) }
+        if count > most { Text("and \(count - most) more").font(.caption).foregroundStyle(palette.textWeak) }
     }
 }
 
@@ -622,7 +623,8 @@ struct DomainView: View {
                         if host != zone { records(d.own, title: "Records of \(host)") }
                         records(d.records, title: host == zone ? "Records" : "Records of \(zone)")
                         TextsCard(answer: d.texts)
-                        NamesCard(reading: d.names, now: now)
+                        ServiceRecordsCard(reading: d.services)
+                        HostnamesCard(domain: d, now: now)
                     }
                 }
             }
@@ -878,20 +880,35 @@ private struct TextsCard: View {
     }
 }
 
-/// Hostnames under the domain that public certificates name (spec rules/certificate-names.md).
-private struct NamesCard: View {
-    let reading: LookupStore.Read<CertificateNames>?
+/// Every name found at or under the domain, and whether public DNS still has it (spec rules/hostnames.md).
+private struct HostnamesCard: View {
+    let domain: LookupStore.Domain
     let now: Date
-    private static let step = 50
-    @State private var most = NamesCard.step
+    @State private var only: Kind?
     @Environment(\.palette) private var palette
 
+    /// What a row says, and what the buttons at the top choose by.
+    private enum Kind: String, CaseIterable {
+        case live = "Live", noAddress = "No address", absent = "Not in DNS", unclear = "Can't tell"
+
+        init(_ state: Liveness) {
+            self = switch state {
+            case .live: .live
+            case .noAddress: .noAddress
+            case .absent: .absent
+            case .everyName, .unanswered: .unclear
+            }
+        }
+    }
+
     var body: some View {
-        let names = reading?.value?.names ?? [], cut = reading?.value?.more == true
-        Card(title: "Certificate names", accent: palette.color("color.section.network")) {
-            if !names.isEmpty {
-                Text(cut ? "first \(names.count)" : "\(names.count)").font(.caption).monospacedDigit().foregroundStyle(palette.textWeak)
-                Copies(text: names.map(\.name).joined(separator: "\n")) {
+        let all = domain.hostnames ?? [], cut = domain.names?.value?.more == true
+        let shown = Array(all.prefix(domain.shown)), asked = shown.count { !$0.isPattern }, known = domain.states.count
+        Card(title: "Hostnames", accent: palette.color("color.section.network")) {
+            if !all.isEmpty {
+                Text(known < asked ? "checked \(known) of \(asked)" : cut ? "first \(all.count)" : "\(all.count)")
+                    .font(.caption).monospacedDigit().foregroundStyle(palette.textWeak)
+                Copies(text: all.map(\.name).joined(separator: "\n")) {
                     Text("Copy all").padding(.leading, 6).padding(.vertical, 8)
                 }
                 .font(.caption.weight(.semibold)).foregroundStyle(palette.text)
@@ -899,50 +916,194 @@ private struct NamesCard: View {
             }
         } content: {
             VStack(alignment: .leading, spacing: 10) {
-                switch reading {
-                case nil: Waiting()
-                case .unanswered?: Waiting(text: "The certificate index didn't answer. Pull down to try again.")
-                case .read?:
-                    if names.isEmpty { Waiting(text: "None were found.") }
-                    ForEach(Array(names.prefix(most).enumerated()), id: \.offset) { i, name in
+                if domain.hostnames == nil {
+                    Waiting()
+                } else {
+                    let counts = Dictionary(grouping: shown.compactMap { domain.states[$0.name].map(Kind.init) }, by: \.self).mapValues(\.count)
+                    // A kind with no names left, after more were asked about, chooses nothing.
+                    let chosen = only.flatMap { counts[$0] == nil ? nil : $0 }
+                    if counts.count > 1 { choices(counts, chosen) }
+                    let rows = chosen == nil ? shown : shown.filter { domain.states[$0.name].map(Kind.init) == chosen }
+                    let drawn = Set(rows.map(\.name))
+                    let certificates = Dictionary((domain.names?.value?.names ?? []).filter { drawn.contains($0.name) }.map { ($0.name, $0) }, uniquingKeysWith: { a, _ in a })
+                    if all.isEmpty { Waiting(text: "None were found.") }
+                    ForEach(Array(rows.enumerated()), id: \.element.name) { i, name in
                         if i > 0 { Divider().overlay(palette.cardEdge) }
-                        row(name)
+                        row(name, certificates[name.name])
                     }
-                    if names.count > most {
-                        Button("Show \(min(Self.step, names.count - most)) more") { most += Self.step }
+                    if all.count > shown.count {
+                        Button("Show \(min(Liveness.atATime, all.count - shown.count)) more") { Task { await LookupStore.shared.moreHostnames() } }
                             .font(.subheadline.weight(.semibold)).buttonStyle(.plain).foregroundStyle(palette.text)
                     } else if cut {
-                        Text("There are more, which the app doesn't read.").font(.caption).foregroundStyle(palette.textWeak)
+                        note("There are more, which the app doesn't read.")
                     }
-                    Text("From public certificates. The list isn't complete, and a name here may not be in use.")
-                        .font(.caption).foregroundStyle(palette.textWeak).fixedSize(horizontal: false, vertical: true)
+                    if domain.names == .unanswered { note("The certificate index didn't answer, so names are missing. Pull down to try again.") }
+                    note("Live means that public DNS has an address for the name, not that a server answers. The list isn't complete.")
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
 
-    private func row(_ name: CertificateNames.Name) -> some View {
-        let shown = name.name.printable(300)
-        // The last day a certificate holds is counted whole.
-        let ended = Double(name.expires) + 1 < now.timeIntervalSince1970 / 86_400
-        let ends = day(Date(timeIntervalSince1970: Double(min(name.expires, 1_000_000)) * 86_400))
-        let state = name.seen != nil ? "seen" : ended ? "expired" : "expires"
-        let issuer = (name.organization.isEmpty ? name.issuer : name.organization).printable(100)
-        let words = Copies(text: shown) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(shown).font(.subheadline.weight(.medium)).foregroundStyle(palette.text)
-                Text([issuer, "\(state) \(ends)"].filter { !$0.isEmpty }.joined(separator: ", ")).font(.caption).foregroundStyle(palette.textWeak)
+    private func note(_ text: String) -> some View {
+        Text(text).font(.caption).foregroundStyle(palette.textWeak).fixedSize(horizontal: false, vertical: true)
+    }
+
+    private func choices(_ counts: [Kind: Int], _ only: Kind?) -> some View {
+        ScrollView(.horizontal) {
+            HStack(spacing: 6) {
+                choice("All", nil, only)
+                ForEach(Kind.allCases.filter { counts[$0] != nil }, id: \.self) { kind in choice("\(kind.rawValue) \(counts[kind] ?? 0)", kind, only) }
             }
-            .fixedSize(horizontal: false, vertical: true)
         }
-        .font(.subheadline).foregroundStyle(palette.text)
-        .accessibilityElement(children: .combine)
-        return HStack(spacing: 10) {
-            words
+        .scrollIndicators(.hidden)
+    }
+
+    private func choice(_ title: String, _ kind: Kind?, _ only: Kind?) -> some View {
+        let chosen = kind == only
+        return Button { self.only = kind } label: {
+            Text(title).font(.footnote.weight(.medium)).monospacedDigit().lineLimit(1)
+                .foregroundStyle(chosen ? palette.card : palette.text)
+                .padding(.horizontal, 11).frame(height: 32)
+                .background(Capsule().fill(chosen ? palette.text : .clear))
+                .overlay { Capsule().strokeBorder(chosen ? palette.text : palette.cardEdge) }
+                // Room for a finger without a taller button.
+                .frame(minHeight: 44).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .padding(.vertical, -6)
+        .accessibilityAddTraits(chosen ? .isSelected : [])
+    }
+
+    private func row(_ name: Hostname, _ certificate: CertificateNames.Name?) -> some View {
+        let shown = name.name.printable(300), (symbol, tint, state, why) = look(name)
+        return HStack(alignment: .firstTextBaseline, spacing: 10) {
+            Image(systemName: symbol).foregroundStyle(tint).font(.subheadline).frame(width: 20)
+            Copies(text: shown) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(shown).font(.subheadline.weight(.medium)).foregroundStyle(palette.text)
+                    Text("\(Text(state).foregroundStyle(palette.text)) · \(why ?? origin(name, certificate))").font(.caption).foregroundStyle(palette.textWeak)
+                }
+                .multilineTextAlignment(.leading)
+                .fixedSize(horizontal: false, vertical: true)
+            }
+            .font(.subheadline).foregroundStyle(palette.text)
+            .accessibilityElement(children: .combine)
             Spacer(minLength: 0)
             JumpButton(host: name.name)
         }
+    }
+
+    /// Its mark, its state in words, and what is said in place of where it was found.
+    private func look(_ name: Hostname) -> (symbol: String, tint: Color, state: String, why: String?) {
+        if name.isPattern { return ("asterisk", palette.textWeak, "Covers any name", nil) }
+        return switch domain.states[name.name] {
+        case nil: ("circle.dotted", palette.textWeak, "Checking…", nil)
+        case .live?: ("checkmark.circle.fill", palette.severity(.ok), "Live", nil)
+        case .noAddress?: ("minus.circle", palette.textWeak, "No address", nil)
+        case .absent?: ("minus.circle", palette.textWeak, "Not in public DNS", nil)
+        case .everyName(let parent)?: ("questionmark.circle", palette.textWeak, "Can't tell", "\(parent.printable(300)) answers for every name")
+        case .unanswered?: ("questionmark.circle", palette.textWeak, "Can't tell", "No answer")
+        }
+    }
+
+    /// Where it was found, and until when a certificate holds.
+    private func origin(_ name: Hostname, _ certificate: CertificateNames.Name?) -> String {
+        var parts = name.sources.filter { $0 != .certificate || !name.sources.contains(.siteCertificate) }.map { source in
+            switch source {
+            case .siteCertificate: "site's certificate"
+            case .certificate: "certificate"
+            case .mailServer: "mail server"
+            case .nameServer: "name server"
+            case .alias: "alias"
+            case .service: "service"
+            }
+        }
+        if name.sources.contains(.siteCertificate), case .found(let c, _)? = domain.certificate {
+            parts.append("\(c.expires < now ? "expired" : "expires") \(day(c.expires))")
+        } else if let certificate {
+            let date = day(Date(timeIntervalSince1970: Double(min(certificate.expires, 1_000_000)) * 86_400))
+            if certificate.seen != nil {
+                parts.removeAll { $0 == "certificate" }
+                parts.append("seen \(date)")
+            } else {
+                // The last day a certificate holds is counted whole.
+                parts.append("\(Double(certificate.expires) + 1 < now.timeIntervalSince1970 / 86_400 ? "expired" : "expires") \(date)")
+            }
+        }
+        // A date isn't broken over two lines.
+        let words = parts.map { part in
+            part.contains { $0.isNumber } ? part.replacingOccurrences(of: " ", with: "\u{A0}") : part
+        }.joined(separator: ", ")
+        return words.prefix(1).uppercased() + words.dropFirst()
+    }
+}
+
+/// The services the domain's SRV records name (spec rules/hostnames.md).
+private struct ServiceRecordsCard: View {
+    let reading: ServiceRecord.Reading?
+    private static let step = 12
+    /// Of one service. A domain can name hundreds in all, with names as long as they come, and every row is laid out and kept in memory.
+    private static let mostServers = 8
+    @State private var most = ServiceRecordsCard.step
+    @Environment(\.palette) private var palette
+
+    var body: some View {
+        Card(title: "Service records", accent: palette.color("color.section.latency")) {
+            if let services = reading?.services, !services.isEmpty {
+                Text("\(services.count)").font(.caption).monospacedDigit().foregroundStyle(palette.textWeak)
+                Copies(text: services.map(line).joined(separator: "\n").printable(.max, lines: .max)) {
+                    Text("Copy all").padding(.leading, 6).padding(.vertical, 8)
+                }
+                .font(.caption.weight(.semibold)).foregroundStyle(palette.text)
+                .padding(.vertical, -8)
+            }
+        } content: {
+            VStack(alignment: .leading, spacing: 10) {
+                if let reading {
+                    if reading.services.isEmpty { Waiting(text: reading.unanswered == ServiceRecord.common.count ? "No answer" : "None were found.") }
+                    ForEach(Array(reading.services.prefix(most).enumerated()), id: \.element.name) { i, service in
+                        if i > 0 { Divider().overlay(palette.cardEdge) }
+                        row(service)
+                    }
+                    if reading.services.count > most {
+                        Button("Show \(min(Self.step, reading.services.count - most)) more") { most += Self.step }
+                            .font(.subheadline.weight(.semibold)).buttonStyle(.plain).foregroundStyle(palette.text)
+                    }
+                    let silent = reading.unanswered > 0 && reading.unanswered < ServiceRecord.common.count ? " \(reading.unanswered) went unanswered." : ""
+                    Text("The app asks for \(ServiceRecord.common.count) common ones. Others can exist.\(silent)")
+                        .font(.caption).foregroundStyle(palette.textWeak).fixedSize(horizontal: false, vertical: true)
+                } else {
+                    Waiting()
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    private func line(_ service: ServiceRecord) -> String {
+        ([service.name] + (service.servers.isEmpty ? ["not offered"] : service.servers.map { "\($0.host):\($0.port)" })).joined(separator: " ")
+    }
+
+    private func row(_ service: ServiceRecord) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(service.title).font(.subheadline.weight(.medium)).foregroundStyle(palette.text)
+            Text(service.name).font(.caption.monospaced()).foregroundStyle(palette.textWeak)
+            if service.servers.isEmpty { Text("The domain says that it doesn't offer this").font(.caption).foregroundStyle(palette.textWeak) }
+            ForEach(Array(service.servers.prefix(Self.mostServers).enumerated()), id: \.offset) { _, server in
+                let host = server.host.printable(300)
+                HStack(alignment: .firstTextBaseline, spacing: 10) {
+                    Copies(text: host) {
+                        Text("\(Text(host).foregroundStyle(palette.text)), port \(String(server.port))").foregroundStyle(palette.textWeak).multilineTextAlignment(.leading)
+                    }
+                    .font(.footnote)
+                    Spacer(minLength: 0)
+                    JumpButton(host: server.host)
+                }
+            }
+            More(count: service.servers.count, most: Self.mostServers)
+        }
+        .fixedSize(horizontal: false, vertical: true)
     }
 }
 

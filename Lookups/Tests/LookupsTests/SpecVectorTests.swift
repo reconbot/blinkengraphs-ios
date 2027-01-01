@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 import Testing
 @testable import Lookups
 
@@ -155,10 +156,11 @@ private func reply(_ q: Question, _ j: J) -> DNSReply? {
     let records = j["records"] as! [J]
     var m = DNSReply.query(id: 7, q)!
     m[2] = 0x80 | (j["authoritative"] as! Bool ? 4 : 0); m[3] = (j["authentic"] as! Bool ? 0x20 : 0) | UInt8(j["code"] as! Int); m[7] = UInt8(records.count)
+    func encoded(_ name: String) -> [UInt8] { name.split(separator: ".").flatMap { [UInt8($0.utf8.count)] + Array($0.utf8) } + [0] }
     for r in records {
         let v = r["value"] as! String, t = types.first { $0.value == r["type"] as! String }!.key
-        let data = t == .a || t == .aaaa ? addressBytes(v)! : [UInt8(v.utf8.count)] + Array(v.utf8)
-        m += [0xC0, 12, 0, UInt8(t.rawValue), 0, 1, 0, 0, 0, UInt8(r["ttl"] as! Int), 0, UInt8(data.count)] + data
+        let data = t == .a || t == .aaaa ? addressBytes(v)! : t == .cname ? encoded(v) : [UInt8(v.utf8.count)] + Array(v.utf8)
+        m += (str(r, "name").map(encoded) ?? [0xC0, 12]) + [0, UInt8(t.rawValue), 0, 1, 0, 0, 0, UInt8(r["ttl"] as! Int), 0, UInt8(data.count)] + data
     }
     return DNSReply(m, id: 7)
 }
@@ -323,6 +325,34 @@ private struct Box: @unchecked Sendable { let j: [String: J] }
             let a = WholeTexts.choose(system: answer("system"), whole: whole)
             return a == .failed ? nil : a.texts
         }
+    }
+
+    @Test func hostnames() async throws {
+        try await file("hostnames") { c in
+            let found = (c["found"] as! [String: [String]]).map { (Hostname.Source(rawValue: $0.key)!, $0.value) }
+            return Hostname.all(under: c["zone"] as! String, Dictionary(uniqueKeysWithValues: found)).map { ["name": $0.name, "sources": $0.sources.map(\.rawValue)] as J }
+        }
+        try await file("liveness") { c in
+            let box = Box(j: c["replies"] as! [String: J]), states = Mutex<[String: Liveness]>([:])
+            await Liveness.read(c["names"] as! [String], zone: c["zone"] as! String, nonsense: { ["made-up-1", "made-up-2"] },
+                                exchange: { s, q in ((box.j[s]?[q.name] as? J)?[types[q.type]!] as? J).flatMap { reply(q, $0) } }) { name, state in states.withLock { $0[name] = state } }
+            return (c["names"] as! [String]).map { name -> J in
+                switch states.withLock({ $0[name] }) {
+                case .live?: ["name": name, "state": "live"]
+                case .noAddress?: ["name": name, "state": "no-address"]
+                case .absent?: ["name": name, "state": "absent"]
+                case .everyName(let parent)?: ["name": name, "state": "every-name", "parent": parent]
+                case .unanswered?: ["name": name, "state": "unanswered"]
+                case nil: ["name": name]
+                }
+            }
+        }
+        try await file("service-records") { c in
+            let r = await ServiceRecord.read(c["zone"] as! String, nonsense: "made-up", ask: ask(c))
+            return ["unanswered": r.unanswered, "services": r.services.map { ["name": $0.name, "title": $0.title, "servers": $0.servers.map { ["host": $0.host, "port": Int($0.port)] as J }] as J }] as J
+        }
+        let table = try JSONSerialization.jsonObject(with: Data(contentsOf: root.appendingPathComponent("../../lookups/service-records.json"))) as! J
+        #expect((table["services"] as! [J]).map { [str($0, "name")!, str($0, "title")!] } == ServiceRecord.common.map { [$0.name, $0.title] })
     }
 
     @Test func companies() async throws {
