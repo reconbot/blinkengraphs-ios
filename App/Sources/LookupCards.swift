@@ -53,6 +53,16 @@ extension Headline.Level {
         case .bad: "xmark.circle.fill"
         }
     }
+
+    /// The symbol in words. VoiceOver's own names for these are "Selected" and "Remove".
+    fileprivate var spoken: String {
+        switch self {
+        case .fine: "OK"
+        case .unknown: "Not known"
+        case .warn: "Warning"
+        case .bad: "Problem"
+        }
+    }
 }
 
 /// Leaves the target for a host the app found.
@@ -100,7 +110,7 @@ struct AboveButton: View {
                 let domain = above?.domain ?? ""
                 Button { PingTarget.hostname(domain).map { jump?.go($0) } } label: {
                     HStack(spacing: 8) {
-                        Image(systemName: "arrow.up.circle.fill").foregroundStyle(palette.color("color.section.network"))
+                        Image(systemName: "arrow.up.circle.fill").foregroundStyle(palette.color("color.section.network")).accessibilityHidden(true)
                         Text("Check \(domain.printable(300))").foregroundStyle(palette.text).lineLimit(1).truncationMode(.middle).glowingToFit()
                         Spacer(minLength: 0)
                     }
@@ -134,6 +144,7 @@ struct CheckRow: View {
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 10) {
             Image(systemName: level.symbol).foregroundStyle(level.color(palette)).font(.subheadline).frame(width: 20)
+                .accessibilityLabel(level.spoken)
             let words = VStack(alignment: .leading, spacing: 2) {
                 Text(name.printable(300)).font(.subheadline.weight(.medium)).foregroundStyle(palette.text)
                 Text(detail.printable(1500)).font(.caption).foregroundStyle(palette.textWeak)
@@ -145,6 +156,22 @@ struct CheckRow: View {
             if copies == name { JumpButton(host: name) }
         }
         .accessibilityElement(children: .combine)
+    }
+}
+
+/// Draws more of a list.
+private struct ShowMore: View {
+    let title: String
+    let action: () -> Void
+    @Environment(\.palette) private var palette
+
+    var body: some View {
+        Button(action: action) {
+            Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(palette.text)
+                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .padding(.vertical, -8)
     }
 }
 
@@ -790,8 +817,7 @@ private struct SendersCard: View {
                         row(source)
                     }
                     if senders.sources.count > most {
-                        Button("Show \(min(Self.step, senders.sources.count - most)) more") { most += Self.step }
-                            .font(.subheadline.weight(.semibold)).buttonStyle(.plain).foregroundStyle(palette.text)
+                        ShowMore(title: "Show \(min(Self.step, senders.sources.count - most)) more") { most += Self.step }
                     }
                     if senders.isCut {
                         Text("Too long to list whole").font(.caption).foregroundStyle(palette.textWeak)
@@ -854,8 +880,7 @@ private struct TextsCard: View {
                         row(record)
                     }
                     if records.count > most {
-                        Button("Show \(min(Self.step, records.count - most)) more") { most += Self.step }
-                            .font(.subheadline.weight(.semibold)).buttonStyle(.plain).foregroundStyle(palette.text)
+                        ShowMore(title: "Show \(min(Self.step, records.count - most)) more") { most += Self.step }
                     }
                 }
             }
@@ -932,8 +957,7 @@ private struct HostnamesCard: View {
                         row(name, certificates[name.name])
                     }
                     if all.count > shown.count {
-                        Button("Show \(min(Liveness.atATime, all.count - shown.count)) more") { Task { await LookupStore.shared.moreHostnames() } }
-                            .font(.subheadline.weight(.semibold)).buttonStyle(.plain).foregroundStyle(palette.text)
+                        ShowMore(title: "Show \(min(Liveness.atATime, all.count - shown.count)) more") { Task { await LookupStore.shared.moreHostnames() } }
                     } else if cut {
                         note("There are more, which the app doesn't read.")
                     }
@@ -978,7 +1002,8 @@ private struct HostnamesCard: View {
     private func row(_ name: Hostname, _ certificate: CertificateNames.Name?) -> some View {
         let shown = name.name.printable(300), (symbol, tint, state, why) = look(name)
         return HStack(alignment: .firstTextBaseline, spacing: 10) {
-            Image(systemName: symbol).foregroundStyle(tint).font(.subheadline).frame(width: 20)
+            // The words beside it say the same.
+            Image(systemName: symbol).foregroundStyle(tint).font(.subheadline).frame(width: 20).accessibilityHidden(true)
             Copies(text: shown) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(shown).font(.subheadline.weight(.medium)).foregroundStyle(palette.text)
@@ -1067,8 +1092,7 @@ private struct ServiceRecordsCard: View {
                         row(service)
                     }
                     if reading.services.count > most {
-                        Button("Show \(min(Self.step, reading.services.count - most)) more") { most += Self.step }
-                            .font(.subheadline.weight(.semibold)).buttonStyle(.plain).foregroundStyle(palette.text)
+                        ShowMore(title: "Show \(min(Self.step, reading.services.count - most)) more") { most += Self.step }
                     }
                     let silent = reading.unanswered > 0 && reading.unanswered < ServiceRecord.common.count ? " \(reading.unanswered) went unanswered." : ""
                     Text("The app asks for \(ServiceRecord.common.count) common ones. Others can exist.\(silent)")

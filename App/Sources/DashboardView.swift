@@ -334,7 +334,8 @@ struct Copies<Label: View>: View {
             // Over the label rather than in its place, so nothing around it moves.
             label.opacity(copied ? 0 : 1)
                 .overlay(alignment: .topLeading) { if copied { Text("Copied").lineLimit(1).fixedSize() } }
-                .contentShape(Rectangle())
+                // A line of text is 18 points tall. Apple's least for a finger is 28; more would reach the next line.
+                .contentShape(Rectangle().inset(by: -5))
         }
         .buttonStyle(.plain)
         .sensoryFeedback(.success, trigger: copied) { _, now in now }

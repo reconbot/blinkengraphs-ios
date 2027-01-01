@@ -485,15 +485,20 @@ struct HopTraceCard: View {
                     }
                     .font(.caption2.weight(.semibold))
                     .foregroundStyle(palette.textWeak)
+                    .accessibilityHidden(true)
                     ForEach(lines, id: \.ttl) { line in
                         switch line {
                         case .hop(let row):
                             GridRow {
-                                Text("\(row.ttl)").foregroundStyle(palette.textWeak)
+                                Text("\(row.ttl)").foregroundStyle(palette.textWeak).accessibilityHidden(true)
                                 host(row, top: top, window: window, shown: shown)
-                                Text(row.addr == nil ? "" : percent(row.loss))
-                                    .foregroundStyle(row.loss > 0 ? palette.loss : palette.textWeak)
-                                Text(ms(row.avgMs)); Text(ms(row.bestMs)); Text(ms(row.worstMs))
+                                Group {
+                                    Text(row.addr == nil ? "" : percent(row.loss))
+                                        .foregroundStyle(row.loss > 0 ? palette.loss : palette.textWeak)
+                                    Text(ms(row.avgMs)); Text(ms(row.bestMs)); Text(ms(row.worstMs))
+                                }
+                                // Read with the host: alone, each is a number without its column's name.
+                                .accessibilityHidden(true)
                             }
                             .foregroundStyle(palette.text)
                         case .silent(let ttls):
@@ -542,6 +547,14 @@ struct HopTraceCard: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .readsHops(row, window: window, reading: $reading, shown: shown)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(spoken(row, name: name))
+    }
+
+    private func spoken(_ row: HopRow, name: String?) -> String {
+        guard let addr = row.addr else { return "Hop \(row.ttl), no reply" }
+        let times = [("average", row.avgMs), ("best", row.bestMs), ("worst", row.worstMs)].compactMap { word, v in v.map { "\(word) \(ms($0)) ms" } }
+        return (["Hop \(row.ttl)"] + [name, addr].compactMap { $0 } + ["\(percent(row.loss)) loss"] + times).joined(separator: ", ")
     }
 }
 

@@ -97,9 +97,10 @@ struct VerdictSteps: View {
         Card(title: "How the Verdict was reached", accent: palette.color("color.section.latency")) {
             VStack(alignment: .leading, spacing: 12) {
                 ForEach(list.rows) { row in
-                    let (symbol, color, strong) = look(row.mark)
+                    let (symbol, spoken, color, strong) = look(row.mark)
                     HStack(alignment: .firstTextBaseline, spacing: 10) {
                         Image(systemName: symbol).foregroundStyle(color).font(.subheadline).frame(width: 20 * Platform.textScale)
+                            .accessibilityLabel(spoken)
                         VStack(alignment: .leading, spacing: 2) {
                             Text(row.check).font(.subheadline.weight(strong ? .bold : .medium))
                                 .foregroundStyle(strong ? color : palette.text)
@@ -113,13 +114,13 @@ struct VerdictSteps: View {
         }
     }
 
-    private func look(_ mark: VerdictList.Row.Mark) -> (symbol: String, color: Color, strong: Bool) {
+    private func look(_ mark: VerdictList.Row.Mark) -> (symbol: String, spoken: String, color: Color, strong: Bool) {
         switch mark {
-        case .passed: ("checkmark.circle.fill", palette.severity(.ok), false)
-        case .fault(let s): (s == .crit ? "xmark.circle.fill" : "exclamationmark.circle.fill", palette.severity(s), true)
-        case .pending: ("clock", palette.textWeak, false)
-        case .waiting: ("ellipsis.circle.fill", palette.textWeak, false)
-        case .skipped: ("minus.circle", palette.textWeak, false)
+        case .passed: ("checkmark.circle.fill", "OK", palette.severity(.ok), false)
+        case .fault(let s): (s == .crit ? "xmark.circle.fill" : "exclamationmark.circle.fill", s == .crit ? "Problem" : "Warning", palette.severity(s), true)
+        case .pending: ("clock", "Not known yet", palette.textWeak, false)
+        case .waiting: ("ellipsis.circle.fill", "Waiting", palette.textWeak, false)
+        case .skipped: ("minus.circle", "Skipped", palette.textWeak, false)
         }
     }
 }
