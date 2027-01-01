@@ -1,5 +1,13 @@
 # Changelog
 
+## [5.14.0](https://github.com/reconbot/blinkengraphs-ios/compare/v5.13.0...v5.14.0) (2027-01-01)
+
+
+### Features
+
+* one list of hostnames says which are live, and a card of service records ([#184](https://github.com/reconbot/blinkengraphs-ios/issues/184)) ([6f5cd4e](https://github.com/reconbot/blinkengraphs-ios/commit/6f5cd4ee9e965f0dbc076445cb46b9d060e75791))
+* the debug report says when the app last ended while on screen ([#182](https://github.com/reconbot/blinkengraphs-ios/issues/182)) ([c5de650](https://github.com/reconbot/blinkengraphs-ios/commit/c5de65000a02dde2c11d4efb92b8e663ee10154b))
+
 ## [5.13.0](https://github.com/reconbot/blinkengraphs-ios/compare/v5.12.0...v5.13.0) (2026-12-30)
 
 
