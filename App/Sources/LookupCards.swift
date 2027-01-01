@@ -185,9 +185,10 @@ struct FactRow: View {
 /// How many rows of a list aren't drawn.
 private struct More: View {
     let count: Int
+    var most = mostRows
     @Environment(\.palette) private var palette
     var body: some View {
-        if count > mostRows { Text("and \(count - mostRows) more").font(.caption).foregroundStyle(palette.textWeak) }
+        if count > most { Text("and \(count - most) more").font(.caption).foregroundStyle(palette.textWeak) }
     }
 }
 
@@ -1030,7 +1031,10 @@ private struct HostnamesCard: View {
                 parts.append("\(Double(certificate.expires) + 1 < now.timeIntervalSince1970 / 86_400 ? "expired" : "expires") \(date)")
             }
         }
-        let words = parts.joined(separator: ", ")
+        // A date isn't broken over two lines.
+        let words = parts.map { part in
+            part.contains { $0.isNumber } ? part.replacingOccurrences(of: " ", with: "\u{A0}") : part
+        }.joined(separator: ", ")
         return words.prefix(1).uppercased() + words.dropFirst()
     }
 }
@@ -1038,6 +1042,10 @@ private struct HostnamesCard: View {
 /// The services the domain's SRV records name (spec rules/hostnames.md).
 private struct ServiceRecordsCard: View {
     let reading: ServiceRecord.Reading?
+    private static let step = 12
+    /// Of one service. A domain can name hundreds in all, with names as long as they come, and every row is laid out and kept in memory.
+    private static let mostServers = 8
+    @State private var most = ServiceRecordsCard.step
     @Environment(\.palette) private var palette
 
     var body: some View {
@@ -1054,9 +1062,13 @@ private struct ServiceRecordsCard: View {
             VStack(alignment: .leading, spacing: 10) {
                 if let reading {
                     if reading.services.isEmpty { Waiting(text: reading.unanswered == ServiceRecord.common.count ? "No answer" : "None were found.") }
-                    ForEach(Array(reading.services.enumerated()), id: \.element.name) { i, service in
+                    ForEach(Array(reading.services.prefix(most).enumerated()), id: \.element.name) { i, service in
                         if i > 0 { Divider().overlay(palette.cardEdge) }
                         row(service)
+                    }
+                    if reading.services.count > most {
+                        Button("Show \(min(Self.step, reading.services.count - most)) more") { most += Self.step }
+                            .font(.subheadline.weight(.semibold)).buttonStyle(.plain).foregroundStyle(palette.text)
                     }
                     let silent = reading.unanswered > 0 && reading.unanswered < ServiceRecord.common.count ? " \(reading.unanswered) went unanswered." : ""
                     Text("The app asks for \(ServiceRecord.common.count) common ones. Others can exist.\(silent)")
@@ -1078,7 +1090,7 @@ private struct ServiceRecordsCard: View {
             Text(service.title).font(.subheadline.weight(.medium)).foregroundStyle(palette.text)
             Text(service.name).font(.caption.monospaced()).foregroundStyle(palette.textWeak)
             if service.servers.isEmpty { Text("The domain says that it doesn't offer this").font(.caption).foregroundStyle(palette.textWeak) }
-            ForEach(Array(service.servers.prefix(mostRows).enumerated()), id: \.offset) { _, server in
+            ForEach(Array(service.servers.prefix(Self.mostServers).enumerated()), id: \.offset) { _, server in
                 let host = server.host.printable(300)
                 HStack(alignment: .firstTextBaseline, spacing: 10) {
                     Copies(text: host) {
@@ -1089,7 +1101,7 @@ private struct ServiceRecordsCard: View {
                     JumpButton(host: server.host)
                 }
             }
-            More(count: service.servers.count)
+            More(count: service.servers.count, most: Self.mostServers)
         }
         .fixedSize(horizontal: false, vertical: true)
     }
