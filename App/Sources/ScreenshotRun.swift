@@ -239,7 +239,8 @@ final class ScreenshotRun {
             // The keyboard's first appearance in a new simulator is slow.
             if types { try? await Task.sleep(for: .seconds(4)) }
             // The Email rows are read from a table after the view appears; then WebKit starts, to draw the brand logo.
-            if reads { try? await Task.sleep(for: .seconds(shot.bottom ? 5 : 1)) }
+            // 5 s was sometimes too short for it.
+            if reads { try? await Task.sleep(for: .seconds(shot.bottom ? 9 : 1)) }
             #endif
             if let pages = shot.pages {
                 await capture(shot.name, pages: pages, in: dir)
