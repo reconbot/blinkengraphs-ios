@@ -30,7 +30,9 @@ private enum Reader: CaseIterable {
         case .record:
             guard let type = bytes.first else { return }
             _ = Record(name: "example.com", type: UInt16(type), ttl: 1, data: Array(bytes.dropFirst()))
-        case .certificate: _ = MarkCertificate(data)
+        case .certificate:
+            _ = MarkCertificate(data)
+            _ = Hostname.all(under: "example.com", [.siteCertificate: Certificate.names(data)])
         case .revocation: _ = RevocationList(data)
         case .pem: _ = MarkCertificate.pem(String(decoding: bytes, as: UTF8.self)).compactMap(MarkCertificate.init)
         case .logo:

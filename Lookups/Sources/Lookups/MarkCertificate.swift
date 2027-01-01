@@ -29,22 +29,13 @@ public struct MarkCertificate: Equatable, Sendable {
     let der: Data
 
     init?(_ der: Data) {
-        guard let parts = DER(der)?.children, parts.count == 3 else { return nil }
-        var fields = parts[0].children[...]
-        if fields.first?.tag == 0xA0 { fields.removeFirst() }
-        // serial, algorithm, issuer, validity, subject, key
-        guard fields.count >= 6 else { return nil }
-        let f = Array(fields)
+        guard let f = DER(der)?.certificateFields else { return nil }
         guard let starts = f[3].children.first?.date, f[3].children.count == 2, let expires = f[3].children[1].date else { return nil }
         func named(_ name: DER, _ oid: String) -> String? {
             let wanted = DER.oid(oid)
             return name.children.flatMap(\.children).map(\.children).first { $0.count == 2 && $0[0].content.elementsEqual(wanted) }?[1].text
         }
-        let extensions = f.dropFirst(6).first { $0.tag == 0xA3 }?.children.first?.children ?? []
-        func value(_ oid: String) -> DER? {
-            let wanted = DER.oid(oid)
-            return extensions.map(\.children).first { $0.first?.content.elementsEqual(wanted) == true }?.last.flatMap { DER($0.content) }
-        }
+        func value(_ oid: String) -> DER? { DER.certificateExtension(oid, in: f) }
         self.der = der
         self.starts = starts
         self.expires = expires
@@ -55,7 +46,7 @@ public struct MarkCertificate: Equatable, Sendable {
         issuer = named(f[2], "2.5.4.10")
         mark = named(f[4], "1.3.6.1.4.1.53087.1.13")
         kind = [nil, "Registered Mark", "Government Mark"].contains(mark) ? .verified : .common
-        names = value("2.5.29.17")?.children.filter { $0.tag == 0x82 }.map { hostName($0.text) } ?? []
+        names = DER.hostNames(in: f)
         let purpose = DER.oid("1.3.6.1.5.5.7.3.31")
         isForMarks = value("2.5.29.37")?.children.contains { $0.content.elementsEqual(purpose) } ?? false
         isLogged = value("1.3.6.1.4.1.11129.2.4.2") != nil

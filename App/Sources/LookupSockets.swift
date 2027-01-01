@@ -124,6 +124,18 @@ enum LookupSockets {
         return reply
     }
 
+    /// For many small questions at once: over UDP, twice as one lost datagram isn't silence, and over TCP where the reply was cut.
+    /// Not in the log, which hundreds of these would fill.
+    static let quick: Exchange = { host, question in
+        for _ in 0..<2 {
+            let id = UInt16.random(in: .min ... .max)
+            guard let query = DNSReply.query(id: id, question) else { return nil }
+            guard let reply = await datagram(query, to: host).flatMap({ DNSReply($0, id: id) }) else { continue }
+            return reply.truncated ? await exchange(host, question) : reply
+        }
+        return nil
+    }
+
     /// One TCP exchange on port 53, each message led by its length (RFC 1035 section 4.2.2).
     private static func stream(_ query: [UInt8], to host: String) async -> [UInt8]? {
         let connection = NWConnection(host: NWEndpoint.Host(host), port: 53, using: .tcp)
@@ -355,7 +367,8 @@ enum LookupSockets {
             return SecTrustEvaluateWithError(trust, nil)
         }
         func summary(_ c: SecCertificate) -> String? { SecCertificateCopySubjectSummary(c) as String? }
-        return Certificate(subject: summary(own) ?? host, issuer: chain.dropFirst().first.flatMap(summary), starts: starts, expires: expires,
+        return Certificate(subject: summary(own) ?? host, issuer: chain.dropFirst().first.flatMap(summary),
+                           names: Certificate.names(SecCertificateCopyData(own) as Data), starts: starts, expires: expires,
                            trusted: holds(nil), named: holds(host), now: Date())
     }
 

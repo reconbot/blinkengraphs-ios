@@ -90,7 +90,7 @@ Besides your target, the app contacts only these hosts. The Diagnostics and Publ
 | `ns3.cloudflare.com` | Public Address: a TXT query for `whoami.cloudflare.com` |
 | `ipv4.icanhazip.com`, `ipv6.icanhazip.com` | Public Address over HTTPS, to compare with the DNS answer |
 | `speed.cloudflare.com` | The speed test, only when you press Test speed: up to 200 MB down and 100 MB up |
-| `1.1.1.1` and `8.8.8.8` | Domain view, on iPhone and iPad: DNS queries for the target, to compare with its own name servers, and for DNSSEC |
+| `1.1.1.1` and `8.8.8.8` | Domain view, on iPhone and iPad: DNS queries for the target, to compare with its own name servers, for DNSSEC, and to tell which hostnames under the domain are still in public DNS |
 | `data.iana.org`, and the registries it names for the domain and the address | iPhone and iPad: registration details, and who runs the target's address, over RDAP |
 | `data.iana.org`, and the registry it names for the number | Your provider's name, over RDAP, when its AS number isn't one the app knows |
 | The target's web server, and where it redirects to | Domain view: a request for the front page's headers and one for the page, to tell who hosts the site and what it was made with |

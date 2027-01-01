@@ -98,6 +98,10 @@ extension Hostile {
         domain.names = .read(CertificateNames(names: (0..<5000).map { i in
             .init(name: i % 3 == 0 ? host : "\(i)." + String(repeating: "xn--", count: 12) + ".example.com", organization: texts[i % texts.count], issuer: texts[(i + 1) % texts.count], created: 65_535, expires: .max)
         }, more: true))
+        domain.services = .init(services: ServiceRecord.common.map { ServiceRecord(title: $0.title, name: $0.name, servers: (0..<32).map { .init(host: "\($0)." + host, port: .max) }) }, unanswered: 28)
+        let all = Hostname.all(under: "example.com", [.certificate: domain.names?.value?.names.map(\.name) ?? [], .service: servers])
+        domain.hostnames = all
+        for (i, h) in all.prefix(domain.shown).enumerated() { domain.states[h.name] = [.live, .absent, .everyName(parent: h.name), .unanswered][i % 4] }
         let tags = texts.map { "<meta name=\"generator\" content=\"\($0)\">" }.joined()
         let plugins = (0..<3000).map { "<script src=\"/wp-content/plugins/\($0)-\(texts[$0 % 3].prefix(200))/a.js?ver=\($0)\"></script>" }.joined()
         domain.page = .read(BuiltWith(html: Data((tags + plugins).utf8), headers: ["x-powered-by": texts[2], "server": texts[1]], cookies: texts, host: host), host: String(hosts(records(.cname, 2)).last ?? host))
