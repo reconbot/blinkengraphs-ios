@@ -535,6 +535,7 @@ final class LookupStore {
         return out
     }
 
+    #if DEBUG
     /// Screenshots only.
     func previewHostile(now: Date) {
         above = Above(host: Hostile.host, domain: Hostile.host, asking: false)
@@ -665,5 +666,6 @@ final class LookupStore {
             self.email?.keys = Read(await DKIMKey.find("example.com", nonsense: "zz", ask: ask))
         }
     }
+    #endif
 }
 #endif

@@ -286,11 +286,13 @@ func ms(_ v: Double?) -> String { v.map(RTT.display) ?? "—" }
 func percent(_ loss: Double) -> String { "\(Int((loss * 100).rounded()))%" }
 
 #if os(iOS)
+#if DEBUG
 #Preview("ISP loss") { DashboardView(dashboard: Demo.ispLoss.dashboard()) }
 #Preview("Wi-Fi") { DashboardView(dashboard: Demo.wifi.dashboard()) }
 #Preview("5G IPv6-only") { DashboardView(dashboard: Demo.cellular.dashboard()) }
 #Preview("VPN") { DashboardView(dashboard: Demo.vpn.dashboard()) }
 #Preview("Offline") { DashboardView(dashboard: Demo.offline.dashboard()) }
+#endif
 #endif
 
 /// An address a tap copies, on one line.

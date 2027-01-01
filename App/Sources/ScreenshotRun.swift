@@ -1,3 +1,4 @@
+#if DEBUG
 import BlinkengraphsCore
 import BlinkengraphsNet
 import SwiftUI
@@ -217,11 +218,6 @@ final class ScreenshotRun {
             case .settingsPresented, .themeList: true
             default: false
             }
-            #else
-            let presents = false
-            let types = if case .selected = shot.screen { true } else { false }
-            let reads = if case .lookups(.email) = shot.screen { true } else { false }
-            #endif
             if presents {
                 // Let the last shot's cover finish dismissing: a cover presented during that went
                 // unshown, and the shot caught the dashboard or the old cover.
@@ -230,10 +226,16 @@ final class ScreenshotRun {
                 current = bare
                 try? await Task.sleep(for: .milliseconds(1500))
             }
+            #else
+            let types = if case .selected = shot.screen { true } else { false }
+            let reads = if case .lookups(.email) = shot.screen { true } else { false }
+            #endif
             current = shot
             // Lay out and draw the new state before capturing it; a presentation also has to finish animating.
+            #if os(tvOS)
             try? await Task.sleep(for: .milliseconds(presents ? 2500 : 250))
-            #if os(iOS)
+            #else
+            try? await Task.sleep(for: .milliseconds(250))
             // The keyboard's first appearance in a new simulator is slow.
             if types { try? await Task.sleep(for: .seconds(4)) }
             // The Email rows are read from a table after the view appears; then WebKit starts, to draw the brand logo.
@@ -374,3 +376,9 @@ struct ShotView: View {
         }
     }
 }
+#else
+/// A release build has no screenshot mode and no Demo: the App Store's rule 2.5.19 wants nothing hidden in one (ADR 0055).
+enum ScreenshotRun {
+    static var requested: Bool { false }
+}
+#endif

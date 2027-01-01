@@ -1,3 +1,4 @@
+#if DEBUG
 import BlinkengraphsCore
 import BlinkengraphsNet
 import Foundation
@@ -273,3 +274,4 @@ private extension String {
     /// `hashValue` changes per launch; screenshots need the same seed every run.
     var seed: UInt64 { utf8.reduce(5381) { ($0 << 5) &+ $0 &+ UInt64($1) } }
 }
+#endif
