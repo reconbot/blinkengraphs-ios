@@ -884,6 +884,8 @@ private struct TextsCard: View {
 private struct HostnamesCard: View {
     let domain: LookupStore.Domain
     let now: Date
+    /// Of one name. Two or three of each family is common.
+    private static let mostAddresses = 6
     @State private var only: Kind?
     @Environment(\.palette) private var palette
 
@@ -903,7 +905,7 @@ private struct HostnamesCard: View {
 
     var body: some View {
         let all = domain.hostnames ?? [], cut = domain.names?.value?.more == true
-        let shown = Array(all.prefix(domain.shown)), asked = shown.count { !$0.isPattern }, known = domain.states.count
+        let shown = Array(all.prefix(domain.shown)), asked = shown.count { !$0.isPattern }, known = domain.answers.count
         Card(title: "Hostnames", accent: palette.color("color.section.network")) {
             if !all.isEmpty {
                 Text(known < asked ? "checked \(known) of \(asked)" : cut ? "first \(all.count)" : "\(all.count)")
@@ -919,11 +921,11 @@ private struct HostnamesCard: View {
                 if domain.hostnames == nil {
                     Waiting()
                 } else {
-                    let counts = Dictionary(grouping: shown.compactMap { domain.states[$0.name].map(Kind.init) }, by: \.self).mapValues(\.count)
+                    let counts = Dictionary(grouping: shown.compactMap { domain.answers[$0.name].map { Kind($0.state) } }, by: \.self).mapValues(\.count)
                     // A kind with no names left, after more were asked about, chooses nothing.
                     let chosen = only.flatMap { counts[$0] == nil ? nil : $0 }
                     if counts.count > 1 { choices(counts, chosen) }
-                    let rows = chosen == nil ? shown : shown.filter { domain.states[$0.name].map(Kind.init) == chosen }
+                    let rows = chosen == nil ? shown : shown.filter { domain.answers[$0.name].map { Kind($0.state) } == chosen }
                     let drawn = Set(rows.map(\.name))
                     let certificates = Dictionary((domain.names?.value?.names ?? []).filter { drawn.contains($0.name) }.map { ($0.name, $0) }, uniquingKeysWith: { a, _ in a })
                     if all.isEmpty { Waiting(text: "None were found.") }
@@ -979,25 +981,46 @@ private struct HostnamesCard: View {
         let shown = name.name.printable(300), (symbol, tint, state, why) = look(name)
         return HStack(alignment: .firstTextBaseline, spacing: 10) {
             Image(systemName: symbol).foregroundStyle(tint).font(.subheadline).frame(width: 20)
-            Copies(text: shown) {
+            VStack(alignment: .leading, spacing: 4) {
+                Copies(text: shown) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(shown).font(.subheadline.weight(.medium)).foregroundStyle(palette.text)
+                        Text("\(Text(state).foregroundStyle(palette.text)) · \(why ?? origin(name, certificate))").font(.caption).foregroundStyle(palette.textWeak)
+                    }
+                    .multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: true)
+                }
+                .font(.subheadline).foregroundStyle(palette.text)
+                .accessibilityElement(children: .combine)
+                if let answer = domain.answers[name.name] { values(answer) }
+            }
+            Spacer(minLength: 0)
+            JumpButton(host: name.name)
+        }
+    }
+
+    /// What DNS gave: where it points, and its addresses. Not every one is drawn, since a name can have thousands.
+    @ViewBuilder private func values(_ answer: Liveness.Answer) -> some View {
+        let alias = answer.alias.map { [$0.printable(300)] } ?? []
+        if !alias.isEmpty || !answer.addresses.isEmpty {
+            Copies(text: (alias + answer.addresses).joined(separator: "\n")) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(shown).font(.subheadline.weight(.medium)).foregroundStyle(palette.text)
-                    Text("\(Text(state).foregroundStyle(palette.text)) · \(why ?? origin(name, certificate))").font(.caption).foregroundStyle(palette.textWeak)
+                    ForEach(alias, id: \.self) { Text("Alias of \($0)") }
+                    ForEach(answer.addresses.prefix(Self.mostAddresses), id: \.self) { Text($0).monospacedDigit() }
+                    if answer.addresses.count > Self.mostAddresses { Text("and \(answer.addresses.count - Self.mostAddresses) more") }
                 }
                 .multilineTextAlignment(.leading)
                 .fixedSize(horizontal: false, vertical: true)
             }
-            .font(.subheadline).foregroundStyle(palette.text)
+            .font(.caption).foregroundStyle(palette.textWeak)
             .accessibilityElement(children: .combine)
-            Spacer(minLength: 0)
-            JumpButton(host: name.name)
         }
     }
 
     /// Its mark, its state in words, and what is said in place of where it was found.
     private func look(_ name: Hostname) -> (symbol: String, tint: Color, state: String, why: String?) {
         if name.isPattern { return ("asterisk", palette.textWeak, "Covers any name", nil) }
-        return switch domain.states[name.name] {
+        return switch domain.answers[name.name]?.state {
         case nil: ("circle.dotted", palette.textWeak, "Checking…", nil)
         case .live?: ("checkmark.circle.fill", palette.severity(.ok), "Live", nil)
         case .noAddress?: ("minus.circle", palette.textWeak, "No address", nil)
