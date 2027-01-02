@@ -189,8 +189,7 @@ struct PathColumn: View {
                 Text(stop.detail.isEmpty ? " " : stop.detail).font(.caption).foregroundStyle(palette.textWeak)
             }
             .oneLine().truncationMode(.middle).glowingToFit()
-            // Apple TV has room, and there this drew the last row larger than the rest.
-            .layoutPriority(Platform.isTV ? 0 : 1)
+            .layoutPriority(1)
             Spacer(minLength: 0)
             #if os(iOS)
             // Apple TV has one graph of them beside this.
@@ -212,10 +211,11 @@ struct PathColumn: View {
                         .foregroundStyle(loss ?? 0 > 0 ? palette.loss : palette.textWeak)
                 }
             }
-            .lineLimit(1).minimumScaleFactor(0.8).glowingToFit()
+            // Apple TV's rows are squeezed in height, which shrank some of these and not others.
+            .lineLimit(1).minimumScaleFactor(Platform.isTV ? 1 : 0.8).glowingToFit()
             .monospacedDigit()
             .frame(minWidth: 78 * Platform.textScale, alignment: size.isAccessibilitySize ? .leading : .trailing)
-            .layoutPriority(Platform.isTV ? 0 : 2)
+            .layoutPriority(2)
         }
         .accessibilityElement(children: .combine)
     }
