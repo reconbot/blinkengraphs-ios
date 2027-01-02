@@ -4,6 +4,9 @@ import BlinkengraphsNet
 import SwiftUI
 import Target
 import UIKit
+#if os(iOS)
+import WebKit
+#endif
 
 /// `-capture YES`: one launch renders every screenshot the CI publishes and writes them to
 /// Documents/shots, then Documents/shots/done. Relaunching per shot and `simctl io screenshot`
@@ -238,9 +241,9 @@ final class ScreenshotRun {
             try? await Task.sleep(for: .milliseconds(250))
             // The keyboard's first appearance in a new simulator is slow.
             if types { try? await Task.sleep(for: .seconds(4)) }
-            // The Email rows are read from a table after the view appears; then WebKit starts, to draw the brand logo.
-            // 5 s was sometimes too short for it.
-            if reads { try? await Task.sleep(for: .seconds(shot.bottom ? 9 : 1)) }
+            // The Email rows are read from a table after the view appears.
+            if reads { try? await Task.sleep(for: .seconds(1)) }
+            if reads, shot.bottom { await logoDrawn() }
             #endif
             if let pages = shot.pages {
                 await capture(shot.name, pages: pages, in: dir)
@@ -259,6 +262,23 @@ final class ScreenshotRun {
         }
         fm.createFile(atPath: dir.appendingPathComponent("done").path, contents: nil)
     }
+
+    #if os(iOS)
+    /// Waits for WebKit to draw the brand logo, or 30 s. On a busy CI Mac it took from 1 s to over 10 s to start.
+    private func logoDrawn() async {
+        let end = ContinuousClock.now + .seconds(30)
+        while ContinuousClock.now < end {
+            if let window, let web = Self.webView(in: window), !web.isLoading { break }
+            try? await Task.sleep(for: .milliseconds(200))
+        }
+        // It says it has loaded a moment before the picture is on screen.
+        try? await Task.sleep(for: .seconds(1))
+    }
+
+    private static func webView(in view: UIView) -> WKWebView? {
+        (view as? WKWebView) ?? view.subviews.lazy.compactMap { webView(in: $0) }.first
+    }
+    #endif
 
     private var window: UIWindow? {
         UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows).first
