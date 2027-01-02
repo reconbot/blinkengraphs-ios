@@ -1,7 +1,7 @@
 import Lookups
 import SwiftUI
 
-/// How a card's lookups stand, and how to ask for them again (ADR 0057).
+/// How a card's lookups stand, and how to ask for them again (ADR 0058).
 struct Asking {
     let status: Status
     let again: @MainActor () -> Void

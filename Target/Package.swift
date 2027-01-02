@@ -8,7 +8,7 @@ let package = Package(
     products: [.library(name: "Target", targets: ["Target"])],
     dependencies: [
         // Keep in step with project.yml's BlinkengraphsKit version.
-        .package(url: "https://github.com/reconbot/blinkengraphs-kit", revision: "43dc6547fecdcf3b5a7d928ddc97cb29c63a4fb6")
+        .package(url: "https://github.com/reconbot/blinkengraphs-kit", revision: "776c95dc5cfb444609de0e0cc25392746965f3b8")
     ],
     targets: [
         .target(name: "Target", dependencies: [.product(name: "BlinkengraphsCore", package: "blinkengraphs-kit")]),

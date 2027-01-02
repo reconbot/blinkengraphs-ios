@@ -6,7 +6,7 @@ import Observation
 import Target
 
 /// What the app has looked up about the target's name. Each view asks when it is first opened for a target, and again
-/// when pulled down; each card asks again for its own parts (ADR 0057).
+/// when pulled down; each card asks again for its own parts (ADR 0058).
 @MainActor @Observable
 final class LookupStore {
     static let shared = LookupStore()
@@ -660,8 +660,8 @@ final class LookupStore {
         email.reports = TLSReports.none
         addressPage = LookupPage("shop.example.com", address) { _ in }
         let domains = LookupPage<Domain, Domain.Part>("shop.example.com:443", domain) { _ in }
-        // One card of each look: asked again, with something unanswered, and holding on to an earlier answer.
-        domains.preview([.page: .init(isAsking: true), .servers: .init(hasGaps: true), .services: .init(hasGaps: true), .registration: .init(hasGaps: true, keptFrom: now - 420)])
+        // With something unanswered, and holding on to an earlier answer. A spinner would differ from run to run, as the clock would.
+        domains.preview([.servers: .init(hasGaps: true), .services: .init(hasGaps: true), .registration: .init(hasGaps: true, keptFrom: Calendar.current.startOfDay(for: now) + 34_860)])
         domainPage = domains
         placePage = LookupPage(Demo.resolver.text, place) { _ in }
         mailPage = LookupPage(Demo.resolver.host, mail) { _ in }

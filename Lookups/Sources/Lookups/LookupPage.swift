@@ -7,7 +7,7 @@ public protocol LookupPart: CaseIterable, Hashable, Sendable {
     var needs: [Self] { get }
 }
 
-/// The lookups about one subject, a part at a time (ADR 0057). What is on screen stays while a part is asked for
+/// The lookups about one subject, a part at a time (ADR 0058). What is on screen stays while a part is asked for
 /// again, and gives way only to an answer with no more gaps than it has.
 ///
 /// A part waits for those it needs. One that was never read, or left gaps, is asked for first. When a part's answer

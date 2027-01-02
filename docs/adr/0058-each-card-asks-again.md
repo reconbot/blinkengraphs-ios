@@ -1,4 +1,4 @@
-# 57. Each card asks again
+# 58. Each card asks again
 
 **Status:** accepted; changes how the views of [ADR 0038](0038-the-target-has-three-views.md) load. iPhone and iPad only.
 
