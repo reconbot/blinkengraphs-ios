@@ -62,7 +62,7 @@ final class LookupStore {
         /// How many of them are shown, and so checked.
         var shown = Liveness.atATime
         /// Of those shown, by name; absent while asking.
-        var states: [String: Liveness] = [:]
+        var answers: [String: Liveness.Answer] = [:]
         /// What its front page says it was made with.
         var page: PageReading?
 
@@ -399,20 +399,27 @@ final class LookupStore {
         checking?.cancel()
         let task = Task {
             guard hosts.domain == key, let d = domain else { return }
-            let names = (d.hostnames ?? []).prefix(d.shown).filter { !$0.isPattern && d.states[$0.name] == nil }.map(\.name)
+            let names = (d.hostnames ?? []).prefix(d.shown).filter { !$0.isPattern && d.answers[$0.name] == nil }.map(\.name)
             guard !names.isEmpty else { return }
             let sent = LookupLog.send("\(names.count) hostnames under \(zone), asked of public resolvers")
-            await Liveness.read(names, zone: zone, nonsense: { (0..<Liveness.madeUp).map { _ in LookupStore.nonsense() } }, exchange: LookupSockets.quick) { name, state in
-                await self.found(name, state, key)
+            await Liveness.read(names, zone: zone, nonsense: { (0..<Liveness.madeUp).map { _ in LookupStore.nonsense() } }, exchange: LookupSockets.quick) { name, answer in
+                await self.found(name, answer, key)
             }
-            sent?.reply(hosts.domain == key ? names.map { "\($0): \(domain?.states[$0].map { "\($0)" } ?? "-")" }.joined(separator: "\n") : "Stopped")
+            sent?.reply(hosts.domain == key ? names.map(said).joined(separator: "\n") : "Stopped")
         }
         checking = task
         await task.value
     }
 
-    private func found(_ name: String, _ state: Liveness, _ key: String) {
-        if hosts.domain == key { domain?.states[name] = state }
+    /// For the log: its state, alias and addresses.
+    private func said(_ name: String) -> String {
+        guard let answer = domain?.answers[name] else { return "\(name): -" }
+        let alias = answer.alias.map { ["alias \($0)"] } ?? []
+        return "\(name): " + (["\(answer.state)"] + alias + answer.addresses).joined(separator: " ")
+    }
+
+    private func found(_ name: String, _ answer: Liveness.Answer, _ key: String) {
+        if hosts.domain == key { domain?.answers[name] = answer }
     }
 
     func loadEmail(_ host: String, again: Bool = false) async {
@@ -616,10 +623,15 @@ final class LookupStore {
             .service: domain?.services?.services.flatMap(\.servers).map(\.host) ?? [],
         ])
         domain?.hostnames = all
-        let others: [String: Liveness] = ["old.apps.example.com": .everyName(parent: "apps.example.com"), "staging.shop.example.com": .absent, "vpn.example.com": .absent,
-                                          "dc1.example.com": .absent, "wiki.example.com": .noAddress]
+        let others: [String: Liveness.Answer] = [
+            "old.apps.example.com": .init(.everyName(parent: "apps.example.com"), addresses: ["192.0.2.60"]),
+            "staging.shop.example.com": .init(.absent), "vpn.example.com": .init(.absent), "dc1.example.com": .init(.absent),
+            "wiki.example.com": .init(.noAddress, alias: "example.wiki-host.example.net"),
+            "shop.example.com": .init(.live, alias: "shops.cdn.example.net", addresses: ["192.0.2.10", "192.0.2.11", "2001:db8::10"]),
+            "autodiscover.example.com": .init(.live, alias: "autodiscover.outlook.com", addresses: (1...4).map { "198.51.100.\($0)" } + (1...4).map { "2001:db8:40::\($0)" }),
+        ]
         // One is still being asked about.
-        for h in all where !h.isPattern && h.name != "www.example.com" { domain?.states[h.name] = others[h.name] ?? .live }
+        for h in all where !h.isPattern && h.name != "www.example.com" { domain?.answers[h.name] = others[h.name] ?? .init(.live, addresses: ["192.0.2.80"]) }
         domain?.page = .read(BuiltWith(html: Data(#"""
         <meta name="generator" content="WordPress 7.1.5"><meta name="generator" content="WooCommerce 11.4.0">
         <script src="/wp-content/plugins/contact-form-7/includes/js/index.js"></script><script src="/wp-includes/js/jquery/jquery-3.7.1.min.js"></script>
