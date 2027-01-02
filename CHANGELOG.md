@@ -1,5 +1,17 @@
 # Changelog
 
+## [5.15.0](https://github.com/reconbot/blinkengraphs-ios/compare/v5.14.0...v5.15.0) (2027-01-02)
+
+
+### Features
+
+* each hostname shows its alias and addresses ([#188](https://github.com/reconbot/blinkengraphs-ios/issues/188)) ([9571770](https://github.com/reconbot/blinkengraphs-ios/commit/95717709afa9f44bd4358fdf2e004df0b69ba053))
+
+
+### Bug Fixes
+
+* leave the demo and screenshot modes out of release builds ([#185](https://github.com/reconbot/blinkengraphs-ios/issues/185)) ([fabab85](https://github.com/reconbot/blinkengraphs-ios/commit/fabab85bbde0d8a055c1e63601d9be46dbd48177))
+
 ## [5.14.0](https://github.com/reconbot/blinkengraphs-ios/compare/v5.13.0...v5.14.0) (2027-01-01)
 
 
