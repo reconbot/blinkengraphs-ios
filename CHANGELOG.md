@@ -1,5 +1,12 @@
 # Changelog
 
+## [5.15.1](https://github.com/reconbot/blinkengraphs-ios/compare/v5.15.0...v5.15.1) (2027-01-02)
+
+
+### Bug Fixes
+
+* every screen can be read at the largest text, by VoiceOver and with Increase Contrast ([#187](https://github.com/reconbot/blinkengraphs-ios/issues/187)) ([edb2c92](https://github.com/reconbot/blinkengraphs-ios/commit/edb2c9237cc090ad317041abf85e89548ab0c9c3))
+
 ## [5.15.0](https://github.com/reconbot/blinkengraphs-ios/compare/v5.14.0...v5.15.0) (2027-01-02)
 
 
