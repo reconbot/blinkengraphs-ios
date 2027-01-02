@@ -49,6 +49,17 @@ public enum Liveness: Equatable, Sendable {
     case everyName(parent: String)
     case unanswered
 
+    /// What DNS said of a name, whatever that makes of it.
+    public struct Answer: Equatable, Sendable {
+        public let state: Liveness
+        /// The name its CNAME record points to.
+        public let alias: String?
+        /// IPv4 before IPv6, each by its number: resolvers turn the order round from one answer to the next.
+        public let addresses: [String]
+
+        public init(_ state: Liveness, alias: String? = nil, addresses: [String] = []) { self.state = state; self.alias = alias; self.addresses = addresses }
+    }
+
     /// The spec's `hostnames` in lookups/checks.json.
     public static let atATime = 50
     public static let madeUp = 2
@@ -56,7 +67,7 @@ public enum Liveness: Equatable, Sendable {
 
     /// Says of each of `names` as soon as it is known. `nonsense`: new random labels.
     public static func read(_ names: [String], zone: String, nonsense: @escaping @Sendable () -> [String], exchange: @escaping Exchange,
-                            found: @escaping @Sendable (String, Liveness) async -> Void) async {
+                            found: @escaping @Sendable (String, Answer) async -> Void) async {
         let zone = hostName(zone)
         // One that is silent would cost its whole timeout at every name.
         let resolvers = await withTaskGroup(of: (Int, Bool).self) { group in
@@ -79,8 +90,9 @@ public enum Liveness: Equatable, Sendable {
                 guard let name = rest.popFirst() else { return }
                 group.addTask {
                     guard !Task.isCancelled else { return }
-                    let state = await state(hostName(name), zone: zone, parents: parents, resolvers, exchange)
-                    if !Task.isCancelled { await found(name, state) }
+                    let look = await look(hostName(name), resolvers, exchange)
+                    let state = await state(look, of: hostName(name), zone: zone, parents: parents)
+                    if !Task.isCancelled { await found(name, Answer(state, alias: look.alias, addresses: look.addresses)) }
                 }
             }
             for _ in 0..<atOnce { next() }
@@ -88,36 +100,36 @@ public enum Liveness: Equatable, Sendable {
         }
     }
 
-    private static func state(_ name: String, zone: String, parents: Parents, _ resolvers: [String], _ exchange: Exchange) async -> Liveness {
-        let look = await look(name, resolvers, exchange)
-        switch look {
-        case .unanswered: return .unanswered
-        case .absent: return .absent
-        case .nothing: return .noAddress
-        case .found(let addresses, let alias):
+    private static func state(_ look: Look, of name: String, zone: String, parents: Parents) async -> Liveness {
+        switch look.found {
+        case .silence: return .unanswered
+        case .noName: return .absent
+        case .noAddress: return .noAddress
+        case .address:
             // No wildcard covers the domain itself.
             guard name != zone, let dot = name.firstIndex(of: ".") else { return .live }
             let parent = String(name[name.index(after: dot)...]), others = await parents.looks(parent)
-            guard others.contains(where: { $0 != .unanswered }) else { return .unanswered }
-            return isSame(addresses, alias, as: others) ? .everyName(parent: parent) : .live
+            guard others.contains(where: { $0.found != .silence }) else { return .unanswered }
+            return isSame(look, as: others.filter { $0.found == .address }) ? .everyName(parent: parent) : .live
         }
     }
 
-    private static func isSame(_ addresses: Set<String>, _ alias: String?, as others: [Look]) -> Bool {
-        let made = others.compactMap { if case .found(let a, let alias) = $0 { (addresses: a, alias: alias) } else { nil } }
-        if let alias, made.contains(where: { $0.alias == alias }) { return true }
+    private static func isSame(_ look: Look, as made: [Look]) -> Bool {
+        if let alias = look.alias, made.contains(where: { $0.alias == alias }) { return true }
         let all = made.reduce(into: Set<String>()) { $0.formUnion($1.addresses) }
-        if !all.isDisjoint(with: addresses) { return true }
+        if !all.isDisjoint(with: look.addresses) { return true }
         // They differ from each other, so each question gets a few of a pool.
         guard let first = made.first, made.contains(where: { $0.addresses != first.addresses }) else { return false }
-        return !Set(all.compactMap(addressNetwork)).isDisjoint(with: addresses.compactMap(addressNetwork))
+        return !Set(all.compactMap(addressNetwork)).isDisjoint(with: look.addresses.compactMap(addressNetwork))
     }
 
-    private enum Look: Equatable, Sendable {
-        case found(addresses: Set<String>, alias: String?)
-        /// The name is there, without an address.
-        case nothing
-        case absent, unanswered
+    private struct Look: Sendable {
+        /// `noAddress`: the name is there without one. `silence`: at least half the answer is missing, and the rest has no address.
+        enum Found { case address, noAddress, noName, silence }
+
+        let found: Found
+        let alias: String?
+        let addresses: [String]
     }
 
     private static func look(_ name: String, _ resolvers: [String], _ exchange: Exchange) async -> Look {
@@ -129,10 +141,14 @@ public enum Liveness: Equatable, Sendable {
         async let v6 = ask(.aaaa)
         let replies = await [v4, v6], records = replies.compactMap { $0?.answers }.flatMap { $0 }
         let forward = Forward(name, records)
-        if !forward.addresses.isEmpty { return .found(addresses: Set(forward.addresses), alias: forward.chain.dropFirst().first) }
-        guard !replies.contains(nil) else { return .unanswered }
-        // The code of an alias's answer is that of the name it leads to.
-        return replies.contains { $0?.code == 3 } && !records.contains { $0.name == name } ? .absent : .nothing
+        let found: Look.Found = if !forward.addresses.isEmpty { .address }
+            else if replies.contains(nil) { .silence }
+            // The code of an alias's answer is that of the name it leads to.
+            else if replies.contains(where: { $0?.code == 3 }), !records.contains(where: { $0.name == name }) { .noName }
+            else { .noAddress }
+        let ordered = forward.addresses.map { (text: $0, bytes: addressBytes($0) ?? []) }
+            .sorted { $0.bytes.count != $1.bytes.count ? $0.bytes.count < $1.bytes.count : $0.bytes.lexicographicallyPrecedes($1.bytes) }
+        return Look(found: found, alias: forward.chain.dropFirst().first, addresses: ordered.map(\.text))
     }
 
     /// What made-up names under each parent get, asked once however many names need it.

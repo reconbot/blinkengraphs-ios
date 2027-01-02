@@ -333,18 +333,19 @@ private struct Box: @unchecked Sendable { let j: [String: J] }
             return Hostname.all(under: c["zone"] as! String, Dictionary(uniqueKeysWithValues: found)).map { ["name": $0.name, "sources": $0.sources.map(\.rawValue)] as J }
         }
         try await file("liveness") { c in
-            let box = Box(j: c["replies"] as! [String: J]), states = Mutex<[String: Liveness]>([:])
+            let box = Box(j: c["replies"] as! [String: J]), answers = Mutex<[String: Liveness.Answer]>([:])
             await Liveness.read(c["names"] as! [String], zone: c["zone"] as! String, nonsense: { ["made-up-1", "made-up-2"] },
-                                exchange: { s, q in ((box.j[s]?[q.name] as? J)?[types[q.type]!] as? J).flatMap { reply(q, $0) } }) { name, state in states.withLock { $0[name] = state } }
+                                exchange: { s, q in ((box.j[s]?[q.name] as? J)?[types[q.type]!] as? J).flatMap { reply(q, $0) } }) { name, answer in answers.withLock { $0[name] = answer } }
             return (c["names"] as! [String]).map { name -> J in
-                switch states.withLock({ $0[name] }) {
-                case .live?: ["name": name, "state": "live"]
-                case .noAddress?: ["name": name, "state": "no-address"]
-                case .absent?: ["name": name, "state": "absent"]
-                case .everyName(let parent)?: ["name": name, "state": "every-name", "parent": parent]
-                case .unanswered?: ["name": name, "state": "unanswered"]
-                case nil: ["name": name]
+                guard let answer = answers.withLock({ $0[name] }) else { return ["name": name] }
+                let state: J = switch answer.state {
+                case .live: ["state": "live"]
+                case .noAddress: ["state": "no-address"]
+                case .absent: ["state": "absent"]
+                case .everyName(let parent): ["state": "every-name", "parent": parent]
+                case .unanswered: ["state": "unanswered"]
                 }
+                return state.merging(["name": name, "alias": or(answer.alias), "addresses": answer.addresses]) { $1 }
             }
         }
         try await file("service-records") { c in
