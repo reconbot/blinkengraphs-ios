@@ -1,5 +1,12 @@
 # Changelog
 
+## [5.16.0](https://github.com/reconbot/blinkengraphs-ios/compare/v5.15.2...v5.16.0) (2027-01-02)
+
+
+### Features
+
+* every card of lookups has a button to ask again ([#194](https://github.com/reconbot/blinkengraphs-ios/issues/194)) ([2973fd9](https://github.com/reconbot/blinkengraphs-ios/commit/2973fd9a2c6ed611512fd495845222554384a718))
+
 ## [5.15.2](https://github.com/reconbot/blinkengraphs-ios/compare/v5.15.1...v5.15.2) (2027-01-02)
 
 
