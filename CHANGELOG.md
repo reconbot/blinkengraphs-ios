@@ -1,5 +1,12 @@
 # Changelog
 
+## [5.15.2](https://github.com/reconbot/blinkengraphs-ios/compare/v5.15.1...v5.15.2) (2027-01-02)
+
+
+### Bug Fixes
+
+* the iPhone no longer vibrates when the Verdict gets worse ([#191](https://github.com/reconbot/blinkengraphs-ios/issues/191)) ([b1e44c4](https://github.com/reconbot/blinkengraphs-ios/commit/b1e44c4ae4224c174622ded8c4b13f4cb2f50b11))
+
 ## [5.15.1](https://github.com/reconbot/blinkengraphs-ios/compare/v5.15.0...v5.15.1) (2027-01-02)
 
 
