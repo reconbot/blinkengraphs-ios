@@ -27,6 +27,8 @@ public struct AddressField: Equatable, Sendable {
     public var isAddress = false
     /// What to know about it, where there is something.
     public var note: String?
+    /// The network should have one, and it couldn't be looked up.
+    public var isMissing = false
 
     /// Why the lookup can't finish now, whatever the network supports.
     public enum Blocked: Sendable { case offline, signIn, pinned }
@@ -44,7 +46,11 @@ public struct AddressField: Equatable, Sendable {
                       note: address.flatMap { $0.contains(":") ? nil : "IPv4 sites see \($0), shared by your provider." })
         case nil:
             guard let reading else { self.init("Looking it up…"); return }
-            guard let address, reading.state != .nat64 else { self.init("Couldn't get it"); return }
+            guard let address, reading.state != .nat64 else {
+                self.init("Couldn't get it")
+                isMissing = true
+                return
+            }
             self.init(address, note: reading.state == .differ ? reading.dns.map { "DNS lookups leave from \($0)." } : nil)
             isAddress = true
         }

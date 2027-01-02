@@ -15,6 +15,9 @@ final class Monitor {
     private(set) var path = PathState()
     private(set) var layout: ProbeLayout
 
+    /// The person asked for the Public Address.
+    private(set) var isAskingAddress = false
+
     var dashboard: Dashboard {
         let snapshot = engine.snapshot
         var dashboard = Dashboard(findings: snapshot.findings, state: snapshot.state, walk: snapshot.walk, stats: snapshot.stats, judged: snapshot.judged,
@@ -109,6 +112,17 @@ final class Monitor {
         plan = new
         engine.setConfig(new.config)
         layout = ProbeLayout(engine.schedule)
+    }
+
+    /// The Public Address and the provider's name, without waiting for the next Round.
+    func askAddress() {
+        guard !isAskingAddress else { return }
+        isAskingAddress = true
+        ProviderName.shared.forgetFailures()
+        Task {
+            await engine.lookUpPublicAddressNow()
+            isAskingAddress = false
+        }
     }
 
     func stop() {

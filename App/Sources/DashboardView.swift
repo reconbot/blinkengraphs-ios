@@ -95,7 +95,10 @@ struct DashboardView: View {
         .task(id: plan.target) { if dashboard.live { await LookupStore.shared.loadAbove(plan.target) } }
         .defaultScrollAnchor(anchorBottom ? .bottom : UnitPoint(x: 0.5, y: scrolled ?? 0))
         .scrollDismissesKeyboard(.immediately)
-        .refreshable { await LookupStore.shared.reload(view, plan.target, address: address(plan.target)) }
+        .refreshable {
+            if view == .connection { Monitor.shared.askAddress() }
+            await LookupStore.shared.reload(view, plan.target, address: address(plan.target))
+        }
         // With no title bar, the cards would scroll through the clock.
         .safeAreaInset(edge: .top, spacing: 0) {
             Color.clear.frame(height: 0).background(palette.background.ignoresSafeArea(edges: .top))

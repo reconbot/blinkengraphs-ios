@@ -13,4 +13,6 @@ One function held each view's lookups, as a dozen tasks that started together an
 - **Another target gets a new page,** so a late answer has nowhere to land, and no lookup checks for that itself.
 - **Name servers and the web host's address no longer read silence as absence:** they said "None were found" and "The name has no address".
 
+The Public Address card has the button too. The kit's `ProbeEngine` looks that up on a schedule, so there the button asks for a lookup now, and a failed one shows as it always did.
+
 Services keeps its own "Check again", and the speed test its button. The checks, the Path and the Hop Traces ask all the time.

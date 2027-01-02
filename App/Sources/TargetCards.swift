@@ -408,7 +408,7 @@ struct AddressCard: View {
     @Environment(\.palette) private var palette
 
     var body: some View {
-        Card(title: "Public Address", accent: palette.color("color.section.upload")) {
+        Card(title: "Public Address", accent: palette.color("color.section.upload"), asking: asking) {
             Text(dashboard.connectionKind).font(.caption).foregroundStyle(palette.textWeak).oneLine().truncationMode(.middle).glowingToFit()
         } content: {
             VStack(alignment: .leading, spacing: 10) {
@@ -430,6 +430,17 @@ struct AddressCard: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
+    }
+
+    /// Nil where it isn't looked up: offline, or on a connection chosen in Advanced.
+    private var asking: Asking? {
+        #if os(iOS)
+        guard !dashboard.publicFamilies.isEmpty, dashboard.path.satisfied else { return nil }
+        let isMissing = [IPFamily.ipv4, .ipv6].contains { dashboard.publicAddress($0).isMissing }
+        return Asking(status: .init(isAsking: dashboard.live && Monitor.shared.isAskingAddress, hasGaps: isMissing)) { Monitor.shared.askAddress() }
+        #else
+        return nil
+        #endif
     }
 
     private func row(_ name: String, _ field: AddressField) -> some View {

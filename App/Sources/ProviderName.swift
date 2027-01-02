@@ -29,6 +29,9 @@ final class ProviderName {
         return nil
     }
 
+    /// The next look asks again about a number whose registry didn't answer.
+    func forgetFailures() { asked = [:] }
+
     private static func lookUp(_ asn: String) async -> String? {
         guard let list = await get(URL(string: "https://data.iana.org/rdap/asn.json")!).flatMap(RDAPNumbers.init),
               let url = list.url(for: asn) else { return nil }
