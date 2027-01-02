@@ -1,6 +1,6 @@
 # 45. Outside testers get a build by hand
 
-**Status:** accepted; replaces the external group in [ADR 0027](0027-testflight-from-ci.md)
+**Status:** accepted, except that a nightly run now sends the latest release ([ADR 0057](0057-finished-work-ships-itself.md)); replaces the external group in [ADR 0027](0027-testflight-from-ci.md)
 
 Every release goes to internal testers. A person picks which ones go further, by running `.github/workflows/publish-testers.yml`, because each one takes a TestFlight App Review and notifies people outside the project. The `TESTFLIGHT_EXTERNAL_GROUP` variable, which sent every release, is gone.
 

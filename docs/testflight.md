@@ -26,7 +26,9 @@ The Account Holder does these in order.
 1. In TestFlight, fill in Test Information and add an External Testing group named `Testers`. The Privacy Policy URL is `https://github.com/reconbot/blinkengraphs-ios/blob/main/PRIVACY.md`. App Store Connect's Apple TV Privacy Policy field takes text, not a link ([Apple](https://developer.apple.com/help/app-store-connect/manage-app-information/manage-app-privacy/)): paste `PRIVACY.md`.
 2. Add people to the group, or turn on its public link.
 
-To send them a release, run [Publish to Testers](https://github.com/reconbot/blinkengraphs-ios/actions/workflows/publish-testers.yml) from `main` ([ADR 0045](adr/0045-outside-testers-by-hand.md)). It takes a release tag, or the latest release if the tag is empty, and sends the iPhone and Apple TV builds already in TestFlight to the group `Testers`. **Only report** checks everything and sends nothing. Testers are notified once Apple approves the build; the first gets a full review. Apple reviews [one build of a version at a time, and takes six in 24 hours](https://developer.apple.com/help/app-store-connect/test-a-beta-version/invite-external-testers/).
+Each night at 05:43 UTC, [Publish to Testers](https://github.com/reconbot/blinkengraphs-ios/actions/workflows/publish-testers.yml) submits the latest release's iPhone and Apple TV builds, already in TestFlight, to the group `Testers` ([ADR 0057](adr/0057-finished-work-ships-itself.md)). It does nothing if Apple already has them, and leaves a release under three hours old for the next night. To pause it, disable the workflow on that page.
+
+To send a release sooner, run it from `main` by hand ([ADR 0045](adr/0045-outside-testers-by-hand.md)) with a release tag, or with none for the latest. **Only report** checks everything and sends nothing. Testers are notified once Apple approves the build; the first gets a full review. Apple reviews [one build of a version at a time, and takes six in 24 hours](https://developer.apple.com/help/app-store-connect/test-a-beta-version/invite-external-testers/).
 
 ## What to Test
 
@@ -55,6 +57,8 @@ It needs `llvm-symbolizer` and `swift-demangle` on `PATH`: `/opt/swift/usr/bin` 
 
 ## When it fails
 
+- **The nightly run stopped running:** GitHub [disables schedules in a public repository after 60 days without activity](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule). Enable the workflow again on its page.
+- **"TestFlight App Review rejected it":** the nightly run fails until a newer release replaces that build.
 - **"Test Information lacks …":** fill in the fields it names, in the app's TestFlight tab under Test Information, and run Publish to Testers again.
 - **"What to Test … is not set":** the build is uploaded, but Apple didn't keep its text. Run the workflow with the tag and **notes only**.
 - **The provisioning profile doesn't include the `com.apple.developer.networking.wifi-info` entitlement:** the App ID lacks Access Wi-Fi Information (step 1).
