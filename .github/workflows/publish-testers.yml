@@ -1,6 +1,9 @@
 name: Publish to Testers
-# Sends a release already in TestFlight to the external group "Testers", by hand (ADR 0045). Uploads nothing.
+# Sends a release already in TestFlight to the external group "Testers": the latest one each night
+# (ADR 0057), or any by hand (ADR 0045). Uploads nothing.
 on:
+  schedule:
+    - cron: "43 5 * * *"
   workflow_dispatch:
     inputs:
       tag:
@@ -34,18 +37,29 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
+          NIGHTLY: ${{ github.event_name == 'schedule' }}
           TAG: ${{ inputs.tag }}
         run: |
           # With no tag, gh gives the latest release, which is never a prerelease.
           tag=$(gh release view ${TAG:+"$TAG"} --json tagName,isDraft,isPrerelease \
             --jq 'select(.isDraft or .isPrerelease | not) | .tagName' || true)
           [ -n "$tag" ] || { echo "::error::${TAG:-The latest release} is not a published release"; exit 1; }
+          # Its upload can still be running: testflight.yml allows two hours after the release is published.
+          if [ "$NIGHTLY" = true ]; then
+            fresh=$(gh release view "$tag" --json publishedAt --jq '(now - (.publishedAt | fromdate)) < 3 * 3600')
+            if [ "$fresh" = true ]; then
+              echo "::notice::$tag is under three hours old; the next nightly run sends it"
+              exit 0
+            fi
+          fi
           echo "version=${tag#v}" >> "$GITHUB_OUTPUT"
-      - env:
+      - if: steps.release.outputs.version
+        env:
           KEY_ID: ${{ secrets.ASC_KEY_ID }}
           ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
           KEY_P8: ${{ secrets.ASC_KEY_P8 }}
           VERSION: ${{ steps.release.outputs.version }}
           GROUP: Testers
           CHECK_ONLY: ${{ inputs.check_only }}
+          NIGHTLY: ${{ github.event_name == 'schedule' }}
         run: node scripts/testers.mjs
