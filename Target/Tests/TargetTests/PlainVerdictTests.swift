@@ -32,6 +32,8 @@ private func finding(_ rule: Rule, _ domain: FaultDomain, _ headline: String) ->
         #expect(AddressField(none, supported: true).text == "Couldn't get it")
         #expect(AddressField(nil, supported: true).text == "Looking it up…")
         #expect(!AddressField(none, supported: true).isAddress)
+        #expect(AddressField(none, supported: true).isMissing)
+        #expect(!AddressField(none, supported: false).isMissing && !AddressField(nil, supported: true).isMissing)
     }
 
     @Test func aBlockedLookupSaysWhy() {
