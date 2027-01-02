@@ -139,9 +139,19 @@ struct LookupPageTests {
 
     @Test func askingTwiceAsksOnce() async {
         let network = Network(), page = network.page()
-        async let one: Void = page.load(Part.allCases)
-        async let two: Void = page.load([.zone, .names])
-        _ = await (one, two)
+        // The first is still asking when the second begins.
+        network.held = [.zone]
+        let first = Task { await page.load(Part.allCases) }
+        await network.until { network.asked == [.zone] }
+        var isAsked = false
+        let second = Task {
+            isAsked = true
+            await page.load([.zone, .names])
+        }
+        await network.until { isAsked }
+        network.held = []
+        await first.value
+        await second.value
         #expect(network.asked == [.zone, .names, .list])
     }
 
