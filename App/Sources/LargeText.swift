@@ -19,6 +19,9 @@ extension View {
     /// One line, or as many as it takes at the accessibility text sizes. Before `glowingToFit`, as `lineLimit` is.
     func oneLine() -> some View { modifier(OneLine()) }
 
+    /// Never wrapped or cut, except at the accessibility text sizes, where in a monospaced Theme it made the page wider than the screen.
+    func unbroken() -> some View { modifier(Unbroken()) }
+
     /// This wide, or as wide as it is at the accessibility text sizes.
     func column(_ width: CGFloat) -> some View { modifier(Column(width: width)) }
 
@@ -35,4 +38,9 @@ private struct Column: ViewModifier {
     let width: CGFloat
     @Environment(\.dynamicTypeSize) private var size
     func body(content: Content) -> some View { content.frame(width: size.isAccessibilitySize ? nil : width, alignment: .leading) }
+}
+
+private struct Unbroken: ViewModifier {
+    @Environment(\.dynamicTypeSize) private var size
+    func body(content: Content) -> some View { content.lineLimit(size.isAccessibilitySize ? nil : 1).fixedSize(horizontal: !size.isAccessibilitySize, vertical: true) }
 }

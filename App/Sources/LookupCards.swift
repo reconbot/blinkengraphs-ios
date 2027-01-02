@@ -153,7 +153,7 @@ struct CheckRow: View {
             Beside(alignment: .firstTextBaseline, spacing: 10) {
                 if let copies { Copies(text: copies.printable(1500)) { words }.font(.subheadline).foregroundStyle(palette.text) } else { words }
                 Spacer(minLength: 0)
-                Text(value).font(.subheadline).monospacedDigit().foregroundStyle(palette.text).lineLimit(1).fixedSize()
+                Text(value).font(.subheadline).monospacedDigit().foregroundStyle(palette.text).unbroken()
                 if copies == name { JumpButton(host: name) }
             }
         }
@@ -323,7 +323,7 @@ struct ForwardCard: View {
             Spacer(minLength: 0)
             // With one address there is nothing to tell apart.
             if choices > 1, measured.contains(address) {
-                Text("testing this one").font(.caption.weight(.medium)).foregroundStyle(palette.severity(.ok)).fixedSize()
+                Text("testing this one").font(.caption.weight(.medium)).foregroundStyle(palette.severity(.ok)).unbroken()
             }
         }
         .accessibilityElement(children: .combine)
