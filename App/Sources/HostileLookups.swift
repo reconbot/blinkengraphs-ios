@@ -67,7 +67,7 @@ extension Hostile {
         let links = zip([host] + chain, chain).map { Record(name: $0, type: .cname, ttl: .max, value: .host($1)) }
         let ends = addresses.map { Record(name: chain.last ?? host, type: $0.type, ttl: .max, value: $0.value) }
         let forward = Forward(host, links + ends)
-        return .init(forward: forward, names: Dictionary(uniqueKeysWithValues: forward.addresses.prefix(8).enumerated().map { ($1, hopName($0) ?? "") }), owner: owner(texts[1]))
+        return .init(forward: .read(forward), names: Dictionary(uniqueKeysWithValues: forward.addresses.prefix(8).enumerated().map { ($1, hopName($0) ?? "") }), owner: owner(texts[1]))
     }
 
     static func domain(_ now: Date) -> LookupStore.Domain {
@@ -82,9 +82,9 @@ extension Hostile {
         var domain = LookupStore.Domain(
             zone: .zone(host), registration: registration.map(RegistrationReading.found) ?? .unanswered,
             contacts: .read(registration?.contacts ?? []),
-            servers: servers.enumerated().map { i, h in
+            servers: .read(servers.enumerated().map { i, h in
                 NameServerReading(host: h, outcome: i % 3 == 0 ? .silent : .answered(ms: 999_999, serial: .max))
-            },
+            }),
             records: rows, texts: records(.txt, 400), certificate: certificate(now), dnssec: .broken,
             spread: PublicResolver.all.map { resolver in
                 Spread(resolver: resolver, outcome: .different([RecordType.a, .mx, .txt].map { type in
@@ -93,7 +93,7 @@ extension Hostile {
             })
         let found = owner(texts[2])
         let network: NetworkOwner? = if case .found(let o) = found { o } else { nil }
-        domain.backers = .init(addresses: [host], owner: found, web: WebHost(chain: servers, headers: ["server": texts[1], "x-powered-by": texts[2]], owner: network),
+        domain.backers = .init(addresses: .read([host]), owner: found, web: WebHost(chain: servers, headers: ["server": texts[1], "x-powered-by": texts[2]], owner: network),
                                route: .servers(mail), mail: MailHost(servers: mail.map(\.host), zone: host, spf: spf, autodiscover: servers.last))
         domain.names = .read(CertificateNames(names: (0..<5000).map { i in
             .init(name: i % 3 == 0 ? host : "\(i)." + String(repeating: "xn--", count: 12) + ".example.com", organization: texts[i % texts.count], issuer: texts[(i + 1) % texts.count], created: 65_535, expires: .max)
@@ -116,10 +116,9 @@ extension Hostile {
     /// Without what `answers` finds.
     static func email() -> LookupStore.Email {
         var email = LookupStore.Email(domain: host, route: .servers(mail))
-        email.receiving = mail.enumerated().map { i, s in
+        email.received = .init(servers: mail.enumerated().map { i, s in
             .init(server: s, reading: [.greeted(ms: 999_999, encrypts: false), .noAddress, .silent, .turnedAway(ms: 1)][i % 4])
-        }
-        email.reach = .some(down: 16)
+        }, reach: .some(down: 16))
         email.sending = .badCertificate(SendingServer(host: mail.first?.host ?? host, port: 465, security: .tls, source: .published))
         email.missed = ["selector-" + String(repeating: "s", count: 54)]
         return email

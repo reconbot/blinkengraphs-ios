@@ -262,8 +262,8 @@ struct ForwardCard: View {
 
     var body: some View {
         if !target.isLocal {
-            Card(title: "Target address", accent: palette.color("color.section.network")) {
-                if let n = store.address?.forward?.addresses.count, n > 1 {
+            Card(title: "Target address", accent: palette.color("color.section.network"), asking: store.addressPage?.asking(.forward, .names, .owner)) {
+                if let n = store.address?.forward?.value?.addresses.count, n > 1 {
                     Text("\(n) addresses").font(.caption).foregroundStyle(palette.textWeak)
                 }
             } content: { content }
@@ -272,8 +272,8 @@ struct ForwardCard: View {
     }
 
     @ViewBuilder private var content: some View {
-        if let found = store.address {
-            if let forward = found.forward {
+        if let found = store.address, let answer = found.forward {
+            if let forward = answer.value {
                 let addresses = forward.addresses.isEmpty && LookupStore.name(target) == nil ? [target.host] : forward.addresses
                 VStack(alignment: .leading, spacing: 10) {
                     if forward.chain.count > 1 {
@@ -335,6 +335,7 @@ struct ForwardCard: View {
 /// The web server's certificate, on the port a browser would use.
 private struct CertificateCard: View {
     let reading: CertificateReading?
+    let asking: Asking?
     let host: String
     let port: UInt16
     /// Reached by address or on the person's own network, where a certificate that doesn't fit is usual.
@@ -343,7 +344,7 @@ private struct CertificateCard: View {
     @Environment(\.palette) private var palette
 
     var body: some View {
-        Card(title: "Web certificate", accent: palette.color("color.section.network")) {
+        Card(title: "Web certificate", accent: palette.color("color.section.network"), asking: asking) {
             Text(verbatim: "port \(port)").font(.caption).foregroundStyle(palette.textWeak)
         } content: {
             VStack(alignment: .leading, spacing: 8) {
@@ -401,7 +402,7 @@ private struct PlaceView: View {
         VStack(alignment: .leading, spacing: 14) {
             if !target.isLocal {
                 LookupHeadline(headline: place.flatMap { p in p.owner.flatMap { o in p.certificate.map { .address(target.host, owner: o, certificate: $0, now: now) } } })
-                Card(title: "Network", accent: palette.color("color.section.latency")) {
+                Card(title: "Network", accent: palette.color("color.section.latency"), asking: LookupStore.shared.placePage?.asking(.reverse, .owner)) {
                     Text("RDAP").font(.caption).foregroundStyle(palette.textWeak)
                 } content: {
                     VStack(alignment: .leading, spacing: 8) {
@@ -419,7 +420,7 @@ private struct PlaceView: View {
                     }
                 }
             }
-            CertificateCard(reading: place?.certificate, host: target.host, port: LookupStore.webPort(target), lenient: true, now: now)
+            CertificateCard(reading: place?.certificate, asking: LookupStore.shared.placePage?.asking(.certificate), host: target.host, port: LookupStore.webPort(target), lenient: true, now: now)
             Text(target.isLocal ? "This is on your own network, so it has no public domain to look up."
                 : "An address has no registration or name servers of its own. Type a domain to see those.")
                 .font(.caption).foregroundStyle(palette.textWeak)
@@ -432,12 +433,13 @@ private struct PlaceView: View {
 private struct WhoCard: View {
     let domain: LookupStore.Domain
     let zone: String
+    let asking: Asking
     @Environment(\.palette) private var palette
 
     private var backers: LookupStore.Domain.Backers { domain.backers }
 
     var body: some View {
-        Card(title: "Who runs this", accent: palette.color("color.section.latency")) {
+        Card(title: "Who runs this", accent: palette.color("color.section.latency"), asking: asking) {
             EmptyView()
         } content: {
             VStack(alignment: .leading, spacing: 10) {
@@ -452,7 +454,9 @@ private struct WhoCard: View {
     }
 
     @ViewBuilder private var web: some View {
-        if backers.addresses == [] {
+        if backers.addresses == .unanswered {
+            row("Web host", "The lookup went unanswered")
+        } else if backers.addresses?.value == [] {
             row("Web host", "None", "The name has no address")
         } else if let w = backers.web {
             if let h = w.host {
@@ -469,7 +473,7 @@ private struct WhoCard: View {
     }
 
     @ViewBuilder private var address: some View {
-        if let first = backers.addresses?.first {
+        if let first = backers.addresses?.value?.first {
             switch backers.owner {
             case nil: row("IP address", nil)
             case .found(let o)?: row("IP address", o.name, first)
@@ -480,7 +484,9 @@ private struct WhoCard: View {
     }
 
     @ViewBuilder private var dns: some View {
-        if let servers = domain.servers {
+        if domain.servers == .unanswered {
+            row("DNS", "The lookup went unanswered")
+        } else if let servers = domain.servers?.value {
             let found = DNSHost.read(servers: servers.map(\.host), zone: zone)
             if found.isEmpty { row("DNS", "Couldn't tell") }
             ForEach(Array(found.enumerated()), id: \.offset) { i, p in row(i == 0 ? "DNS" : "", p) }
@@ -566,6 +572,7 @@ extension EnvironmentValues {
 /// What the target's website was made with, as far as its front page shows.
 private struct BuiltWithCard: View {
     let reading: PageReading?
+    let asking: Asking
     let host: String
     /// Kinds shown one finding a row.
     @State private var open: Set<BuiltWith.Kind> = []
@@ -573,7 +580,7 @@ private struct BuiltWithCard: View {
     @Environment(\.palette) private var palette
 
     var body: some View {
-        Card(title: "Built with", accent: palette.color("color.section.upload")) {
+        Card(title: "Built with", accent: palette.color("color.section.upload"), asking: asking) {
             if case .read(_, let last)? = reading, last != host {
                 Text(last).font(.caption).foregroundStyle(palette.textWeak).oneLine().truncationMode(.middle).glowingToFit()
                 JumpButton(host: last)
@@ -638,22 +645,23 @@ struct DomainView: View {
             VStack(alignment: .leading, spacing: 14) {
                 switch store.domain?.zone {
                 case nil: LookupHeadline(headline: nil)
-                case .unanswered?: Waiting(text: "The lookup went unanswered. Pull down to try again.")
-                case .missing?: Waiting(text: "\(host) isn't in any domain that DNS knows.")
+                case .unanswered?: unknown(host, "The lookup went unanswered.")
+                case .missing?: unknown(host, "\(host) isn't in any domain that DNS knows.")
                 case .zone(let zone)?:
-                    if let d = store.domain {
+                    if let page = store.domainPage {
+                        let d = page.content
                         LookupHeadline(headline: d.headline(host: host, now: now))
-                        WhoCard(domain: d, zone: zone)
-                        BuiltWithCard(reading: d.page, host: host)
-                        registration(d.registration, d.contacts)
-                        CertificateCard(reading: d.certificate, host: host, port: LookupStore.webPort(target), lenient: false, now: now)
-                        servers(d)
-                        spread(d.spread)
-                        if host != zone { records(d.own, title: "Records of \(host)") }
-                        records(d.records, title: host == zone ? "Records" : "Records of \(zone)")
-                        TextsCard(answer: d.texts)
-                        ServiceRecordsCard(reading: d.services)
-                        HostnamesCard(domain: d, now: now)
+                        WhoCard(domain: d, zone: zone, asking: page.asking(.web, .mail, .servers, .registration, .texts))
+                        BuiltWithCard(reading: d.page, asking: page.asking(.page), host: host)
+                        registration(d.registration, d.contacts, page.asking(.registration))
+                        CertificateCard(reading: d.certificate, asking: page.asking(.certificate), host: host, port: LookupStore.webPort(target), lenient: false, now: now)
+                        servers(d, page.asking(.servers, .dnssec))
+                        spread(d.spread, page.asking(.spread))
+                        if host != zone { records(d.own, title: "Records of \(host)", page.asking(.own)) }
+                        records(d.records, title: host == zone ? "Records" : "Records of \(zone)", page.asking(.records))
+                        TextsCard(answer: d.texts, asking: page.asking(.texts))
+                        ServiceRecordsCard(reading: d.services, asking: page.asking(.services))
+                        HostnamesCard(domain: d, asking: page.asking(.names, .hostnames), now: now)
                     }
                 }
             }
@@ -665,8 +673,12 @@ struct DomainView: View {
         }
     }
 
-    private func registration(_ reading: RegistrationReading?, _ contacts: LookupStore.Read<[Contact]>?) -> some View {
-        Card(title: "Registration", accent: palette.color("color.section.network")) {
+    private func unknown(_ host: String, _ why: String) -> some View {
+        Card(title: host, accent: palette.color("color.section.network"), asking: store.domainPage?.asking(.zone)) { Waiting(text: why) }
+    }
+
+    private func registration(_ reading: RegistrationReading?, _ contacts: LookupStore.Read<[Contact]>?, _ asking: Asking) -> some View {
+        Card(title: "Registration", accent: palette.color("color.section.network"), asking: asking) {
             if case .found(let r)? = reading { Text(r.isWhois ? "whois" : "RDAP").font(.caption).foregroundStyle(palette.textWeak) }
         } content: {
             VStack(alignment: .leading, spacing: 8) {
@@ -699,12 +711,14 @@ struct DomainView: View {
         ForEach(facts.filter { $0.1 != nil }, id: \.0) { FactRow(name: $0.0, values: [$0.1 ?? ""]) }
     }
 
-    private func servers(_ d: LookupStore.Domain) -> some View {
-        Card(title: "Name servers", accent: palette.color("color.section.latency")) {
+    private func servers(_ d: LookupStore.Domain, _ asking: Asking) -> some View {
+        Card(title: "Name servers", accent: palette.color("color.section.latency"), asking: asking) {
             Text("asked directly").font(.caption).foregroundStyle(palette.textWeak)
         } content: {
             VStack(alignment: .leading, spacing: 10) {
-                if let servers = d.servers {
+                if d.servers == .unanswered {
+                    Waiting(text: "The lookup went unanswered.")
+                } else if let servers = d.servers?.value {
                     if servers.isEmpty { Waiting(text: "None were found.") }
                     ForEach(servers, id: \.host, content: server)
                     if case .found(let r)? = d.registration, let m = RegistryMismatch(registry: r.nameServers, domain: servers.map(\.host)) {
@@ -729,8 +743,8 @@ struct DomainView: View {
     }
 
     /// Whether a change to the domain has reached the rest of the internet.
-    private func spread(_ readings: [Spread]?) -> some View {
-        Card(title: "Public resolvers", accent: palette.color("color.section.latency")) {
+    private func spread(_ readings: [Spread]?, _ asking: Asking) -> some View {
+        Card(title: "Public resolvers", accent: palette.color("color.section.latency"), asking: asking) {
             Text("against the name servers").font(.caption).foregroundStyle(palette.textWeak)
         } content: {
             VStack(alignment: .leading, spacing: 10) {
@@ -765,8 +779,8 @@ struct DomainView: View {
         }
     }
 
-    private func records(_ rows: [LookupStore.Domain.Row]?, title: String) -> some View {
-        Card(title: title, accent: palette.color("color.section.upload")) {
+    private func records(_ rows: [LookupStore.Domain.Row]?, title: String, _ asking: Asking) -> some View {
+        Card(title: title, accent: palette.color("color.section.upload"), asking: asking) {
             VStack(alignment: .leading, spacing: 8) {
                 if let rows {
                     ForEach(rows, id: \.type) { row in
@@ -792,6 +806,7 @@ struct DomainView: View {
 /// Every server the SPF record lets send, by the record that names it.
 private struct SendersCard: View {
     let senders: SPFSenders?
+    let asking: Asking
     let domain: String
     private static let step = 12
     @State private var most = SendersCard.step
@@ -799,7 +814,7 @@ private struct SendersCard: View {
 
     var body: some View {
         let addresses = senders?.addresses ?? []
-        Card(title: "Servers SPF allows", accent: palette.color("color.section.upload")) {
+        Card(title: "Servers SPF allows", accent: palette.color("color.section.upload"), asking: asking) {
             if !addresses.isEmpty {
                 Text("\(addresses.count)").font(.caption).monospacedDigit().foregroundStyle(palette.textWeak)
                 Copies(text: addresses.joined(separator: "\n").printable(.max, lines: .max)) {
@@ -853,6 +868,7 @@ private struct SendersCard: View {
 /// Every TXT record, whole, a row each. A tap copies one, and a button all of them.
 private struct TextsCard: View {
     let answer: DNSAnswer?
+    let asking: Asking
     /// Few domains have more, and each row is laid out whether or not it is on screen.
     private static let step = 100
     @State private var most = TextsCard.step
@@ -860,7 +876,7 @@ private struct TextsCard: View {
 
     var body: some View {
         let records = answer?.records.filter { $0.type == .txt }.map(\.value.shown) ?? []
-        Card(title: "TXT records", accent: palette.color("color.section.upload")) {
+        Card(title: "TXT records", accent: palette.color("color.section.upload"), asking: asking) {
             if !records.isEmpty {
                 Text("\(records.count)").font(.caption).monospacedDigit().foregroundStyle(palette.textWeak)
                 Copies(text: records.joined(separator: "\n")) {
@@ -910,6 +926,7 @@ private struct TextsCard: View {
 /// Every name found at or under the domain, and whether public DNS still has it (spec rules/hostnames.md).
 private struct HostnamesCard: View {
     let domain: LookupStore.Domain
+    let asking: Asking
     let now: Date
     /// Of one name. Two or three of each family is common.
     private static let mostAddresses = 6
@@ -933,7 +950,7 @@ private struct HostnamesCard: View {
     var body: some View {
         let all = domain.hostnames ?? [], cut = domain.names?.value?.more == true
         let shown = Array(all.prefix(domain.shown)), asked = shown.count { !$0.isPattern }, known = domain.answers.count
-        Card(title: "Hostnames", accent: palette.color("color.section.network")) {
+        Card(title: "Hostnames", accent: palette.color("color.section.network"), asking: asking) {
             if !all.isEmpty {
                 Text(known < asked ? "checked \(known) of \(asked)" : cut ? "first \(all.count)" : "\(all.count)")
                     .font(.caption).monospacedDigit().foregroundStyle(palette.textWeak)
@@ -961,11 +978,11 @@ private struct HostnamesCard: View {
                         row(name, certificates[name.name])
                     }
                     if all.count > shown.count {
-                        ShowMore(title: "Show \(min(Liveness.atATime, all.count - shown.count)) more") { Task { await LookupStore.shared.moreHostnames() } }
+                        ShowMore(title: "Show \(min(Liveness.atATime, all.count - shown.count)) more") { LookupStore.shared.moreHostnames() }
                     } else if cut {
                         note("There are more, which the app doesn't read.")
                     }
-                    if domain.names == .unanswered { note("The certificate index didn't answer, so names are missing. Pull down to try again.") }
+                    if domain.names == .unanswered { note("The certificate index didn't answer, so names are missing.") }
                     note("Live means that public DNS has an address for the name, not that a server answers. The list isn't complete.")
                 }
             }
@@ -1092,6 +1109,7 @@ private struct HostnamesCard: View {
 /// The services the domain's SRV records name (spec rules/hostnames.md).
 private struct ServiceRecordsCard: View {
     let reading: ServiceRecord.Reading?
+    let asking: Asking
     private static let step = 12
     /// Of one service. A domain can name hundreds in all, with names as long as they come, and every row is laid out and kept in memory.
     private static let mostServers = 8
@@ -1099,7 +1117,7 @@ private struct ServiceRecordsCard: View {
     @Environment(\.palette) private var palette
 
     var body: some View {
-        Card(title: "Service records", accent: palette.color("color.section.latency")) {
+        Card(title: "Service records", accent: palette.color("color.section.latency"), asking: asking) {
             if let services = reading?.services, !services.isEmpty {
                 Text("\(services.count)").font(.caption).monospacedDigit().foregroundStyle(palette.textWeak)
                 Copies(text: services.map(line).joined(separator: "\n").printable(.max, lines: .max)) {
@@ -1187,18 +1205,19 @@ struct EmailView: View {
         if let host = LookupStore.name(target) {
             VStack(alignment: .leading, spacing: 14) {
                 LookupHeadline(headline: store.email?.headline)
-                if let e = store.email {
-                    sending(e)
-                    receiving(e)
-                    encryption(e)
-                    policy(e)
-                    if e.spf?.value?.record != nil { SendersCard(senders: e.senders, domain: e.domain) }
-                    logo(e)
+                if let page = store.emailPage, page.content.route != nil {
+                    let e = page.content
+                    sending(e, page.asking(.sending))
+                    receiving(e, page.asking(.route, .receiving))
+                    encryption(e, page.asking(.policy, .reports))
+                    policy(e, page.asking(.spf, .dmarc, .keys))
+                    if e.spf?.value?.record != nil { SendersCard(senders: e.senders, asking: page.asking(.senders), domain: e.domain) }
+                    logo(e, page.asking(.bimi))
                 }
             }
             .task(id: host) { if live { await store.loadEmail(host) } }
         } else if LookupStore.isPlace(target) {
-            Card(title: "Mail server", accent: palette.color("color.section.latency")) {
+            Card(title: "Mail server", accent: palette.color("color.section.latency"), asking: store.mailPage?.asking(.server)) {
                 Text("port 25").font(.caption).foregroundStyle(palette.textWeak)
             } content: {
                 VStack(alignment: .leading, spacing: 10) {
@@ -1227,8 +1246,8 @@ struct EmailView: View {
         }
     }
 
-    private func sending(_ e: LookupStore.Email) -> some View {
-        Card(title: "Sending", accent: palette.color("color.section.network")) {
+    private func sending(_ e: LookupStore.Email, _ asking: Asking) -> some View {
+        Card(title: "Sending", accent: palette.color("color.section.network"), asking: asking) {
             Text("over TLS").font(.caption).foregroundStyle(palette.textWeak)
         } content: {
             switch e.sending {
@@ -1246,8 +1265,8 @@ struct EmailView: View {
 
     private func port(_ s: SendingServer) -> String { "Port \(s.port), \(s.security == .tls ? "TLS" : "STARTTLS")" }
 
-    private func receiving(_ e: LookupStore.Email) -> some View {
-        Card(title: "Receiving", accent: palette.color("color.section.latency")) {
+    private func receiving(_ e: LookupStore.Email, _ asking: Asking) -> some View {
+        Card(title: "Receiving", accent: palette.color("color.section.latency"), asking: asking) {
             Text("port 25").font(.caption).foregroundStyle(palette.textWeak)
         } content: {
             VStack(alignment: .leading, spacing: 10) {
@@ -1255,10 +1274,10 @@ struct EmailView: View {
                 case .refused?: Waiting(text: "The domain says it takes no mail.")
                 case .unanswered?: Waiting(text: "The lookup went unanswered.")
                 default:
-                    if let read = e.receiving {
-                        ForEach(Array(read.enumerated()), id: \.offset) { _, r in server(r, blocked: e.reach == .networkBlocks) }
+                    if let read = e.received?.servers {
+                        ForEach(Array(read.enumerated()), id: \.offset) { _, r in server(r, blocked: e.received?.reach == .networkBlocks) }
                         if e.route == .itself { note("There is no MX record, so mail goes to the domain's own address.") }
-                        if e.reach == .networkBlocks {
+                        if e.received?.reach == .networkBlocks {
                             note("A mail server known to be up didn't answer either, so this network blocks port 25. Most home and cellular networks do.")
                         }
                     } else {
@@ -1286,8 +1305,8 @@ struct EmailView: View {
     }
 
     /// What the domain asks of senders about encryption. Both are optional, so their absence isn't a warning.
-    private func encryption(_ e: LookupStore.Email) -> some View {
-        Card(title: "Encryption policy", accent: palette.color("color.section.network")) {
+    private func encryption(_ e: LookupStore.Email, _ asking: Asking) -> some View {
+        Card(title: "Encryption policy", accent: palette.color("color.section.network"), asking: asking) {
             VStack(alignment: .leading, spacing: 12) {
                 switch e.policy {
                 case nil: CheckRow(level: .unknown, name: "MTA-STS", detail: "Looking up…")
@@ -1322,8 +1341,8 @@ struct EmailView: View {
         }
     }
 
-    private func policy(_ e: LookupStore.Email) -> some View {
-        Card(title: "Who may send as \(e.domain)", accent: palette.color("color.section.upload")) {
+    private func policy(_ e: LookupStore.Email, _ asking: Asking) -> some View {
+        Card(title: "Who may send as \(e.domain)", accent: palette.color("color.section.upload"), asking: asking) {
             VStack(alignment: .leading, spacing: 12) {
                 spf(e.spf, of: e.domain)
                 dmarc(e.dmarc)
@@ -1401,8 +1420,8 @@ struct EmailView: View {
     }
 
     /// The logo inboxes may show beside the domain's mail. Optional, so its absence isn't a warning.
-    private func logo(_ e: LookupStore.Email) -> some View {
-        Card(title: "Brand logo", accent: palette.color("color.section.upload")) {
+    private func logo(_ e: LookupStore.Email, _ asking: Asking) -> some View {
+        Card(title: "Brand logo", accent: palette.color("color.section.upload"), asking: asking) {
             Text("BIMI").font(.caption).foregroundStyle(palette.textWeak)
         } content: {
             VStack(alignment: .leading, spacing: 12) {

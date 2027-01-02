@@ -230,6 +230,8 @@ func icon(_ s: Severity) -> String {
 struct Card<Trailing: View, Content: View>: View {
     let title: String
     var accent: Color
+    /// For a card of lookups: its button to ask again.
+    var asking: Asking?
     @ViewBuilder var trailing: Trailing
     @ViewBuilder var content: Content
     @Environment(\.palette) private var palette
@@ -247,8 +249,15 @@ struct Card<Trailing: View, Content: View>: View {
                 }
                 Spacer(minLength: 8)
                 trailing
+                #if os(iOS)
+                if let asking { AskAgain(title: title, asking: asking) }
+                #endif
             }
             content
+            if let kept = asking?.status.keptFrom {
+                Text("The last try got fewer answers, so this shows those from \(kept.formatted(date: .omitted, time: .shortened)).")
+                    .font(.caption).foregroundStyle(palette.textWeak).fixedSize(horizontal: false, vertical: true)
+            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(14)
@@ -264,8 +273,8 @@ struct Card<Trailing: View, Content: View>: View {
 }
 
 extension Card where Trailing == EmptyView {
-    init(title: String, accent: Color, @ViewBuilder content: () -> Content) {
-        self.init(title: title, accent: accent, trailing: { EmptyView() }, content: content)
+    init(title: String, accent: Color, asking: Asking? = nil, @ViewBuilder content: () -> Content) {
+        self.init(title: title, accent: accent, asking: asking, trailing: { EmptyView() }, content: content)
     }
 }
 
