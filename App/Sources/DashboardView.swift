@@ -110,7 +110,6 @@ struct DashboardView: View {
         }
         .sheet(isPresented: $showingSettings) { SettingsView(dashboard: dashboard) }
         .tint(palette.color("color.section.network"))
-        .sensoryFeedback(trigger: dashboard.severity ?? .ok) { old, new in new < old ? .warning : nil }
     }
 
     @ViewBuilder private var results: some View {
