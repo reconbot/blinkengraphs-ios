@@ -143,8 +143,14 @@ private struct OnTube: ViewModifier {
     /// Where the view's top was a moment ago. It follows the real one late, and the trail is the distance
     /// between them, so it grows with speed and closes when the scroll stops.
     @State private var late: Double?
+    @Environment(\.dynamicTypeSize) private var size
 
-    func body(content: Content) -> some View {
+    @ViewBuilder func body(content: Content) -> some View {
+        // At these sizes the Verdict's steps are taller than a layer effect can draw, switched off too: all of it came out empty.
+        if size.isAccessibilitySize { content } else { bent(content) }
+    }
+
+    @ViewBuilder private func bent(_ content: Content) -> some View {
         let trails = tube != nil && !reduceMotion && !ScreenshotRun.requested
         content
             .modifier(Bent(tube: tube, late: late ?? 0, trails: trails && late != nil, preview: preview))

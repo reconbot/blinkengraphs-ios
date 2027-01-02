@@ -11,11 +11,20 @@ struct Palette: Sendable {
     var onBlack = false
     /// How much wider the glow spreads on a picture tube (`Tube`).
     var bloom = 1.0
+    /// Increase Contrast is on in Settings > Accessibility: text and lines are at least 4.5:1.
+    var highContrast = false
 
     func color(_ path: String) -> Color {
         guard let c = tokens.color(path) else { return .primary }
-        return Color(red: c.r, green: c.g, blue: c.b)
+        guard highContrast, !Self.behind.contains(path) else { return Color(red: c.r, green: c.g, blue: c.b) }
+        let backs = ["background", "card"].compactMap { tokens.color("color.surface.\($0)") }.map { (r: $0.r, g: $0.g, b: $0.b) }
+        let read = Contrast.readable((c.r, c.g, c.b), on: backs)
+        return Color(red: read.r, green: read.g, blue: read.b)
     }
+
+    /// What text stands on, or is paired with it: moved alone, they would lose contrast.
+    private static let behind: Set = ["color.surface.background", "color.surface.card", "color.surface.card-edge",
+                                      "color.surface.accent", "color.surface.accent-text"]
 
     func severity(_ s: Severity) -> Color { color("color.severity.\(s.rawValue.lowercased())") }
 
@@ -71,6 +80,36 @@ struct Palette: Sendable {
     }
 }
 
+/// The ratio WCAG and Apple's Human Interface Guidelines ask of text
+/// (https://developer.apple.com/design/human-interface-guidelines/accessibility).
+enum Contrast {
+    typealias RGB = (r: Double, g: Double, b: Double)
+    static let least = 4.5
+
+    static func ratio(_ a: RGB, _ b: RGB) -> Double {
+        let (x, y) = (luminance(a), luminance(b))
+        return (max(x, y) + 0.05) / (min(x, y) + 0.05)
+    }
+
+    /// `color`, moved toward black or white only as far as it takes to read on every one of `backs`.
+    static func readable(_ color: RGB, on backs: [RGB]) -> RGB {
+        guard !backs.isEmpty else { return color }
+        func worst(_ c: RGB) -> Double { backs.map { ratio(c, $0) }.min() ?? 0 }
+        let end: RGB = worst((0, 0, 0)) > worst((1, 1, 1)) ? (0, 0, 0) : (1, 1, 1)
+        for step in 0...20 {
+            let t = Double(step) / 20
+            let c: RGB = (color.r + (end.r - color.r) * t, color.g + (end.g - color.g) * t, color.b + (end.b - color.b) * t)
+            if worst(c) >= least { return c }
+        }
+        return end
+    }
+
+    private static func luminance(_ c: RGB) -> Double {
+        func linear(_ v: Double) -> Double { v <= 0.04045 ? v / 12.92 : pow((v + 0.055) / 1.055, 2.4) }
+        return 0.2126 * linear(c.r) + 0.7152 * linear(c.g) + 0.0722 * linear(c.b)
+    }
+}
+
 extension EnvironmentValues {
     @Entry var palette = Palette(tokens: SpecResources.theme.colors(.dark), style: SpecResources.theme.style)
 }
@@ -107,6 +146,7 @@ struct Themed<Content: View>: View {
     @AppStorage(ThemeStore.lightKey) private var light = SpecResources.defaults.theme.light
     @AppStorage(ThemeStore.darkKey) private var dark = SpecResources.defaults.theme.dark
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.colorSchemeContrast) private var contrast
     private let content: Content
 
     init(@ViewBuilder content: () -> Content) { self.content = content() }
@@ -115,7 +155,8 @@ struct Themed<Content: View>: View {
         let set: Theme.ColorSet = scheme == .dark ? .dark : .light
         let theme = ThemeStore.shared.catalog.theme(set == .light ? light : dark)
         let onBlack = Platform.isTV && set == .dark && theme.id == Theme.builtIn
-        let palette = Palette(tokens: theme.colors(set), style: theme.style, onBlack: onBlack, bloom: Tube.bloom(theme.style.crt))
+        let palette = Palette(tokens: theme.colors(set), style: theme.style, onBlack: onBlack, bloom: Tube.bloom(theme.style.crt),
+                              highContrast: contrast == .increased)
         content
             .fontDesign(theme.style.monospace ? .monospaced : nil)
             .textRenderer(GlowingText(radius: palette.textGlow))

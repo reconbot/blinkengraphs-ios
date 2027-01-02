@@ -53,6 +53,16 @@ extension Headline.Level {
         case .bad: "xmark.circle.fill"
         }
     }
+
+    /// The symbol in words. VoiceOver's own names for these are "Selected" and "Remove".
+    fileprivate var spoken: String {
+        switch self {
+        case .fine: "OK"
+        case .unknown: "Not known"
+        case .warn: "Warning"
+        case .bad: "Problem"
+        }
+    }
 }
 
 /// Leaves the target for a host the app found.
@@ -74,7 +84,7 @@ struct JumpButton: View {
     var body: some View {
         if let jump, let target = PingTarget.hostname(host), target.host != jump.from.host {
             Button { jump.go(target) } label: {
-                Image(systemName: "arrow.right.circle.fill").font(.body).foregroundStyle(palette.color("color.section.network"))
+                Image(systemName: "arrow.right.circle.fill").font(.body).symbolSize().foregroundStyle(palette.color("color.section.network"))
                     .frame(width: 44, height: 44).contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -100,8 +110,8 @@ struct AboveButton: View {
                 let domain = above?.domain ?? ""
                 Button { PingTarget.hostname(domain).map { jump?.go($0) } } label: {
                     HStack(spacing: 8) {
-                        Image(systemName: "arrow.up.circle.fill").foregroundStyle(palette.color("color.section.network"))
-                        Text("Check \(domain.printable(300))").foregroundStyle(palette.text).lineLimit(1).truncationMode(.middle).glowingToFit()
+                        Image(systemName: "arrow.up.circle.fill").foregroundStyle(palette.color("color.section.network")).symbolSize().accessibilityHidden(true)
+                        Text("Check \(domain.printable(300))").foregroundStyle(palette.text).oneLine().truncationMode(.middle).glowingToFit()
                         Spacer(minLength: 0)
                     }
                     .font(.subheadline.weight(.medium))
@@ -133,18 +143,37 @@ struct CheckRow: View {
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 10) {
-            Image(systemName: level.symbol).foregroundStyle(level.color(palette)).font(.subheadline).frame(width: 20)
+            Image(systemName: level.symbol).foregroundStyle(level.color(palette)).font(.subheadline).symbolSize().frame(width: 20)
+                .accessibilityLabel(level.spoken)
             let words = VStack(alignment: .leading, spacing: 2) {
                 Text(name.printable(300)).font(.subheadline.weight(.medium)).foregroundStyle(palette.text)
                 Text(detail.printable(1500)).font(.caption).foregroundStyle(palette.textWeak)
             }
             .fixedSize(horizontal: false, vertical: true)
-            if let copies { Copies(text: copies.printable(1500)) { words }.font(.subheadline).foregroundStyle(palette.text) } else { words }
-            Spacer(minLength: 0)
-            Text(value).font(.subheadline).monospacedDigit().foregroundStyle(palette.text).lineLimit(1).fixedSize()
-            if copies == name { JumpButton(host: name) }
+            Beside(alignment: .firstTextBaseline, spacing: 10) {
+                if let copies { Copies(text: copies.printable(1500)) { words }.font(.subheadline).foregroundStyle(palette.text) } else { words }
+                Spacer(minLength: 0)
+                Text(value).font(.subheadline).monospacedDigit().foregroundStyle(palette.text).unbroken()
+                if copies == name { JumpButton(host: name) }
+            }
         }
         .accessibilityElement(children: .combine)
+    }
+}
+
+/// Draws more of a list.
+private struct ShowMore: View {
+    let title: String
+    let action: () -> Void
+    @Environment(\.palette) private var palette
+
+    var body: some View {
+        Button(action: action) {
+            Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(palette.text)
+                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .padding(.vertical, -8)
     }
 }
 
@@ -162,8 +191,8 @@ struct FactRow: View {
     @Environment(\.palette) private var palette
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 10) {
-            Text(name).font(.subheadline).foregroundStyle(palette.textWeak).frame(width: 92, alignment: .leading)
+        Beside(alignment: .firstTextBaseline, spacing: 10) {
+            Text(name).font(.subheadline).foregroundStyle(palette.textWeak).column(92)
             VStack(alignment: .leading, spacing: 3) {
                 ForEach(Array(values.prefix(mostRows).enumerated()), id: \.offset) { _, v in
                     let shown = v.printable(1500), text = Text(shown)
@@ -278,7 +307,7 @@ struct ForwardCard: View {
     }
 
     private func row(_ address: String, names: [String: String], choices: Int) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 8) {
+        Beside(alignment: .firstTextBaseline, spacing: 8) {
             VStack(alignment: .leading, spacing: 1) {
                 CopyableAddress(address: address, font: .subheadline.weight(.medium).monospacedDigit(), color: palette.text)
                 if let name = names[address], !name.isEmpty {
@@ -290,11 +319,11 @@ struct ForwardCard: View {
                     Text(names[address] == nil ? "…" : "No reverse name").font(.caption).foregroundStyle(palette.textWeak)
                 }
             }
-            .lineLimit(1).truncationMode(.middle)
+            .oneLine().truncationMode(.middle)
             Spacer(minLength: 0)
             // With one address there is nothing to tell apart.
             if choices > 1, measured.contains(address) {
-                Text("testing this one").font(.caption.weight(.medium)).foregroundStyle(palette.severity(.ok)).fixedSize()
+                Text("testing this one").font(.caption.weight(.medium)).foregroundStyle(palette.severity(.ok)).unbroken()
             }
         }
         .accessibilityElement(children: .combine)
@@ -509,8 +538,8 @@ private struct EvidenceRow: View {
     @Environment(\.palette) private var palette
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 10) {
-            Text(name).font(.subheadline).foregroundStyle(palette.textWeak).frame(width: 92, alignment: .leading)
+        Beside(alignment: .firstTextBaseline, spacing: 10) {
+            Text(name).font(.subheadline).foregroundStyle(palette.textWeak).column(92)
             VStack(alignment: .leading, spacing: 2) {
                 line(value ?? "Looking up…", copies: copies && value != nil)
                     .font(.subheadline.weight(value == nil ? .regular : .medium))
@@ -546,7 +575,7 @@ private struct BuiltWithCard: View {
     var body: some View {
         Card(title: "Built with", accent: palette.color("color.section.upload")) {
             if case .read(_, let last)? = reading, last != host {
-                Text(last).font(.caption).foregroundStyle(palette.textWeak).lineLimit(1).truncationMode(.middle).glowingToFit()
+                Text(last).font(.caption).foregroundStyle(palette.textWeak).oneLine().truncationMode(.middle).glowingToFit()
                 JumpButton(host: last)
             }
         } content: {
@@ -790,8 +819,7 @@ private struct SendersCard: View {
                         row(source)
                     }
                     if senders.sources.count > most {
-                        Button("Show \(min(Self.step, senders.sources.count - most)) more") { most += Self.step }
-                            .font(.subheadline.weight(.semibold)).buttonStyle(.plain).foregroundStyle(palette.text)
+                        ShowMore(title: "Show \(min(Self.step, senders.sources.count - most)) more") { most += Self.step }
                     }
                     if senders.isCut {
                         Text("Too long to list whole").font(.caption).foregroundStyle(palette.textWeak)
@@ -854,8 +882,7 @@ private struct TextsCard: View {
                         row(record)
                     }
                     if records.count > most {
-                        Button("Show \(min(Self.step, records.count - most)) more") { most += Self.step }
-                            .font(.subheadline.weight(.semibold)).buttonStyle(.plain).foregroundStyle(palette.text)
+                        ShowMore(title: "Show \(min(Self.step, records.count - most)) more") { most += Self.step }
                     }
                 }
             }
@@ -934,8 +961,7 @@ private struct HostnamesCard: View {
                         row(name, certificates[name.name])
                     }
                     if all.count > shown.count {
-                        Button("Show \(min(Liveness.atATime, all.count - shown.count)) more") { Task { await LookupStore.shared.moreHostnames() } }
-                            .font(.subheadline.weight(.semibold)).buttonStyle(.plain).foregroundStyle(palette.text)
+                        ShowMore(title: "Show \(min(Liveness.atATime, all.count - shown.count)) more") { Task { await LookupStore.shared.moreHostnames() } }
                     } else if cut {
                         note("There are more, which the app doesn't read.")
                     }
@@ -966,7 +992,7 @@ private struct HostnamesCard: View {
         return Button { self.only = kind } label: {
             Text(title).font(.footnote.weight(.medium)).monospacedDigit().lineLimit(1)
                 .foregroundStyle(chosen ? palette.card : palette.text)
-                .padding(.horizontal, 11).frame(height: 32)
+                .padding(.horizontal, 11).frame(minHeight: 32)
                 .background(Capsule().fill(chosen ? palette.text : .clear))
                 .overlay { Capsule().strokeBorder(chosen ? palette.text : palette.cardEdge) }
                 // Room for a finger without a taller button.
@@ -980,7 +1006,8 @@ private struct HostnamesCard: View {
     private func row(_ name: Hostname, _ certificate: CertificateNames.Name?) -> some View {
         let shown = name.name.printable(300), (symbol, tint, state, why) = look(name)
         return HStack(alignment: .firstTextBaseline, spacing: 10) {
-            Image(systemName: symbol).foregroundStyle(tint).font(.subheadline).frame(width: 20)
+            // The words beside it say the same.
+            Image(systemName: symbol).foregroundStyle(tint).font(.subheadline).symbolSize().frame(width: 20).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 4) {
                 Copies(text: shown) {
                     VStack(alignment: .leading, spacing: 2) {
@@ -1090,8 +1117,7 @@ private struct ServiceRecordsCard: View {
                         row(service)
                     }
                     if reading.services.count > most {
-                        Button("Show \(min(Self.step, reading.services.count - most)) more") { most += Self.step }
-                            .font(.subheadline.weight(.semibold)).buttonStyle(.plain).foregroundStyle(palette.text)
+                        ShowMore(title: "Show \(min(Self.step, reading.services.count - most)) more") { most += Self.step }
                     }
                     let silent = reading.unanswered > 0 && reading.unanswered < ServiceRecord.common.count ? " \(reading.unanswered) went unanswered." : ""
                     Text("The app asks for \(ServiceRecord.common.count) common ones. Others can exist.\(silent)")

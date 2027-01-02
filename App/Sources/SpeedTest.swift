@@ -279,7 +279,7 @@ struct SpeedCard: View {
     #endif
 
     private func figures(down: String, up: String, _ color: Color) -> some View {
-        HStack(alignment: .top, spacing: 12) {
+        Beside(alignment: .top, spacing: 12) {
             half("Download", "arrow.down", down, color)
             half("Upload", "arrow.up", up, test.state == .idle ? color : palette.text)
         }
