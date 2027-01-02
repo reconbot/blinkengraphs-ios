@@ -211,7 +211,7 @@ jobs:
           PILOT_IPA="$(ls export/*.ipa)"
           export PILOT_CHANGELOG PILOT_IPA
           # Internal testers get every build by the group's automatic distribution. Outside testers get
-          # one from publish-testers.yml (ADR 0045).
+          # one from publish-testers.yml (ADR 0057).
           fastlane run upload_to_testflight
       - if: always()
         run: rm -f "$RUNNER_TEMP/key.p8" "$RUNNER_TEMP/key.json"
