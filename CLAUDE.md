@@ -36,8 +36,14 @@ Never force-push `main` once the repo has a release.
 
 A PR that changes what the app draws gets the `screenshots` label; CI renders a PR only then (ADR 0028). Batch commits into one push: each push builds.
 
-Release PRs (release-please) merge only after the owner has reviewed them and said so. Feature PRs merge when tests pass.
+Feature PRs merge when tests pass. A completed feature or fix then ships to TestFlight without asking (ADR 0057):
+1. It is complete when every PR it needs is on `main`, stacked ones included.
+2. Look at every screenshot of the commit being released, not only the ones the change touches: `GITHUB_REPOSITORY=reconbot/blinkengraphs-ios .github/scripts/main_screenshots.sh main <dir> 30`.
+3. All look right: merge the release PR (release-please). One looks wrong: leave the release PR open, fix it, and start again from 2.
+4. Done when `testflight.yml` has succeeded for the new tag on iOS and tvOS.
 
-TestFlight: each release uploads the iOS and tvOS builds (`testflight.yml`, ADR 0027); `publish-testers.yml` sends one to outside testers, by hand (ADR 0045); setup, failures and reading a crash report (`scripts/crash-lines.mjs`, ADR 0053) are in `docs/testflight.md`. A `feat` or `fix` PR body carries testing steps for TestFlight, as a list under `## What to test on iPhone and iPad`, `## What to test on Apple TV` or both; CI fails without them (same doc, What to Test).
+Sending anything to the App Store needs the owner's yes each time.
+
+TestFlight: each release uploads the iOS and tvOS builds (`testflight.yml`, ADR 0027); `publish-testers.yml` submits the latest to outside testers each night (ADR 0057), so leave that to it; setup, failures and reading a crash report (`scripts/crash-lines.mjs`, ADR 0053) are in `docs/testflight.md`. A `feat` or `fix` PR body carries testing steps for TestFlight, as a list under `## What to test on iPhone and iPad`, `## What to test on Apple TV` or both; CI fails without them (same doc, What to Test).
 
 Releases: release-please cuts them from Conventional Commits and writes the version into `project.yml` `MARKETING_VERSION`. `release-as` in `release-please-config.json` pins the next version; remove it once that release is out.

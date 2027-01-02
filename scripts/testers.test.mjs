@@ -103,6 +103,19 @@ test("a build that can't go out says why", async () => {
   }
 });
 
+test("an expired build is only a line in the nightly check", async () => {
+  const a = await apple({ state: "EXPIRED" });
+  assert.match((await a.go({ nightly: true })).line, /: it has expired/);
+  assert.deepEqual(a.writes, []);
+});
+
+test("the nightly check submits a new build, and still fails on a rejected one", async () => {
+  const a = await apple();
+  await a.go({ nightly: true });
+  assert.ok(a.inGroup && a.state === "WAITING_FOR_BETA_REVIEW");
+  await assert.rejects((await apple({ state: "BETA_REJECTED" })).go({ nightly: true }), /rejected/);
+});
+
 test("Apple's refusal is passed on, and a submission that doesn't stick fails", async () => {
   await assert.rejects((await apple({ refuse: "Another build is in review." })).go(), /Another build is in review\./);
   await assert.rejects((await apple({ sticks: false })).go(), /still ready to submit/);

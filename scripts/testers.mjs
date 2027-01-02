@@ -1,5 +1,6 @@
-// Publishes a build already in TestFlight to an external group (docs/adr/0045).
+// Publishes a build already in TestFlight to an external group (docs/adr/0045, 0057).
 // VERSION's iOS and tvOS builds go to GROUP; CHECK_ONLY=true reports and changes nothing.
+// NIGHTLY=true is the scheduled run.
 import { appendFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { connect, findApp, findBuild, keyFromEnv, query } from "./app-store-connect.mjs";
@@ -36,7 +37,7 @@ async function missingInformation(call, app) {
 }
 
 /** Safe to run again: each step is skipped once Apple has it. Returns `{ line, warnings }`. */
-export async function publish(platform, version, groupName, key, { url, checkOnly = false, wait = 10_000, tries = 6 } = {}) {
+export async function publish(platform, version, groupName, key, { url, checkOnly = false, nightly = false, wait = 10_000, tries = 6 } = {}) {
   const call = connect(key, url);
   const app = await findApp(call);
   const build = await findBuild(call, app, platform, version);
@@ -45,6 +46,8 @@ export async function publish(platform, version, groupName, key, { url, checkOnl
 
   const detail = await read();
   let state = detail.attributes.externalBuildState;
+  // Builds expire after 90 days. With no newer release there is nothing to send, and it would fail every night.
+  if (nightly && state === "EXPIRED") return { line: `${name}: ${stuck[state]}`, warnings: [] };
   if (!going[state]) throw new Error(`${name} can't go to testers: ${stuck[state] ?? `Apple says ${state}`}`);
 
   // Apple's name filter isn't documented as exact.
@@ -87,8 +90,8 @@ export async function publish(platform, version, groupName, key, { url, checkOnl
 }
 
 async function run() {
-  const { VERSION, GROUP, CHECK_ONLY, GITHUB_STEP_SUMMARY } = process.env;
-  const results = await Promise.allSettled(platforms.map((p) => publish(p, VERSION, GROUP, keyFromEnv(), { checkOnly: CHECK_ONLY === "true" })));
+  const { VERSION, GROUP, CHECK_ONLY, NIGHTLY, GITHUB_STEP_SUMMARY } = process.env;
+  const results = await Promise.allSettled(platforms.map((p) => publish(p, VERSION, GROUP, keyFromEnv(), { checkOnly: CHECK_ONLY === "true", nightly: NIGHTLY === "true" })));
   const done = results.filter((r) => r.status === "fulfilled").map((r) => r.value);
   const failed = results.filter((r) => r.status === "rejected").map((r) => r.reason.message.replace(/\s+/g, " "));
   const warnings = [...new Set(done.flatMap((d) => d.warnings))];
